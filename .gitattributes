@@ -1,2 +1,4 @@
 # Keep LF line endings in the repository and in the working copy, on every OS.
 * text=auto eol=lf
+# Batch files keep CRLF: cmd.exe can misread them with LF endings.
+*.cmd text eol=crlf

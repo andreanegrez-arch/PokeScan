@@ -429,6 +429,27 @@ enough for the phone's "Take photo" button, since it opens the camera app. The
 webcam window used on computers needs https or localhost. If the phone can't
 connect, check that Windows Firewall allows Node.js on the current network.
 
+**From a phone anywhere**, mobile data too, through a temporary Cloudflare
+tunnel (no account, no domain):
+
+1. Install cloudflared once: `winget install Cloudflare.cloudflared`.
+2. Run `.\phone-tunnel.ps1`, or double-click `phone-tunnel.cmd`.
+
+The script starts the backend if it isn't running, builds the app, serves the
+build on `localhost:4173` and opens the tunnel. It prints the https address
+(`https://….trycloudflare.com`), copies it and opens it in the browser, where
+Edge's "Create QR code for this page" (right-click on the page) gets it onto
+the phone. Being https, the live camera works too. `-NoBuild` serves the last
+build as it is.
+
+- The address changes at every start.
+- Anyone with the address can use the app while the script runs.
+- The PC must stay on: the script keeps it from sleeping, but closing the lid
+  still can.
+- Ctrl+C stops everything the script started; logs are in
+  `%TEMP%\pokescan-phone-tunnel`.
+- Cloudflare offers these tunnels for testing, with no uptime guarantee.
+
 The TypeScript API types in `frontend/src/api/schema.d.ts` are generated from
 the backend. After changing `backend/app/schemas.py`, start the backend and run
 `npm run gen:api`.

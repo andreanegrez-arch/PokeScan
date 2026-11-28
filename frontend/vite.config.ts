@@ -11,9 +11,14 @@ const api: Record<string, ProxyOptions> = {
   },
 }
 
+// Vite answers only to the addresses it knows. The temporary Cloudflare tunnel
+// (`phone-tunnel.ps1`) reaches it on a random *.trycloudflare.com address, so
+// those are allowed too.
+const allowedHosts = ['.trycloudflare.com']
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: api },
-  preview: { proxy: api },
+  server: { proxy: api, allowedHosts },
+  preview: { proxy: api, allowedHosts },
 })
