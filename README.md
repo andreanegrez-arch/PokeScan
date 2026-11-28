@@ -40,13 +40,17 @@ it within the edition the code points to (see
    read off a whole card it made the HP (`110`, 1/110) its Armaldo δ.
 5. Where editions of that size have fingerprints of their illustrations, the
    card's illustration is compared with them all, unless the set code or the
-   name already settled it: a clear match confirms the number, or corrects it
-   (Raichu's 14/102 read as `4/102` was offered as Charizard), and picks the
-   edition when two share the size (`/102`: Base Set or Triumphant). No code
-   read at all: the illustration is looked for in every edition, last. So it
-   is when the code read was another number on the card (the HP, an attack's
-   damage): no card has it, or its cards have fingerprints and none is the
-   photo's. Found nowhere: the code read stands, as before.
+   name already settled it. A code guessed from digits read without their
+   slash is compared even when the set code agrees, as the set code names the
+   set, not the number: Espurr's `POR 095/088`, read `095088`, was taken for
+   09/088, Vivillon of the same set. A clear match confirms the number, or
+   corrects it (Raichu's 14/102 read as `4/102` was offered as Charizard),
+   and picks the edition when two share the size (`/102`: Base Set or
+   Triumphant). No code read at all: the illustration is looked for in every
+   edition, last. So it is when the code read was another number on the card
+   (the HP, an attack's damage): no card has it, or its cards have
+   fingerprints and none is the photo's. Found nowhere: the code read stands,
+   as before.
 6. Still undecided: show the candidates and let the user choose.
    Nothing recognized: ask for a better photo (or a manual search by code).
 7. A card was found: estimate its condition (see [Condition](#condition)).

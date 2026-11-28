@@ -14,7 +14,10 @@
 5. Where the edition the code points to has fingerprints (artwork.py), the
    card's illustration is compared with its illustrations: a clear match
    confirms the number read, or corrects it (Raichu's 14/102 read as 4/102),
-   unless the code was already confirmed by the set code or the name. Nothing
+   unless the code was already confirmed by the set code or the name. A
+   guessed code the set code alone confirms is still compared: the set code
+   tells the set, not which of its numbers ('095088' is 09/088 or 095/088,
+   both in the set its letters name). Nothing
    read at all: the illustration is looked for in every edition, last. So it
    is too when the code was another number on the card read as one: no card
    has it, or the cards that have it have illustrations of their own, and
@@ -194,18 +197,19 @@ def _narrow(
     candidates: list[CardSummary],
     reading: text.CodeReading,
     name_lines: Callable[[], list[str]],
-) -> tuple[CollectorCode, list[CardSummary], bool]:
-    """The candidates the set code and the name leave, and whether either matched."""
-    confirmed = False
+) -> tuple[CollectorCode, list[CardSummary], str | None]:
+    """The candidates the set code and the name leave, and what confirmed
+    them: 'name', 'set_code', or None if neither matched."""
+    confirmed = None
     with_set_code = by_set_code(candidates, reading.set_hints)
     if with_set_code is not candidates:  # the set code was read too
         code = code.model_copy(update={"set_code": with_set_code[0].set_code})
-        candidates, confirmed = with_set_code, True
+        candidates, confirmed = with_set_code, "set_code"
     if len(candidates) > 1 or (code in reading.guesses and not confirmed):
         names = catalog.names_of(conn, [c.card_id for c in candidates])
         with_name = by_name(candidates, names, name_lines())
         if with_name is not candidates:  # a name was read
-            candidates, confirmed = with_name, True
+            candidates, confirmed = with_name, "name"
     return code, candidates, confirmed
 
 
@@ -264,9 +268,15 @@ def identify(
             candidates = catalog.search_by_code(conn, read, lang, MAX_CANDIDATES)
             if not candidates:
                 continue
-            code, candidates, confirmed = _narrow(conn, read, candidates, reading, name_lines)
+            code, candidates, confirmed_by = _narrow(conn, read, candidates, reading, name_lines)
+            confirmed = confirmed_by is not None
+            # A guess only the set code backs: the set code tells the set, not
+            # which of its numbers ('095088' split as 09/088 and as 095/088
+            # are in the same set). Its illustration is compared all the same.
+            settled = (confirmed and len(candidates) == 1
+                       and not (read in reading.guesses and confirmed_by == "set_code"))
             doubted = False  # their illustrations compared, and none is the photo's
-            if read.total is not None and not (confirmed and len(candidates) == 1):
+            if read.total is not None and not settled:
                 seen = illustration.match(card_view, turned, read.total)
                 if seen is not None:
                     corrected, cards = _illustrated(conn, seen, read, lang)

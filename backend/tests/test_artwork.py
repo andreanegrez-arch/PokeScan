@@ -354,6 +354,26 @@ def test_a_code_the_name_confirms_stands_whatever_the_illustration(
     assert result.match.card_id == "swsh6-025"
 
 
+def test_a_guess_only_the_set_code_backs_is_checked_against_the_illustration(
+        catalog, fingerprints):
+    # The real photo behind this test: Espurr's POR 095/088 read as '095088',
+    # tried first as 09/088, Vivillon of the same set, which the set code
+    # 'POR' confirmed just as well. Here: 095/198 read as '095198'.
+    for number, name in (("009", "Vivillon"), ("095", "Espurr")):
+        catalog.execute("INSERT INTO cards (card_id, set_id, local_number, category)"
+                        " VALUES (%s, 'sv01', %s, 'Pokemon')", (f"sv01-{number}", number))
+        catalog.execute("INSERT INTO card_translations (card_id, lang, name) VALUES"
+                        " (%s, 'en', %s)", (f"sv01-{number}", name))
+    catalog.commit()
+    edition(fingerprints, "sv01", [(21, "009"), (22, "095")], total="198")
+
+    result = identify(catalog, photo(drawn_card(22, "SVI 095198")), "it")
+
+    assert result.status == "matched"
+    assert result.match.card_id == "sv01-095"
+    assert result.code.number == "095"
+
+
 def test_a_code_whose_cards_have_no_fingerprint_stands(catalog, old_sets):
     # Furret's illustration can't be compared: the code read is all there is.
     result = identify(catalog, photo(drawn_card(7, "136/189")), "it")
