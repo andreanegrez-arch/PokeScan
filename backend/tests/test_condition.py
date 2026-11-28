@@ -184,6 +184,60 @@ def test_a_back_photographed_at_an_angle_below_a_keyboard_is_measured():
     assert value.top_pct == pytest.approx(50.0, abs=2.5)
 
 
+def on_a_grid_mat(card: np.ndarray, line_above: int, seed: int = 1) -> np.ndarray:
+    """A photo of the card on a black cutting mat: thin gray lines every 60
+    px, one of them `line_above` px above the card's top edge."""
+    rng = np.random.default_rng(seed)
+    width, height = 1100, 1400
+    scene = np.full((height, width, 3), 20, np.float32)
+    card_h, card_w = card.shape[:2]
+    scale = 760 / card_w
+    left, top = 170, 220
+    for y in range(top - line_above, height, 60):
+        scene[y : y + 3] = 80
+    for y in range(top - line_above - 60, 0, -60):
+        scene[y : y + 3] = 80
+    for x in range(left - 25, width, 60):
+        scene[:, x : x + 3] = 80
+    for x in range(left - 85, 0, -60):
+        scene[:, x : x + 3] = 80
+    matrix = np.float32([[scale, 0, left], [0, scale, top]])
+    warped = cv2.warpAffine(card[:, :, :3], matrix, (width, height)).astype(np.float32)
+    mask = cv2.warpAffine(card[:, :, 3], matrix, (width, height)).astype(np.float32)[..., None] / 255
+    scene = scene * (1 - mask) + warped * mask + rng.normal(0, 2, scene.shape)
+    scene = cv2.GaussianBlur(scene, (0, 0), 1.0)
+    ok, jpeg = cv2.imencode(".jpg", np.clip(scene, 0, 255).astype(np.uint8),
+                            [cv2.IMWRITE_JPEG_QUALITY, 85])
+    assert ok
+    return detect.decode(jpeg.tobytes())
+
+
+@pytest.mark.parametrize("line_above", [12, 16])
+def test_a_mat_line_just_outside_the_card_is_not_taken_for_its_edge(line_above):
+    # The real photo behind this test: a cutting mat's grid line just above
+    # the card was taken for its top edge, so the borders didn't add up.
+    measured = condition.card_and_borders(on_a_grid_mat(drawn_front(30, 42, 36, 36), line_above))
+
+    assert measured is not None
+    value = condition.centering(measured[1])
+    assert value.left_pct == pytest.approx(41.7, abs=2.5)  # 30 / 72
+    assert value.top_pct == pytest.approx(50.0, abs=2.5)
+
+
+def lab_edge(outside, inside) -> condition.Edge:
+    return condition.Edge(0.0, 0.0, 0, np.float32(outside), np.float32(inside))
+
+
+def test_a_side_isnt_moved_to_the_borders_inner_edge():
+    # The synthetic photos behind this test: one side moved to the white
+    # border's inner edge made the borders add up, to a wrong centering.
+    table, border, artwork = (85, 125, 135), (190, 128, 128), (160, 128, 128)
+    others = [lab_edge(table, border)] * 3
+
+    assert condition._like_the_card_edge(lab_edge((70, 126, 133), (185, 128, 128)), others)
+    assert not condition._like_the_card_edge(lab_edge(border, artwork), others)
+
+
 def test_centering_tells_how_much_wider_a_border_is_in_mm():
     # 26 px on the left, 46 on the right, of a card 750 px for 63 mm.
     measured = condition.card_and_borders(photo(drawn_front(26, 46, 36, 36)))
@@ -323,6 +377,30 @@ def test_worn_corners_and_edges_are_found_and_lower_the_grade():
     assert "angolo in basso a sinistra" not in whitening_note
     # 30 / 72 on the back, left to right.
     assert result.back_centering.left_pct == pytest.approx(41.7, abs=2.5)
+
+
+def test_a_front_whose_centering_isnt_measured_is_never_mint():
+    # The real photo behind this test: a full-art front not measured, a clean
+    # centered back, and the card graded Mint as if the front were centered.
+    clean = condition.Whitening(percent=0, by_region={}, is_card_back=True,
+                                light_background=False)
+    centered = Centering(left_pct=50, top_pct=50)
+
+    assert condition.grade(None, centered, clean) == "near_mint"
+    assert condition.grade(centered, centered, clean) == "mint"
+
+
+def test_the_estimate_says_when_the_front_wasnt_measured():
+    width, height = detect.CARD_SIZE
+    full_art = np.zeros((height, width, 3), np.uint8)
+    for x in range(0, width, 25):  # artwork up to the edge: no border to measure
+        cv2.line(full_art, (x, 0), (width - x, height), (int(x % 255), 120, 200), 9)
+
+    result = condition.assess(photo(_rounded(full_art)), False, photo(drawn_back(), seed=2), "it")
+
+    assert result.front_centering is None
+    assert result.estimate == "near_mint"
+    assert any(note.startswith("Senza la centratura del fronte") for note in result.notes)
 
 
 def test_without_the_back_only_the_front_centering_is_given():

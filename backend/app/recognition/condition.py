@@ -13,7 +13,9 @@ changes along most of the side) to where the border's color stops for good
 (text printed on the border, like the copyright line, is thinner); where a
 holo border's color drifts on one side, to the next edge there instead (see
 _border_ends). Borders that don't look like one printed border are
-discarded: see _looks_like_one_border.
+discarded: see _looks_like_one_border. Then the next edge in is tried on a
+side, as a line of the background just outside the card (a cutting mat's
+grid) can be taken for its edge: see _all_sides.
 
 Where the border's inner edge doesn't show on every side (a silver border
 around a silver frame, lit so that the two look alike), it can be carried
@@ -32,6 +34,7 @@ showing through, can look like whitening.
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import product
 from typing import cast
 
 import cv2
@@ -60,6 +63,7 @@ EDGE_CHANGE = 12.0
 EDGE_COVERAGE = 0.6
 LINES = 100  # lines across each side, between 15% and 85% of its length
 RUN = 20  # pixels an edge's change may extend past where it is looked for
+EDGES_TRIED = 3  # edges near where the card's is expected, tried on each side (see _all_sides)
 
 # Printed borders are about 3 mm of 63: their inner edge is looked for between
 # these shares of the card's width.
@@ -266,14 +270,6 @@ def _first_edge(lines: Lines, tilts: np.ndarray, start: float, stop: float) -> E
     return next(_edges(lines, tilts, start, stop), None)
 
 
-def _first_card_edge(
-    lines: Lines, search: Search, start: float, stop: float
-) -> Edge | None:
-    """The first edge between start and stop that can be the card's (see Search)."""
-    return next((e for e in _edges(lines, FINE_TILTS, start, stop) if search.is_card_edge(e)),
-                None)
-
-
 def _alike(edge: Edge, other: Edge) -> bool:
     """Edges between the same two things: the same hue inside (within
     SAME_COLOR), and not lighter inside one and darker inside the other.
@@ -444,33 +440,86 @@ class Sides:
                 and (edge := self.by_edge[side]) is not None and abs(edge - color) <= agree]
 
 
-def _sides(lab: np.ndarray, margin: float | None, search: Search = PLAIN) -> Sides | None:
-    """The card's edge and the border's end on each side; None if an edge is missing.
+def _like_the_card_edge(edge: Edge, others: list[Edge]) -> bool:
+    """Whether the edge is between the same two things as the others, the
+    card's edge on the other sides: its color outside nearer theirs outside
+    than theirs inside, and its color inside nearer theirs inside.
+
+    The border's inner edge isn't: the border is outside it. Lightness is
+    compared too, unlike in _alike: a white border and a dark gray table
+    are about the same hue.
+    """
+    background = np.median([other.outside for other in others], axis=0)
+    card = np.median([other.inside for other in others], axis=0)
+
+    def nearer(color: np.ndarray, this: np.ndarray, that: np.ndarray) -> bool:
+        return bool(np.linalg.norm(color - this) < np.linalg.norm(color - that))
+
+    return nearer(edge.outside, background, card) and nearer(edge.inside, card, background)
+
+
+def _all_sides(lab: np.ndarray, margin: float | None, search: Search = PLAIN) -> Iterator[Sides]:
+    """The card's edge and the border's end on each side, most likely first;
+    nothing if a side has no edge.
 
     `margin`: the card was straightened with this much background around it
     (see _grown); None for a photo cropped to the card.
+
+    The card's edge is the first one from outside near where it's expected.
+    But the background can have a line of its own just outside the card, too
+    close for _refine to tell apart (a cutting mat's grid): from it, the
+    borders don't add up. So up to EDGES_TRIED edges are kept on each side,
+    each further in only if nearer where the card's edge is expected, and
+    they are tried in turn, the fewest sides moved first (see measure_borders,
+    which keeps the first whose borders look like one). The border's own
+    inner edge can add up to a border too, a wrong one: so an edge further
+    from the expected place isn't tried, nor a side moved to an edge unlike
+    the other sides' edges tried with it (see _like_the_card_edge).
     """
     width = lab.shape[1]
-    sides = Sides({}, {}, {})
+    low, high = BORDER_RANGE
+    lines = {side: _lines(lab, side, search) for side in SIDES}
+    near: dict[str, list[Edge]] = {}
+    found: dict[str, list[tuple[float, float | None, float | None]]] = {}
     for side in SIDES:
-        lines = _lines(lab, side, search)
         if margin:
             expected = (1 - 1 / margin) / 2 * _side_size(side, lab.shape)
-            edge = _first_card_edge(lines, search, expected - 0.025 * width,
-                                    expected + 0.025 * width)
-            if edge is None:
-                return None
-            start, after, tilt = edge.depth, edge.end + 1, edge.tilt
+            edges: list[Edge] = []
+            for edge in _edges(lines[side], FINE_TILTS, expected - 0.025 * width,
+                               expected + 0.025 * width):
+                if search.is_card_edge(edge) and (
+                        not edges or abs(edge.depth - expected) < abs(edges[-1].depth - expected)):
+                    edges.append(edge)
+            if not edges:
+                return
+            near[side] = edges[:EDGES_TRIED]
+            starts = [(edge.depth, edge.end + 1, edge.tilt) for edge in near[side]]
         else:
-            start, after, tilt = 0.0, 0, 0.0
-        low, high = BORDER_RANGE
-        begin, stop = max(after, start + low * width), start + high * width
-        sides.outer[side] = start
-        sides.by_color[side] = _border_end(lines, start, tilt, begin, stop,
-                                           round(PERSIST * width))
-        inner_edge = _first_edge(lines, FINE_TILTS, begin, stop)
-        sides.by_edge[side] = None if inner_edge is None else inner_edge.depth
-    return sides
+            starts = [(0.0, 0, 0.0)]  # the photo's own side
+        found[side] = []
+        for start, after, tilt in starts:
+            begin, stop = max(after, start + low * width), start + high * width
+            inner_edge = _first_edge(lines[side], FINE_TILTS, begin, stop)
+            found[side].append((start,
+                                _border_end(lines[side], start, tilt, begin, stop,
+                                            round(PERSIST * width)),
+                                None if inner_edge is None else inner_edge.depth))
+
+    def unlike(choice: tuple[int, ...]) -> bool:
+        edges = {side: near[side][i] for side, i in zip(SIDES, choice)}
+        others = {side: [edges[other] for other in SIDES if other != side] for side in SIDES}
+        return any(i and not _like_the_card_edge(edges[side], others[side])
+                   for side, i in zip(SIDES, choice))
+
+    # Each side's first edge, then one side's second, ... (a stable sort).
+    choices = sorted(product(*(range(len(found[side])) for side in SIDES)), key=sum)
+    for choice in choices:
+        if any(choice) and unlike(choice):
+            continue
+        picked = {side: found[side][i] for side, i in zip(SIDES, choice)}
+        yield Sides({side: p[0] for side, p in picked.items()},
+                    {side: p[1] for side, p in picked.items()},
+                    {side: p[2] for side, p in picked.items()})
 
 
 def measure_borders(
@@ -478,17 +527,15 @@ def measure_borders(
 ) -> Borders | None:
     """The border on each side of a straightened card; None if one can't be found.
 
-    `margin`: see _sides.
+    `margin`: see _all_sides.
     """
     lab = _lab(card)
-    sides = _sides(lab, margin, search)
-    if sides is None:
-        return None
     size = card.shape[1], card.shape[0]
-    for inner in _border_ends(sides.by_color, sides.by_edge, AGREE * card.shape[1]):
-        borders = Borders(sides.outer, inner, size)
-        if _looks_like_one_border(lab, borders):
-            return borders
+    for sides in _all_sides(lab, margin, search):
+        for inner in _border_ends(sides.by_color, sides.by_edge, AGREE * card.shape[1]):
+            borders = Borders(sides.outer, inner, size)
+            if _looks_like_one_border(lab, borders):
+                return borders
     return None  # e.g. a full-art card, without a plain border
 
 
@@ -731,19 +778,20 @@ def borders_by_reference(photo: np.ndarray, picture: np.ndarray) -> Borders | No
         return None
     for card, margin in _card_views(photo):
         lab = _lab(card)
-        sides = _sides(lab, margin)
-        if sides is None:
+        options = list(_all_sides(lab, margin))
+        if not options:
             continue
         matrix = _alignment(picture, card)
         if matrix is None:
             continue
         carried = _carried(matrix, frame, picture.shape, card.shape)
-        borders = Borders(sides.outer, carried, (card.shape[1], card.shape[0]))
-        scale = borders.px_per_mm()
-        tolerance = CARRIED_AGREE_MM * min(cast(tuple[float, float], scale))
-        if (_confirmed(sides, carried, tolerance, AGREE * card.shape[1])
-                and _looks_like_one_border(lab, borders)):
-            return borders
+        for sides in options:
+            borders = Borders(sides.outer, carried, (card.shape[1], card.shape[0]))
+            scale = borders.px_per_mm()
+            tolerance = CARRIED_AGREE_MM * min(cast(tuple[float, float], scale))
+            if (_confirmed(sides, carried, tolerance, AGREE * card.shape[1])
+                    and _looks_like_one_border(lab, borders)):
+                return borders
     return None
 
 
@@ -938,6 +986,12 @@ NOTES = {
               "vede sul retro.",
         "en": "Add a photo of the back to estimate the condition: worn edges show on the back.",
     },
+    "unmeasured_front": {
+        "it": "Senza la centratura del fronte la stima si basa sul retro e sui bordi, e non "
+              "va oltre Near Mint.",
+        "en": "Without the front's centering, the estimate rests on the back and the edges, "
+              "and goes no higher than Near Mint.",
+    },
     "indicative": {
         "it": "Stima indicativa da foto, non una valutazione professionale.",
         "en": "Indicative estimate from photos, not a professional grade.",
@@ -968,10 +1022,16 @@ def _centering_note(key: str, value: Centering, lang: Lang) -> str:
 
 
 def grade(front: Centering | None, back: Centering | None, whitening: Whitening) -> Condition:
-    """The best grade that centering and whitening both allow."""
+    """The best grade that centering and whitening both allow.
+
+    A front whose centering wasn't measured can't be taken as centered: then
+    never Mint, the one grade that needs the front centered within 55/45.
+    """
     front_off = worse_side(front) if front else 50
     back_off = worse_side(back) if back else 50
     for allowed in GRADES:
+        if front is None and allowed.name == "mint":
+            continue
         if (
             front_off <= allowed.front
             and back_off <= allowed.back
@@ -1032,6 +1092,8 @@ def assess(
     estimate = None
     if whitening is not None:
         estimate = grade(front_centering, back_centering, whitening)
+        if front_centering is None:
+            notes.append(_note("unmeasured_front", lang))
         notes.append(_note("indicative", lang))
     elif back is None:
         notes.append(_note("needs_back", lang))

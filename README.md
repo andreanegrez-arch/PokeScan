@@ -239,7 +239,18 @@ the edges, not bends, creases or scratches on the surface.
   straightened from where they meet. Of the edges near each side, the card's
   is the one alike on all four sides (from the table to the border, same hue
   inside): the first real photo had a keyboard just above the card, whose
-  edge was taken for the card's. On each side the border runs from the
+  edge was taken for the card's. A line closer still can be found where the
+  card's edge is expected (a cutting mat's grid, about 1.5 mm above the
+  card): when the borders then don't add up, the next edge in is tried on
+  that side. Only if it is nearer where the card's edge is expected, and
+  between the same two things as the edges on the other sides (darker
+  outside, the card inside): the border's own inner edge can add up to a
+  wrong border too, as on two of the evaluation's synthetic photos. On the
+  32 real scans kept so far, 12 fronts were then measured that weren't
+  before (11 Base Set ones, and Steelix's on the grid); 3 backs in sleeves
+  moved by at most 1.1 points, their edge now on the light line of the
+  card's cut edge rather than just inside it. On the evaluation's 300
+  photos, nothing changed. On each side the border runs from the
   card's edge to where its color stops for at least about 1 mm, so text
   printed on the border (the copyright line) doesn't end it. Where a holo
   border's color drifts with the light on one side, that side's border runs
@@ -268,7 +279,9 @@ the edges, not bends, creases or scratches on the surface.
   edges and corners are worn. PokeScan measures the share of white pixels in
   a 1 mm band along the edge, for each corner and side, and names the worn
   ones.
-- **Grade**: the best grade that every measure allows. These are PokeScan's
+- **Grade**: the best grade that every measure allows. A front whose
+  centering couldn't be measured is never taken as centered: the grade goes
+  no higher than Near Mint, and the notes say so. These are PokeScan's
   own thresholds, not Cardmarket's (which has no numeric ones):
 
 | Grade | Front centering, worse side | Back centering | Most worn corner or side | Whole edge |
