@@ -523,14 +523,18 @@ main {
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  container-type: inline-size; /* the slot's height follows its width (cqw) */
 }
 
-/* An empty card slot: framed like the front (yellow) or the back (navy). */
+/* An empty card slot: framed like the front (yellow) or the back (navy).
+   At least as tall as a card for its width, taller if a photo needs it. Not
+   with aspect-ratio: Safari kept a slot as tall as with the photo after the
+   photo was removed, over the buttons below it. */
 .drop {
   position: relative;
   flex: 1;
   width: 100%;
-  aspect-ratio: 63 / 88;
+  min-height: calc(100cqw * 88 / 63);
   padding: 16px 8px;
   border: 3px dashed var(--yellow);
   border-radius: 16px;
