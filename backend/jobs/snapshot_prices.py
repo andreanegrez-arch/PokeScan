@@ -12,7 +12,9 @@ changes is still known to be saved. The view cardmarket_prices_daily
 rebuilds the full price list of any saved day.
 
 A day that is not saved is lost for good. The job is safe to run more than
-once: a day already saved (or older than the latest saved) is skipped.
+once: a day already saved (or older than the latest saved) is skipped. A
+download that fails (no network yet, a server error, a connection that
+stops) is tried again a few times, minutes apart (see RETRY_WAITS).
 
 Run from the backend folder:
     python -m jobs.snapshot_prices            # download and save
@@ -24,7 +26,8 @@ import argparse
 import datetime as dt
 import logging
 import sys
-from collections.abc import Iterable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -39,6 +42,16 @@ log = logging.getLogger("snapshot_prices")
 PRICE_GUIDE_URL = (
     "https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_6.json"
 )
+
+# A download that gets nothing for PIECE_TIMEOUT seconds has failed. There is
+# no limit on the whole download: on 30 November 2026 the 16 MB file took 10
+# minutes instead of the usual 3 seconds, and still came. The scheduled task
+# stops the job after 30 minutes.
+PIECE_TIMEOUT = 120
+# Waits before each new try, in seconds, when a download fails: a PC just
+# woken up can take minutes to get back online, and a day it misses is lost
+# (23 November 2026).
+RETRY_WAITS = (60, 180, 420)
 
 # The file lists about 80,000 products (November 2026): far fewer means a
 # broken file, and saving it would block the real data for that day.
@@ -78,11 +91,38 @@ class SnapshotResult:
     removed: int  # rows added for products no longer listed
 
 
-def download_price_guide(url: str = PRICE_GUIDE_URL) -> dict[str, Any]:
-    """Download the price guide (about 16 MB of JSON)."""
-    response = httpx.get(url, timeout=120, follow_redirects=True)
-    response.raise_for_status()
-    return response.json()
+def _retried(error: Exception) -> bool:
+    """Whether a failed download is worth trying again: not when the file is
+    missing or refused (an HTTP 4xx other than 429), which waiting won't fix."""
+    if isinstance(error, httpx.HTTPStatusError):
+        status = error.response.status_code
+        return status >= 500 or status == 429
+    return True
+
+
+def download_price_guide(
+    url: str = PRICE_GUIDE_URL,
+    transport: httpx.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Download the price guide (about 16 MB of JSON), trying again after
+    each wait of RETRY_WAITS if it fails (see _retried)."""
+    tries = len(RETRY_WAITS) + 1
+    for attempt in range(1, tries + 1):
+        try:
+            with httpx.Client(timeout=PIECE_TIMEOUT, follow_redirects=True,
+                              transport=transport) as client:
+                response = client.get(url)
+                response.raise_for_status()
+                return response.json()
+        except (httpx.TransportError, httpx.HTTPStatusError) as error:
+            if attempt == tries or not _retried(error):
+                raise
+            wait = RETRY_WAITS[attempt - 1]
+            log.warning("Download failed (%s: %s), trying again in %d s (try %d of %d)",
+                        type(error).__name__, error, wait, attempt + 1, tries)
+        sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def created_at(guide: dict[str, Any]) -> dt.datetime:

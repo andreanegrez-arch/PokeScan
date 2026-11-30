@@ -547,17 +547,24 @@ python -m jobs.snapshot_prices             # download and save
 
 On Windows, schedule it with Task Scheduler from PowerShell (adjust the path).
 
-- It runs at 06:00, 12:00 and 18:00: a day already saved is skipped, so the
-  later runs only matter if an earlier one failed (e.g. no network).
+- It runs at 06:00, 12:00, 18:00 and 23:00: a day already saved is skipped,
+  so the later runs only matter if an earlier one failed, or if Cardmarket
+  publishes late (seen at 09:08 and 15:49 instead of about 02:45). A file
+  published after the last run of the day is replaced the next night, and
+  that day is lost.
 - `-StartWhenAvailable` runs it as soon as possible if the PC was off; the
   file stays valid all day, so a late run still saves the right day.
+- A download that fails (a PC just woken up, still offline; a server error;
+  no data for 2 minutes) is tried again after 1, 3 and 7 minutes, within the
+  task's 30 minutes. There is no limit on the whole download: the file once
+  took 10 minutes instead of a few seconds.
 - `pythonw` opens no window; the log goes to `backend/snapshot_prices.log`.
 
 ```powershell
 $backend = "C:\path\to\PokeScan\backend"
 $action = New-ScheduledTaskAction -Execute "$backend\.venv\Scripts\pythonw.exe" `
   -Argument "-m jobs.snapshot_prices --log-file snapshot_prices.log" -WorkingDirectory $backend
-$triggers = "06:00", "12:00", "18:00" | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+$triggers = "06:00", "12:00", "18:00", "23:00" | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
   -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
 Register-ScheduledTask -TaskName "PokeScan - prezzi Cardmarket" -Action $action `

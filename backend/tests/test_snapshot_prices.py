@@ -1,5 +1,7 @@
 import datetime as dt
+import json
 
+import httpx
 import pytest
 
 from jobs import snapshot_prices
@@ -71,3 +73,64 @@ def test_check_plausible_refuses_duplicate_products(monkeypatch):
 
     with pytest.raises(ValueError, match="more than once"):
         check_plausible(rows)
+
+
+class Server:
+    """Cardmarket as the tests want it: each request gets the next answer,
+    an HTTP status or an exception; then the price guide."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests = 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests += 1
+        answer = self.answers.pop(0) if self.answers else 200
+        if isinstance(answer, type) and issubclass(answer, Exception):
+            raise answer("no network", request=request)
+        return httpx.Response(answer, content=json.dumps(make_guide()).encode())
+
+
+def download(server, waits):
+    return snapshot_prices.download_price_guide(
+        transport=httpx.MockTransport(server), sleep=waits.append
+    )
+
+
+def test_a_download_without_network_is_tried_again_after_a_wait():
+    # A PC just woken up: no network for the first two tries.
+    server, waits = Server(httpx.ConnectError, httpx.ConnectError), []
+
+    assert download(server, waits)["createdAt"] == "2026-11-19T02:48:38+0100"
+    assert server.requests == 3
+    assert waits == list(snapshot_prices.RETRY_WAITS[:2])
+
+
+def test_a_server_error_is_tried_again_but_a_missing_file_is_not():
+    server, waits = Server(503), []
+    download(server, waits)
+    assert server.requests == 2
+
+    server, waits = Server(404), []
+    with pytest.raises(httpx.HTTPStatusError):
+        download(server, waits)
+    assert server.requests == 1
+    assert waits == []
+
+
+def test_the_download_gives_up_after_the_last_try():
+    tries = len(snapshot_prices.RETRY_WAITS) + 1
+    server, waits = Server(*[httpx.ConnectError] * tries), []
+
+    with pytest.raises(httpx.ConnectError):
+        download(server, waits)
+    assert server.requests == tries
+    assert waits == list(snapshot_prices.RETRY_WAITS)
+
+
+def test_a_connection_that_stops_is_tried_again():
+    server, waits = Server(httpx.ReadTimeout), []
+
+    download(server, waits)
+    assert server.requests == 2
+    assert waits == [snapshot_prices.RETRY_WAITS[0]]
