@@ -73,6 +73,7 @@ export function CardPage({
         </header>
         <Facts card={card} />
         <Prices prices={card.prices} />
+        <CardmarketLink card={card} />
         {condition && <ConditionPanel condition={condition} />}
       </div>
 
@@ -163,6 +164,30 @@ function Prices({ prices }: { prices: CardPrices | null }) {
         </div>
       )}
     </section>
+  )
+}
+
+/**
+ * The card's own Cardmarket page: Cardmarket redirects /Products?idProduct=N to the
+ * product. Without a product id it falls back to a search by name.
+ */
+function cardmarketUrl(card: CardDetail, lang: string): string {
+  const base = `https://www.cardmarket.com/${lang}/Pokemon/Products`
+  if (card.cardmarket_id != null) return `${base}?idProduct=${card.cardmarket_id}`
+  return `${base}/Search?searchString=${encodeURIComponent(card.name)}`
+}
+
+function CardmarketLink({ card }: { card: CardDetail }) {
+  const { lang, t } = useLang()
+  return (
+    <a
+      className="button cardmarket-link"
+      href={cardmarketUrl(card, lang)}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      {card.cardmarket_id != null ? t.openCardmarket : t.searchCardmarket} ↗
+    </a>
   )
 }
 

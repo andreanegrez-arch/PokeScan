@@ -119,6 +119,8 @@ const it = {
   cardNotFound: 'Carta non trovata.',
 
   prices: 'Prezzi Cardmarket',
+  openCardmarket: 'Apri su Cardmarket',
+  searchCardmarket: 'Cerca su Cardmarket',
   priceGuideOf: (date: string) => `Listino del ${date}`,
   trend: 'Trend',
   low: 'Minimo',
@@ -256,6 +258,8 @@ const en: Strings = {
   cardNotFound: 'Card not found.',
 
   prices: 'Cardmarket prices',
+  openCardmarket: 'Open on Cardmarket',
+  searchCardmarket: 'Search on Cardmarket',
   priceGuideOf: (date: string) => `Price guide of ${date}`,
   trend: 'Trend',
   low: 'Low',

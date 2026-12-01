@@ -45,6 +45,14 @@ MAX_ATTEMPTS = 4
 
 SetKey = tuple[str, str]  # (set_id, lang)
 
+# Cardmarket ids that TCGdex has wrong, checked by hand: card_id -> right idProduct.
+# TCGdex linked them with a script, and some cards point to another print of the
+# same Pokémon (often a lower rarity): see tcgdex/cards-database#2325. A fix here
+# wins over TCGdex and is applied on every run, so remove it once TCGdex is right.
+CARDMARKET_ID_FIXES: dict[str, int] = {
+    "sm115-9": 394737,  # Charizard-GX 9/68 Hidden Fates (TCGdex: 381243, Shiny Vault)
+}
+
 
 # ---------------------------------------------------------------------------
 # TCGdex client
@@ -178,7 +186,7 @@ def card_details(card: dict[str, Any]) -> tuple:
         card.get("types"),
         card.get("dexId"),
         variant_names(card.get("variants")),
-        cardmarket_id(card),
+        CARDMARKET_ID_FIXES.get(card["id"]) or cardmarket_id(card),
         card["id"],
     )
 
@@ -217,6 +225,10 @@ UPDATE_DETAILS = """
     WHERE card_id = %s
 """
 MARK_MISSING = "UPDATE cards SET details_fetched_at = now() WHERE card_id = %s"
+APPLY_FIX = """
+    UPDATE cards SET cardmarket_id = %s
+    WHERE card_id = %s AND cardmarket_id IS DISTINCT FROM %s
+"""
 
 # Cards never read, or still without a Cardmarket id after a week (TCGdex may
 # have added it since). The page is read in English when available.
@@ -251,6 +263,16 @@ def save_details(conn: psycopg.Connection, pages: list[tuple[str, dict | None]])
 # ---------------------------------------------------------------------------
 # Job
 # ---------------------------------------------------------------------------
+
+
+def apply_cardmarket_fixes(conn: psycopg.Connection) -> int:
+    """Set the hand-checked ids of CARDMARKET_ID_FIXES, also on cards read before."""
+    changed = 0
+    with conn.transaction(), conn.cursor() as cur:
+        for card_id, id_product in CARDMARKET_ID_FIXES.items():
+            cur.execute(APPLY_FIX, (id_product, card_id, id_product))
+            changed += cur.rowcount
+    return changed
 
 
 def import_sets(api: TCGdex, conn: psycopg.Connection) -> Catalog:
@@ -297,6 +319,8 @@ def run() -> int:
         read = import_card_details(
             api, conn, lambda done, total: log.info("Card pages read: %d/%d", done, total)
         )
+        if fixed := apply_cardmarket_fixes(conn):
+            log.info("Cardmarket ids corrected by hand: %d", fixed)
         linked, total = conn.execute(
             "SELECT count(cardmarket_id), count(*) FROM cards"
         ).fetchone()
