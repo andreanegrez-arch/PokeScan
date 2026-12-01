@@ -5,6 +5,8 @@ database tests use the throwaway database of conftest.py.
 """
 
 from jobs.import_catalog import (
+    CARDMARKET_ID_FIXES,
+    apply_cardmarket_fixes,
     build_catalog,
     card_details,
     cardmarket_id,
@@ -106,6 +108,12 @@ def test_cardmarket_id_comes_from_prices_else_from_variants():
     assert cardmarket_id(card_page("base1-1")) is None
 
 
+def test_hand_checked_cardmarket_ids_win_over_tcgdex(monkeypatch):
+    monkeypatch.setitem(CARDMARKET_ID_FIXES, "sm115-9", 394737)
+    details = card_details(card_page("sm115-9", id_product=381243))
+    assert details[9] == 394737
+
+
 def test_card_details_keep_only_printed_variants():
     assert variant_names({"normal": True, "reverse": False, "holo": True}) == ["normal", "holo"]
     assert variant_names(None) == []
@@ -197,3 +205,18 @@ def test_card_pages_are_read_once_and_link_cards_to_cardmarket(db):
     assert db.execute(
         "SELECT cardmarket_id FROM cards WHERE card_id = 'sv01-002'"
     ).fetchone()[0] == 702299
+
+
+def test_fixes_correct_cards_already_read(db, monkeypatch):
+    monkeypatch.setattr("jobs.import_catalog.CARDMARKET_ID_FIXES", {"sv01-001": 999})
+    save_catalog(db, two_language_catalog())
+    db.commit()
+    db.autocommit = True
+    # Read on an earlier run, with TCGdex's wrong id.
+    db.execute("UPDATE cards SET cardmarket_id = 702298 WHERE card_id = 'sv01-001'")
+
+    assert apply_cardmarket_fixes(db) == 1
+    assert apply_cardmarket_fixes(db) == 0  # already right: nothing to change
+    assert db.execute(
+        "SELECT cardmarket_id FROM cards WHERE card_id = 'sv01-001'"
+    ).fetchone()[0] == 999
