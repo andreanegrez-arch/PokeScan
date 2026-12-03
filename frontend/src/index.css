@@ -1,5 +1,5 @@
 /*
- * PokeScan's look: the colors of the card game (capture-ball red, card-frame
+ * Cardoscope's look: the colors of the card game (capture-ball red, card-frame
  * yellow, card-back navy), rounded headings, cards that shine like holos.
  * All drawn in CSS and SVG: no official artwork or logos.
  */
@@ -139,47 +139,36 @@ h3 {
   transition: opacity 0.2s;
 }
 
-/* --- The ball (components/Ball.tsx) ---------------------------------------- */
+/* --- The emblem (components/Emblem.tsx) ----------------------------------- */
 
-.ball {
+.emblem {
   display: block;
   overflow: visible;
 }
 
-.ball-top {
-  fill: var(--ball-red);
-}
-
-.ball-bottom {
+.emblem-card {
   fill: var(--ball-white);
-}
-
-.ball-shine {
-  fill: #fff;
-  opacity: 0.35;
-}
-
-.ball-band {
   stroke: var(--ball-band);
-  stroke-width: 5;
+  stroke-width: 3.5;
 }
 
-.ball-outline {
+.emblem-art {
+  fill: var(--lens);
+}
+
+.emblem-line {
   fill: none;
   stroke: var(--ball-band);
-  stroke-width: 4;
+  stroke-width: 3;
+  stroke-linecap: round;
 }
 
-.ball-button {
-  fill: var(--ball-white);
-  stroke: var(--ball-band);
-  stroke-width: 4;
-}
-
-.ball-lens {
-  fill: var(--lens);
-  stroke: var(--ball-band);
-  stroke-width: 1.5;
+.emblem-frame {
+  fill: none;
+  stroke: var(--ball-red);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* --- Header and footer ----------------------------------------------------- */
@@ -219,7 +208,7 @@ h3 {
 }
 
 .brand:hover .logo {
-  rotate: -20deg;
+  rotate: -8deg;
 }
 
 nav {
@@ -1184,7 +1173,7 @@ dialog.camera::backdrop {
   font-size: 14px;
 }
 
-.placeholder-ball {
+.placeholder-emblem {
   width: 56px;
   height: 56px;
   opacity: 0.5;

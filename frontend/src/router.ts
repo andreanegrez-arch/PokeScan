@@ -42,7 +42,7 @@ export function useRoute(): Route {
 /** The browser tab's title for the page shown. */
 export function useTitle(title: string | undefined) {
   useEffect(() => {
-    document.title = title ? `${title} · PokeScan` : 'PokeScan'
+    document.title = title ? `${title} · Cardoscope` : 'Cardoscope'
   }, [title])
 }
 

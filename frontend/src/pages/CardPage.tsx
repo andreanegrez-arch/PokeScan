@@ -8,7 +8,7 @@ import {
   type Variant,
   type VariantPrices,
 } from '../api/client'
-import { Ball } from '../components/Ball'
+import { Emblem } from '../components/Emblem'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { HoloCard } from '../components/HoloCard'
 import { PriceChart } from '../components/PriceChart'
@@ -94,7 +94,7 @@ function CardArt({ card }: { card: CardDetail }) {
   if (image.src) return <HoloCard src={image.src} alt={card.name} onError={image.onError} />
   return (
     <div className="card-placeholder" role="img" aria-label={t.noImage}>
-      <Ball className="placeholder-ball" />
+      <Emblem className="placeholder-emblem" />
       <strong>{t.noImage}</strong>
       <span>{t.noImageNote}</span>
     </div>

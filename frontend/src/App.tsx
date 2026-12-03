@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ConditionEstimate, Lang } from './api/client'
-import { Ball } from './components/Ball'
+import { Emblem } from './components/Emblem'
 import { Segmented } from './components/Segmented'
 import { LangContext, STRINGS, useLang } from './i18n'
 import { CardPage } from './pages/CardPage'
@@ -64,10 +64,10 @@ export default function App() {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="brand" href={paths.scan}>
-            <Ball className="logo" />
-            PokeScan
+            <Emblem className="logo" />
+            Cardoscope
           </a>
-          <nav aria-label="PokeScan">
+          <nav aria-label="Cardoscope">
             <a href={paths.scan} aria-current={route.page === 'scan' ? 'page' : undefined}>
               {t.navScan}
             </a>
