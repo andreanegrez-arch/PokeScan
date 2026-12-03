@@ -133,9 +133,21 @@ Log: `/var/log/pokescan/`. Backup: `/var/backups/pokescan/` (14 giorni).
 | Pubblicare l'ultima versione da GitHub | `bash deploy/update.sh` |
 | Stato | `docker compose -f docker-compose.prod.yml ps` |
 | Log dell'API | `docker compose -f docker-compose.prod.yml logs -f api` |
+| Log degli account (e link di accesso, finché manca `BREVO_API_KEY`) | `docker compose -f docker-compose.prod.yml logs -f account` |
 | Ripristinare un backup | `docker compose -f docker-compose.prod.yml exec -T db pg_restore -U pokescan -d pokescan --clean --if-exists --no-owner < /var/backups/pokescan/pokescan-AAAA-MM-GG.dump` |
 
 Copia ogni tanto un backup fuori dal server (sul PC con `scp`, o su uno storage come Backblaze B2 / Cloudflare R2): se si perde il server, si perde anche `/var/backups`.
+
+## Account e email
+
+Il servizio `account` (PHP, cartella `account/`) gestisce l'accesso con link via email e la collezione salvata online. Le sue tabelle (`acct_*`) stanno nello stesso database e finiscono negli stessi backup.
+
+Senza `BREVO_API_KEY` nel `.env` le email non partono: il link di accesso si legge nel log del servizio `account`. Per spedirle:
+
+1. Crea un account su brevo.com e aggiungi il dominio `cardoscope.app` come mittente (Senders, domains & dedicated IPs → Domains).
+2. Aggiungi nel DNS i record che Brevo mostra (codice Brevo, DKIM, DMARC) e aspetta la verifica.
+3. Crea una chiave API (SMTP & API → API keys) e mettila in `/opt/pokescan/.env` come `BREVO_API_KEY=...`.
+4. `docker compose -f docker-compose.prod.yml up -d account`
 
 ## Accesso con chiave SSH (consigliato)
 

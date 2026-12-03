@@ -9,6 +9,12 @@ const api: Record<string, ProxyOptions> = {
     target: 'http://localhost:8000',
     rewrite: (path) => path.replace(/^\/api/, ''),
   },
+  // The account service (PHP), if it runs here too; otherwise the app shows
+  // online saving as unavailable.
+  '/account': {
+    target: 'http://localhost:8080',
+    rewrite: (path) => path.replace(/^\/account/, ''),
+  },
 }
 
 // Vite answers only to the addresses it knows. The temporary Cloudflare tunnel

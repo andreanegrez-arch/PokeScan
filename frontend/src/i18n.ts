@@ -193,6 +193,32 @@ const it = {
   remove: 'Togli',
   removeConfirm: (name: string) => `Togliere ${name} dalla collezione?`,
   exportCsv: 'Esporta CSV',
+  accountTitle: 'Salvataggio online',
+  accountPitch:
+    'Accedi con la tua email per salvare la collezione online e ritrovarla sugli altri ' +
+    'dispositivi. Niente password: ti mandiamo un link.',
+  email: 'Email',
+  sendLink: 'Mandami il link',
+  sending: 'Invio…',
+  linkSent: (email: string) =>
+    `Ti abbiamo mandato un link a ${email}. Aprilo su questo dispositivo entro 15 minuti.`,
+  otherEmail: 'Usa un’altra email',
+  invalidEmail: 'Indirizzo email non valido.',
+  tooManyLinks: 'Hai chiesto troppi link: riprova tra un’ora.',
+  mailFailed: 'Non riesco a mandare l’email. Riprova più tardi.',
+  accountUnreachable: 'Il servizio account non risponde. Riprova più tardi.',
+  accountUnavailable: 'Il salvataggio online non è disponibile in questo momento.',
+  signedInAs: (email: string) => `Accesso come ${email}`,
+  syncStates: { saved: 'Salvata online', saving: 'Salvataggio…', error: 'Non salvata online: riprovo alla prossima modifica' },
+  signOut: 'Esci',
+  signOutFailed: 'Non riesco a salvare online le ultime modifiche: per non perderle, resti dentro. Riprova tra poco.',
+  deleteAccount: 'Elimina account',
+  deleteConfirm:
+    'Eliminare l’account? La collezione salvata online e quella su questo dispositivo verranno ' +
+    'cancellate per sempre. Se vuoi tenerla, prima esporta il CSV.',
+  loginTitle: 'Accesso',
+  signingIn: 'Accesso in corso…',
+  loginExpired: 'Il link è scaduto o è già stato usato. Chiedine uno nuovo dalla pagina Collezione.',
   csvHeaders: [
     'card_id',
     'nome',
@@ -382,6 +408,32 @@ const en: Strings = {
   remove: 'Remove',
   removeConfirm: (name: string) => `Remove ${name} from the collection?`,
   exportCsv: 'Export CSV',
+  accountTitle: 'Online saving',
+  accountPitch:
+    'Sign in with your e-mail to save the collection online and find it on your other ' +
+    'devices. No password: we send you a link.',
+  email: 'E-mail',
+  sendLink: 'Send me the link',
+  sending: 'Sending…',
+  linkSent: (email: string) =>
+    `We sent a link to ${email}. Open it on this device within 15 minutes.`,
+  otherEmail: 'Use another e-mail',
+  invalidEmail: 'Invalid e-mail address.',
+  tooManyLinks: 'Too many links requested: try again in an hour.',
+  mailFailed: 'Can’t send the e-mail. Try again later.',
+  accountUnreachable: 'The account service is not answering. Try again later.',
+  accountUnavailable: 'Online saving is not available right now.',
+  signedInAs: (email: string) => `Signed in as ${email}`,
+  syncStates: { saved: 'Saved online', saving: 'Saving…', error: 'Not saved online: retrying at the next change' },
+  signOut: 'Sign out',
+  signOutFailed: 'Can’t save your latest changes online: to keep them, you stay signed in. Try again shortly.',
+  deleteAccount: 'Delete account',
+  deleteConfirm:
+    'Delete the account? The collection saved online and the one on this device will be ' +
+    'deleted for good. To keep it, export the CSV first.',
+  loginTitle: 'Sign in',
+  signingIn: 'Signing in…',
+  loginExpired: 'The link has expired or was already used. Ask for a new one on the Collection page.',
   csvHeaders: [
     'card_id',
     'name',

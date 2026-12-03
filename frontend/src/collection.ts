@@ -1,5 +1,6 @@
-// The user's collection, kept in this browser (localStorage) for now: no
-// account yet. Every tab of the app shares it and sees the others' changes.
+// The user's collection, kept in this browser (localStorage). Every tab of the
+// app shares it and sees the others' changes. When signed in, account.ts also
+// saves it online: a change made here is "dirty" until the server has it.
 import { useSyncExternalStore } from 'react'
 import type { CardDetail, Condition, Variant } from './api/client'
 import { cardNumber } from './format'
@@ -26,8 +27,12 @@ export type CollectionItem = {
 export type NewItem = Pick<CollectionItem, 'variant' | 'condition' | 'quantity' | 'purchasePrice'>
 
 const KEY = 'cardoscope.collection.v1'
+const DIRTY_KEY = 'cardoscope.collection.dirty'
 const listeners = new Set<() => void>()
 let items: CollectionItem[] = read()
+let onUserChange: (() => void) | null = null
+/** Counts the user's changes: a save online is current only if none came after it. */
+let version = 0
 
 function read(): CollectionItem[] {
   try {
@@ -38,7 +43,7 @@ function read(): CollectionItem[] {
   }
 }
 
-function save(next: CollectionItem[]) {
+function store(next: CollectionItem[]) {
   items = next
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
@@ -46,6 +51,55 @@ function save(next: CollectionItem[]) {
     // Storage full or blocked: the change lasts until the page is closed.
   }
   listeners.forEach((listener) => listener())
+}
+
+/** A change made by the user: to be saved online too. */
+function save(next: CollectionItem[]) {
+  version += 1
+  setDirty(true)
+  store(next)
+  onUserChange?.()
+}
+
+function setDirty(dirty: boolean) {
+  try {
+    if (dirty) localStorage.setItem(DIRTY_KEY, '1')
+    else localStorage.removeItem(DIRTY_KEY)
+  } catch {
+    // Not remembered: at worst the next start loads the online copy.
+  }
+}
+
+export function isDirty(): boolean {
+  try {
+    return localStorage.getItem(DIRTY_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function getItems(): CollectionItem[] {
+  return items
+}
+
+export function getVersion(): number {
+  return version
+}
+
+/** The online copy is up to date, as of the user's change number `savedVersion`. */
+export function markSaved(savedVersion: number) {
+  if (savedVersion === version) setDirty(false)
+}
+
+/** Replaces the collection with a copy that is already saved online (or empties it). */
+export function replaceCollection(next: CollectionItem[]) {
+  setDirty(false)
+  store(next)
+}
+
+/** Called after each change the user makes (account.ts saves it online). */
+export function onCollectionChange(handler: (() => void) | null) {
+  onUserChange = handler
 }
 
 // A change made in another tab.

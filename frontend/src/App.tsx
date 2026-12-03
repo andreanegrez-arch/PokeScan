@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import './account'
 import type { ConditionEstimate, Lang } from './api/client'
 import { Emblem } from './components/Emblem'
 import { Segmented } from './components/Segmented'
 import { LangContext, STRINGS, useLang } from './i18n'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
+import { LoginPage } from './pages/LoginPage'
 import { ScanPage, type ScanState } from './pages/ScanPage'
 import { SearchPage } from './pages/SearchPage'
 import { paths, useRoute } from './router'
@@ -58,6 +60,9 @@ export default function App() {
       break
     case 'collection':
       page = <CollectionPage />
+      break
+    case 'login':
+      page = <LoginPage token={route.token} />
       break
     case 'missing':
       page = <Missing />

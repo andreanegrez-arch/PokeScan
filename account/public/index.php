@@ -1,0 +1,203 @@
+<?php
+// Cardoscope accounts. Caddy forwards /account/* here without the prefix.
+//
+//   POST   /login       {email, lang}   e-mails a sign-in link (always 204)
+//   POST   /verify      {token}         the link's token -> session cookie
+//   GET    /me                          who is signed in (401 if nobody)
+//   POST   /logout                      ends this session
+//   DELETE /me                          deletes the account and its data
+//   GET    /collection                  the saved collection
+//   PUT    /collection  {items}         replaces the saved collection
+declare(strict_types=1);
+
+require __DIR__ . '/../src/lib.php';
+
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+$path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
+
+try {
+    if ($method !== 'GET') {
+        check_same_origin();
+    }
+    match ([$method, $path]) {
+        ['POST', '/login'] => login(),
+        ['POST', '/verify'] => verify(),
+        ['GET', '/me'] => me(),
+        ['POST', '/logout'] => logout(),
+        ['DELETE', '/me'] => delete_account(),
+        ['GET', '/collection'] => get_collection(),
+        ['PUT', '/collection'] => put_collection(),
+        ['GET', '/health'] => json_answer(200, ['ok' => true]),
+        default => throw new HttpError(404, 'Not found.'),
+    };
+} catch (HttpError $e) {
+    json_answer($e->status, ['detail' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('[cardoscope] ' . $e);
+    json_answer(500, ['detail' => 'Internal error.']);
+}
+
+/**
+ * Changes come only from the app itself: a JSON body (which other sites
+ * can't send without asking first) and, when the browser says it, the
+ * app's own origin. With the SameSite cookie, this stops forged requests.
+ */
+function check_same_origin(): void
+{
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    if ($origin !== '' && $origin !== site_url()) {
+        throw new HttpError(403, 'Wrong origin.');
+    }
+    $type = $_SERVER['CONTENT_TYPE'] ?? '';
+    if (!str_starts_with($type, 'application/json')) {
+        throw new HttpError(415, 'Send JSON.');
+    }
+}
+
+/** The signed-in user, or a 401. */
+function current_user(): array
+{
+    $token = $_COOKIE[COOKIE_NAME] ?? '';
+    $user = $token === '' ? null : row(
+        'SELECT u.id, u.email, u.lang, u.created_at FROM acct_sessions s
+         JOIN acct_users u ON u.id = s.user_id
+         WHERE s.token_hash = ? AND s.expires_at > ?',
+        [token_hash($token), time()],
+    );
+    if ($user === null) {
+        throw new HttpError(401, 'Not signed in.');
+    }
+    return $user;
+}
+
+function login(): never
+{
+    $body = json_body();
+    $email = strtolower(trim((string) ($body['email'] ?? '')));
+    $lang = ($body['lang'] ?? '') === 'en' ? 'en' : 'it';
+    if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        throw new HttpError(422, 'Invalid e-mail address.');
+    }
+
+    $now = time();
+    run('DELETE FROM acct_login_tokens WHERE expires_at < ?', [$now - 86400]);
+    run('DELETE FROM acct_sessions WHERE expires_at < ?', [$now]);
+
+    $ip = client_ip();
+    $hourAgo = $now - 3600;
+    $byEmail = row('SELECT COUNT(*) AS n FROM acct_login_tokens WHERE email = ? AND created_at > ?', [$email, $hourAgo]);
+    $byIp = row('SELECT COUNT(*) AS n FROM acct_login_tokens WHERE ip = ? AND created_at > ?', [$ip, $hourAgo]);
+    if ($byEmail['n'] >= LINKS_PER_EMAIL_PER_HOUR || $byIp['n'] >= LINKS_PER_IP_PER_HOUR) {
+        throw new HttpError(429, 'Too many links requested. Try again in an hour.');
+    }
+
+    $token = new_token();
+    run(
+        'INSERT INTO acct_login_tokens (token_hash, email, lang, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [token_hash($token), $email, $lang, $ip, $now, $now + LOGIN_TOKEN_MINUTES * 60],
+    );
+    // The link opens the app, which then sends the token here with a POST:
+    // e-mail scanners that open links don't use it up.
+    send_login_email($email, site_url() . '/#/login/' . $token, $lang);
+    json_answer(204);
+}
+
+function verify(): never
+{
+    $token = (string) (json_body()['token'] ?? '');
+    $now = time();
+    $db = db();
+    $db->beginTransaction();
+    $login = $token === '' ? null : row(
+        'SELECT email, lang FROM acct_login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
+        [token_hash($token), $now],
+    );
+    if ($login === null) {
+        $db->rollBack();
+        throw new HttpError(410, 'The link has expired or was already used.');
+    }
+    // Only one request can use the link up.
+    if (run('UPDATE acct_login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL', [$now, token_hash($token)]) !== 1) {
+        $db->rollBack();
+        throw new HttpError(410, 'The link has expired or was already used.');
+    }
+
+    $user = row('SELECT id, email, created_at FROM acct_users WHERE email = ?', [$login['email']]);
+    if ($user === null) {
+        $user = ['id' => bin2hex(random_bytes(16)), 'email' => $login['email'], 'created_at' => $now];
+        run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$user['id'], $user['email'], $login['lang'], $now]);
+    }
+    $session = new_token();
+    $expires = $now + SESSION_DAYS * 86400;
+    run('INSERT INTO acct_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [token_hash($session), $user['id'], $now, $expires]);
+    $db->commit();
+
+    set_session_cookie($session, $expires);
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']]);
+}
+
+function me(): never
+{
+    $user = current_user();
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']]);
+}
+
+function logout(): never
+{
+    $token = $_COOKIE[COOKIE_NAME] ?? '';
+    if ($token !== '') {
+        run('DELETE FROM acct_sessions WHERE token_hash = ?', [token_hash($token)]);
+    }
+    clear_session_cookie();
+    json_answer(204);
+}
+
+function delete_account(): never
+{
+    $user = current_user();
+    $db = db();
+    $db->beginTransaction();
+    run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_sessions WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_login_tokens WHERE email = ?', [$user['email']]);
+    run('DELETE FROM acct_users WHERE id = ?', [$user['id']]);
+    $db->commit();
+    clear_session_cookie();
+    json_answer(204);
+}
+
+function get_collection(): never
+{
+    $user = current_user();
+    $saved = row('SELECT items, updated_at FROM acct_collections WHERE user_id = ?', [$user['id']]);
+    json_answer(200, [
+        'items' => $saved === null ? [] : json_decode($saved['items'], true),
+        'updated_at' => $saved === null ? null : (int) $saved['updated_at'],
+    ]);
+}
+
+function put_collection(): never
+{
+    $user = current_user();
+    $items = json_body()['items'] ?? null;
+    if (!is_array($items) || !array_is_list($items) || count($items) > MAX_ITEMS) {
+        throw new HttpError(422, 'items must be a list of at most ' . MAX_ITEMS . ' cards.');
+    }
+    foreach ($items as $item) {
+        $valid = is_array($item)
+            && is_string($item['id'] ?? null) && strlen($item['id']) <= 64
+            && is_string($item['cardId'] ?? null) && strlen($item['cardId']) <= 64
+            && is_int($item['quantity'] ?? null) && $item['quantity'] > 0;
+        if (!$valid) {
+            throw new HttpError(422, 'Every card needs an id, a cardId and a quantity.');
+        }
+    }
+    $json = json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $now = time();
+    run(
+        'INSERT INTO acct_collections (user_id, items, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET items = excluded.items, updated_at = excluded.updated_at',
+        [$user['id'], $json, $now],
+    );
+    json_answer(200, ['updated_at' => $now]);
+}

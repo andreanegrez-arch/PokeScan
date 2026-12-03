@@ -1660,3 +1660,53 @@ dialog.camera::backdrop {
     grid-row: 1;
   }
 }
+
+/* --- Account -------------------------------------------------------------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.login-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.login-form label {
+  flex: 1 1 220px;
+}
+
+.login-form input {
+  width: 100%;
+  padding: 11px 16px;
+  border: 2px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.login-form input:focus {
+  border-color: var(--yellow);
+  outline: none;
+}
+
+.account-panel p {
+  margin: 0;
+}
+
+.account-panel .panel-head {
+  align-items: center;
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}

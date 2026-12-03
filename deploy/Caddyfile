@@ -1,5 +1,6 @@
 # Caddy on the server: HTTPS (certificate from Let's Encrypt, renewed by
-# itself), the app's files, and /api forwarded to the backend.
+# itself), the app's files, /api forwarded to the backend and /account to
+# the account service.
 # The values in {$...} come from the .env file next to docker-compose.prod.yml.
 
 {$SITE_ADDRESS} {
@@ -14,6 +15,11 @@
 	# /api/cards/... -> http://api:8000/cards/... (as Vite does in development)
 	handle_path /api/* {
 		reverse_proxy api:8000
+	}
+
+	# /account/login -> http://account/login (PHP service)
+	handle_path /account/* {
+		reverse_proxy account:80
 	}
 
 	handle {

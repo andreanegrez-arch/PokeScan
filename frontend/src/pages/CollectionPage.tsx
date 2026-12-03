@@ -1,4 +1,6 @@
+import { useAccount } from '../account'
 import { getCard, type CardPrices } from '../api/client'
+import { AccountPanel } from '../components/AccountPanel'
 import {
   priceVariant,
   removeFromCollection,
@@ -19,6 +21,7 @@ export function CollectionPage() {
   const { lang, t } = useLang()
   useTitle(t.collectionTitle)
   const items = useCollection()
+  const account = useAccount()
   const cardIds = [...new Set(items.map((item) => item.cardId))].sort()
 
   // Today's prices of every card in the collection, fetched again when a card is added or removed.
@@ -35,6 +38,7 @@ export function CollectionPage() {
     return (
       <section className="page narrow">
         <h1>{t.collectionTitle}</h1>
+        <AccountPanel />
         <p className="muted">{t.collectionEmpty}</p>
         <p>
           <a className="button" href={paths.scan}>
@@ -75,7 +79,8 @@ export function CollectionPage() {
           {t.exportCsv}
         </button>
       </div>
-      <p className="muted small">{t.collectionLocal}</p>
+      <AccountPanel />
+      {account.status !== 'signed-in' && <p className="muted small">{t.collectionLocal}</p>}
 
       <dl className="stats">
         <div className="stat">
