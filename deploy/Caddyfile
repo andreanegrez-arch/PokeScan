@@ -1,0 +1,31 @@
+# Caddy on the server: HTTPS (certificate from Let's Encrypt, renewed by
+# itself), the app's files, and /api forwarded to the backend.
+# The values in {$...} come from the .env file next to docker-compose.prod.yml.
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Private beta: name and password to open the site. To open it to
+	# everyone, remove this block (and the two BASIC_AUTH_ values).
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+
+	# /api/cards/... -> http://api:8000/cards/... (as Vite does in development)
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self)"
+		-Server
+	}
+}

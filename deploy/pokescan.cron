@@ -1,0 +1,14 @@
+# Scheduled jobs of PokeScan on the server (Italian time, set by setup-server.sh).
+# Install: cp /opt/pokescan/deploy/pokescan.cron /etc/cron.d/pokescan
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COMPOSE="docker compose -f /opt/pokescan/docker-compose.prod.yml"
+
+# Cardmarket prices: a day not saved is lost. Later runs of the same day are skipped.
+0 6,12,18,23 * * * root $COMPOSE run --rm -T api python -m jobs.snapshot_prices >> /var/log/pokescan/snapshot_prices.log 2>&1
+
+# TCGdex catalog (new cards): Monday at 07:00.
+0 7 * * 1 root $COMPOSE run --rm -T api python -m jobs.import_catalog >> /var/log/pokescan/import_catalog.log 2>&1
+
+# Database backup: every night at 03:30.
+30 3 * * * root /opt/pokescan/deploy/backup-db.sh >> /var/log/pokescan/backup.log 2>&1

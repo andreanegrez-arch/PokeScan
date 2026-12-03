@@ -1,0 +1,157 @@
+# Deploy di PokeScan sul server
+
+Tutto gira su un solo server (VPS Ubuntu 24.04) con Docker Compose:
+
+| Servizio | Cosa fa |
+| --- | --- |
+| `web` | Caddy: HTTPS con certificato Let's Encrypt, l'app React, `/api` inoltrato al backend, accesso con nome e password (beta privata) |
+| `api` | FastAPI (riconoscimento carte, prezzi). La stessa immagine esegue i job |
+| `db` | PostgreSQL 18, senza porte aperte verso l'esterno |
+
+I job (prezzi Cardmarket, catalogo TCGdex, backup) partono dal cron del server: `deploy/pokescan.cron`.
+
+> **Beta privata.** Le Condizioni di Cardmarket (§9.2) chiedono un accordo scritto per mostrare carte e prezzi su siti esterni. Finché non c'è, il sito resta chiuso con nome e password (`basic_auth` nel `Caddyfile`).
+
+## 1. Primo accesso e messa in sicurezza
+
+Dal PC (PowerShell):
+
+```powershell
+ssh root@IP_DEL_SERVER
+```
+
+Sul server, cambia subito la password di root:
+
+```bash
+passwd
+```
+
+Consigliato: accesso con chiave SSH invece della password (vedi in fondo).
+
+## 2. Codice e preparazione del server
+
+```bash
+git clone https://github.com/andreanegrez-arch/PokeScan.git /opt/pokescan
+bash /opt/pokescan/deploy/setup-server.sh
+```
+
+Se il repository è privato, `git clone` chiede nome utente e un *personal access token* di GitHub (non la password), oppure usa una *deploy key*.
+
+## 3. Impostazioni (`.env`)
+
+```bash
+cd /opt/pokescan
+cp deploy/production.env.example .env
+openssl rand -hex 24                     # -> POSTGRES_PASSWORD
+docker run --rm caddy:2-alpine caddy hash-password --plaintext 'LA-TUA-PASSWORD'   # -> BASIC_AUTH_HASH
+nano .env
+```
+
+- `SITE_ADDRESS`: senza dominio, l'IP con i trattini + `.sslip.io` (es. `77-216-186-154.sslip.io`). Con il dominio: il dominio, dopo aver puntato il record DNS `A` sull'IP del server.
+- `BASIC_AUTH_HASH`: tra apici singoli, perché contiene il simbolo `$`.
+
+## 4. Dati dal PC al server
+
+Il database del PC ha lo storico prezzi: va copiato, altrimenti si riparte da zero.
+
+Sul PC (PowerShell), esporta il database. PostgreSQL installato su Windows:
+
+```powershell
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -U postgres -h localhost -Fc -f pokescan.dump pokescan
+```
+
+PostgreSQL in Docker (`docker compose up -d` del progetto):
+
+```powershell
+docker compose exec -T db pg_dump -U pokescan -d pokescan -Fc > pokescan.dump
+```
+
+> In PowerShell 5 il `>` può rovinare i file binari: con Docker, se il ripristino dà errore, usa `docker compose exec db pg_dump -U pokescan -d pokescan -Fc -f /tmp/pokescan.dump` e poi `docker compose cp db:/tmp/pokescan.dump .`
+
+Copialo sul server:
+
+```powershell
+scp pokescan.dump root@IP_DEL_SERVER:/opt/pokescan/
+```
+
+Sul server, avvia solo il database e ripristina:
+
+```bash
+cd /opt/pokescan
+docker compose -f docker-compose.prod.yml up -d db
+docker compose -f docker-compose.prod.yml exec -T db \
+  pg_restore -U pokescan -d pokescan --clean --if-exists --no-owner --no-privileges < pokescan.dump
+```
+
+Gli avvisi su ruoli o estensioni già presenti si possono ignorare. Controllo:
+
+```bash
+docker compose -f docker-compose.prod.yml exec db psql -U pokescan -d pokescan -c "select count(*) from cards;"
+```
+
+**Poi sul PC disattiva i job pianificati di Windows** (prezzi e catalogo): da qui in avanti li fa il server.
+
+```powershell
+Disable-ScheduledTask -TaskName "PokeScan - prezzi Cardmarket"
+Disable-ScheduledTask -TaskName "PokeScan - catalogo TCGdex"
+```
+
+Senza dati dal PC: salta questo punto e, dopo il punto 5, importa il catalogo con
+`docker compose -f docker-compose.prod.yml run --rm api python -m jobs.import_catalog` (~15 min).
+
+## 5. Avvio
+
+```bash
+cd /opt/pokescan
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs -f web    # certificato HTTPS; Ctrl+C per uscire
+```
+
+La prima build richiede qualche minuto. Poi apri `https://SITE_ADDRESS` dal telefono.
+
+## 6. Job pianificati
+
+```bash
+cp /opt/pokescan/deploy/pokescan.cron /etc/cron.d/pokescan
+chmod +x /opt/pokescan/deploy/*.sh
+```
+
+Prova subito il job dei prezzi e il backup:
+
+```bash
+docker compose -f /opt/pokescan/docker-compose.prod.yml run --rm api python -m jobs.snapshot_prices
+/opt/pokescan/deploy/backup-db.sh
+```
+
+Log: `/var/log/pokescan/`. Backup: `/var/backups/pokescan/` (14 giorni).
+
+## Uso quotidiano
+
+| Cosa | Comando (in `/opt/pokescan`) |
+| --- | --- |
+| Pubblicare l'ultima versione da GitHub | `bash deploy/update.sh` |
+| Stato | `docker compose -f docker-compose.prod.yml ps` |
+| Log dell'API | `docker compose -f docker-compose.prod.yml logs -f api` |
+| Ripristinare un backup | `docker compose -f docker-compose.prod.yml exec -T db pg_restore -U pokescan -d pokescan --clean --if-exists --no-owner < /var/backups/pokescan/pokescan-AAAA-MM-GG.dump` |
+
+Copia ogni tanto un backup fuori dal server (sul PC con `scp`, o su uno storage come Backblaze B2 / Cloudflare R2): se si perde il server, si perde anche `/var/backups`.
+
+## Accesso con chiave SSH (consigliato)
+
+Sul PC:
+
+```powershell
+ssh-keygen -t ed25519
+type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh root@IP_DEL_SERVER "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+ssh root@IP_DEL_SERVER     # ora entra senza password
+```
+
+Solo dopo aver verificato che la chiave funziona, sul server disattiva l'accesso con password:
+
+```bash
+printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' > /etc/ssh/sshd_config.d/10-pokescan.conf
+systemctl reload ssh
+```
+
+Tieni una seconda sessione SSH aperta mentre lo fai: se qualcosa va storto, hai ancora accesso. In emergenza c'è la console VNC nel pannello Contabo.
