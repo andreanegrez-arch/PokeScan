@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLang } from '../i18n'
-import { Ball } from './Ball'
+import { Emblem } from './Emblem'
 
 const STEP_MS = 1100
 
 /**
  * While the photo is scanned: the photo under a sweeping scan line, and a
- * ball wobbling as if something were being caught. `caught`: the card was
- * recognized, the ball clicks shut.
+ * the emblem wobbling while the server works. `caught`: the card was
+ * recognized, the emblem settles and lights up.
  *
  * The steps shown are what the scan does, in its order, one after the other
  * on a timer: the server answers only once, at the end.
@@ -40,7 +40,7 @@ export function ScanProgress({ photo, caught }: { photo: File; caught: boolean }
       </div>
       <div className="scan-status">
         <span className="ball-stage" aria-hidden="true">
-          <Ball className="wobble" />
+          <Emblem className="wobble" />
           <span className="spark s1" />
           <span className="spark s2" />
           <span className="spark s3" />

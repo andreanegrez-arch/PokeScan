@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { scanCard, type ScanResult } from '../api/client'
-import { Ball } from '../components/Ball'
+import { Emblem } from '../components/Emblem'
 import { CardTile } from '../components/CardTile'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { PhotoPicker } from '../components/PhotoPicker'
@@ -12,7 +12,7 @@ import { navigate, parseRoute, paths, useTitle } from '../router'
 /** Kept by the app, so the photos and result are still there after visiting a card. */
 export type ScanState = { front: File | null; back: File | null; result: ScanResult | null }
 
-// How long the ball shows the card caught before opening it.
+// How long the emblem shows the card caught before opening it.
 const CAUGHT_MS = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100
 
 export function ScanPage({
@@ -58,7 +58,7 @@ export function ScanPage({
           <h1>{t.scanTitle}</h1>
           <p>{t.scanIntro}</p>
         </div>
-        <Ball className="hero-ball" />
+        <Emblem className="hero-ball" />
       </header>
 
       {busy && scan.front ? (
@@ -85,7 +85,7 @@ export function ScanPage({
           </div>
           <p className="fine-print">{t.photoTips}</p>
           <button type="submit" className="primary scan-button" disabled={!scan.front}>
-            <Ball className="button-ball" />
+            <Emblem className="button-ball" />
             {t.scan}
           </button>
         </form>

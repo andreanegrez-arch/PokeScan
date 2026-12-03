@@ -707,7 +707,7 @@ main {
   flex: none;
 }
 
-.ball-stage .ball {
+.ball-stage .emblem {
   width: 56px;
   height: 56px;
   transform-origin: 50% 92%;
@@ -735,7 +735,7 @@ main {
   }
 }
 
-.wobble .ball-lens {
+.wobble .emblem-art {
   animation: blink 1.5s ease-in-out infinite;
 }
 
@@ -747,11 +747,11 @@ main {
 
 /* Caught: the ball settles, its lens lights up, stars pop. */
 .caught .wobble,
-.caught .wobble .ball-lens {
+.caught .wobble .emblem-art {
   animation: none;
 }
 
-.caught .ball-lens {
+.caught .emblem-art {
   fill: var(--yellow);
 }
 
