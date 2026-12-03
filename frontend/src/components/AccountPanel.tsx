@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { AccountError, deleteAccount, requestLink, signOut, useAccount } from '../account'
+import { AccountError, deleteAccount, requestCode, signOut, useAccount, verifyCode } from '../account'
 import { useLang, type Strings } from '../i18n'
 
-/** Sign in with an e-mail link to save the collection online; once in, its state. */
+/** Sign in with an e-mailed code to save the collection online; once in, its state. */
 export function AccountPanel() {
   const account = useAccount()
   const { t } = useLang()
@@ -17,25 +17,40 @@ export function AccountPanel() {
   return <SignInForm />
 }
 
+/** Two steps: the e-mail, then the 6-digit code sent to it. */
 function SignInForm() {
   const { lang, t } = useLang()
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    setSending(true)
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
     setError(null)
     try {
-      await requestLink(email.trim(), lang)
-      setSentTo(email.trim())
+      await action()
     } catch (failure) {
-      setError(loginError(t, failure))
+      setError(accountError(t, failure))
     } finally {
-      setSending(false)
+      setBusy(false)
     }
+  }
+
+  const sendCode = (event?: FormEvent) => {
+    event?.preventDefault()
+    const address = sentTo ?? email.trim()
+    void run(async () => {
+      await requestCode(address, lang)
+      setSentTo(address)
+      setCode('')
+    })
+  }
+
+  const signIn = (event: FormEvent) => {
+    event.preventDefault()
+    if (sentTo) void run(() => verifyCode(sentTo, code))
   }
 
   return (
@@ -43,15 +58,47 @@ function SignInForm() {
       <h2 id="account-title">{t.accountTitle}</h2>
       {sentTo ? (
         <>
-          <p role="status">✉️ {t.linkSent(sentTo)}</p>
-          <button type="button" className="text-button" onClick={() => setSentTo(null)}>
-            {t.otherEmail}
-          </button>
+          <p role="status">✉️ {t.codeSent(sentTo)}</p>
+          <form className="login-form" onSubmit={signIn}>
+            <label>
+              <span className="visually-hidden">{t.code}</span>
+              <input
+                className="code-input"
+                required
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                pattern="[0-9 ]{6,7}"
+                maxLength={7}
+                placeholder="000000"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+              />
+            </label>
+            <button type="submit" className="button" disabled={busy}>
+              {busy ? t.signingIn : t.signIn}
+            </button>
+          </form>
+          <p className="login-links">
+            <button type="button" className="text-button" disabled={busy} onClick={() => sendCode()}>
+              {t.newCode}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy}
+              onClick={() => {
+                setSentTo(null)
+                setError(null)
+              }}
+            >
+              {t.otherEmail}
+            </button>
+          </p>
         </>
       ) : (
         <>
           <p className="muted">{t.accountPitch}</p>
-          <form className="login-form" onSubmit={submit}>
+          <form className="login-form" onSubmit={sendCode}>
             <label>
               <span className="visually-hidden">{t.email}</span>
               <input
@@ -63,16 +110,16 @@ function SignInForm() {
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <button type="submit" className="button" disabled={sending}>
-              {sending ? t.sending : t.sendLink}
+            <button type="submit" className="button" disabled={busy}>
+              {busy ? t.sending : t.sendCode}
             </button>
           </form>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
         </>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
       )}
     </section>
   )
@@ -132,11 +179,13 @@ function SignedIn({ email, sync, error }: { email: string; sync: string; error: 
   )
 }
 
-function loginError(t: Strings, error: unknown): string {
+function accountError(t: Strings, error: unknown): string {
   if (error instanceof AccountError) {
     if (error.status === 422) return t.invalidEmail
-    if (error.status === 429) return t.tooManyLinks
+    if (error.status === 429) return t.tooManyCodes
     if (error.status === 502) return t.mailFailed
+    if (error.status === 400 && error.attemptsLeft != null) return t.wrongCode(error.attemptsLeft)
+    if (error.status === 410) return t.codeExpired
   }
   return t.accountUnreachable
 }

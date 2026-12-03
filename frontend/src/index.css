@@ -1710,3 +1710,17 @@ dialog.camera::backdrop {
   align-items: center;
   gap: 14px;
 }
+
+.login-form .code-input {
+  font-family: ui-monospace, monospace;
+  font-size: 22px;
+  letter-spacing: 0.3em;
+  text-align: center;
+}
+
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+}

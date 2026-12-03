@@ -1,8 +1,8 @@
 <?php
 // Cardoscope accounts. Caddy forwards /account/* here without the prefix.
 //
-//   POST   /login       {email, lang}   e-mails a sign-in link (always 204)
-//   POST   /verify      {token}         the link's token -> session cookie
+//   POST   /login       {email, lang}   e-mails a 6-digit sign-in code
+//   POST   /verify      {email, code}   the code -> session cookie
 //   GET    /me                          who is signed in (401 if nobody)
 //   POST   /logout                      ends this session
 //   DELETE /me                          deletes the account and its data
@@ -31,7 +31,7 @@ try {
         default => throw new HttpError(404, 'Not found.'),
     };
 } catch (HttpError $e) {
-    json_answer($e->status, ['detail' => $e->getMessage()]);
+    json_answer($e->status, ['detail' => $e->getMessage()] + $e->extra);
 } catch (Throwable $e) {
     error_log('[cardoscope] ' . $e);
     json_answer(500, ['detail' => 'Internal error.']);
@@ -73,59 +73,76 @@ function current_user(): array
 function login(): never
 {
     $body = json_body();
-    $email = strtolower(trim((string) ($body['email'] ?? '')));
+    $email = normal_email($body['email'] ?? '');
     $lang = ($body['lang'] ?? '') === 'en' ? 'en' : 'it';
-    if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-        throw new HttpError(422, 'Invalid e-mail address.');
-    }
 
     $now = time();
-    run('DELETE FROM acct_login_tokens WHERE expires_at < ?', [$now - 86400]);
+    run('DELETE FROM acct_login_codes WHERE expires_at < ?', [$now - 86400]);
     run('DELETE FROM acct_sessions WHERE expires_at < ?', [$now]);
 
     $ip = client_ip();
     $hourAgo = $now - 3600;
-    $byEmail = row('SELECT COUNT(*) AS n FROM acct_login_tokens WHERE email = ? AND created_at > ?', [$email, $hourAgo]);
-    $byIp = row('SELECT COUNT(*) AS n FROM acct_login_tokens WHERE ip = ? AND created_at > ?', [$ip, $hourAgo]);
-    if ($byEmail['n'] >= LINKS_PER_EMAIL_PER_HOUR || $byIp['n'] >= LINKS_PER_IP_PER_HOUR) {
-        throw new HttpError(429, 'Too many links requested. Try again in an hour.');
+    $byEmail = row('SELECT COUNT(*) AS n FROM acct_login_codes WHERE email = ? AND created_at > ?', [$email, $hourAgo]);
+    $byIp = row('SELECT COUNT(*) AS n FROM acct_login_codes WHERE ip = ? AND created_at > ?', [$ip, $hourAgo]);
+    if ($byEmail['n'] >= CODES_PER_EMAIL_PER_HOUR || $byIp['n'] >= CODES_PER_IP_PER_HOUR) {
+        throw new HttpError(429, 'Too many codes requested. Try again in an hour.');
     }
 
-    $token = new_token();
+    // Only the latest code works.
+    run('UPDATE acct_login_codes SET used_at = ? WHERE email = ? AND used_at IS NULL', [$now, $email]);
+    $id = bin2hex(random_bytes(16));
+    $code = new_code();
     run(
-        'INSERT INTO acct_login_tokens (token_hash, email, lang, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)',
-        [token_hash($token), $email, $lang, $ip, $now, $now + LOGIN_TOKEN_MINUTES * 60],
+        'INSERT INTO acct_login_codes (id, email, code_hash, lang, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [$id, $email, code_hash($id, $code), $lang, $ip, $now, $now + LOGIN_CODE_MINUTES * 60],
     );
-    // The link opens the app, which then sends the token here with a POST:
-    // e-mail scanners that open links don't use it up.
-    send_login_email($email, site_url() . '/#/login/' . $token, $lang);
+    send_login_code($email, $code, $lang);
     json_answer(204);
+}
+
+function normal_email(mixed $value): string
+{
+    $email = strtolower(trim((string) $value));
+    if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        throw new HttpError(422, 'Invalid e-mail address.');
+    }
+    return $email;
 }
 
 function verify(): never
 {
-    $token = (string) (json_body()['token'] ?? '');
+    $body = json_body();
+    $email = normal_email($body['email'] ?? '');
+    $code = preg_replace('/\D/', '', (string) ($body['code'] ?? ''));
     $now = time();
+
     $db = db();
     $db->beginTransaction();
-    $login = $token === '' ? null : row(
-        'SELECT email, lang FROM acct_login_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?',
-        [token_hash($token), $now],
+    $login = row(
+        'SELECT id, code_hash, lang, attempts FROM acct_login_codes
+         WHERE email = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1',
+        [$email, $now],
     );
-    if ($login === null) {
+    if ($login === null || $login['attempts'] >= LOGIN_CODE_ATTEMPTS) {
         $db->rollBack();
-        throw new HttpError(410, 'The link has expired or was already used.');
+        throw new HttpError(410, 'The code has expired or was tried too many times.');
     }
-    // Only one request can use the link up.
-    if (run('UPDATE acct_login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL', [$now, token_hash($token)]) !== 1) {
+    if (!hash_equals($login['code_hash'], code_hash($login['id'], $code))) {
+        run('UPDATE acct_login_codes SET attempts = attempts + 1 WHERE id = ?', [$login['id']]);
+        $db->commit();
+        $left = LOGIN_CODE_ATTEMPTS - $login['attempts'] - 1;
+        throw new HttpError($left > 0 ? 400 : 410, 'Wrong code.', ['attempts_left' => $left]);
+    }
+    // Only one request can use the code up.
+    if (run('UPDATE acct_login_codes SET used_at = ? WHERE id = ? AND used_at IS NULL', [$now, $login['id']]) !== 1) {
         $db->rollBack();
-        throw new HttpError(410, 'The link has expired or was already used.');
+        throw new HttpError(410, 'The code has expired or was tried too many times.');
     }
 
-    $user = row('SELECT id, email, created_at FROM acct_users WHERE email = ?', [$login['email']]);
+    $user = row('SELECT id, email, created_at FROM acct_users WHERE email = ?', [$email]);
     if ($user === null) {
-        $user = ['id' => bin2hex(random_bytes(16)), 'email' => $login['email'], 'created_at' => $now];
-        run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$user['id'], $user['email'], $login['lang'], $now]);
+        $user = ['id' => bin2hex(random_bytes(16)), 'email' => $email, 'created_at' => $now];
+        run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$user['id'], $email, $login['lang'], $now]);
     }
     $session = new_token();
     $expires = $now + SESSION_DAYS * 86400;
@@ -159,7 +176,7 @@ function delete_account(): never
     $db->beginTransaction();
     run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_sessions WHERE user_id = ?', [$user['id']]);
-    run('DELETE FROM acct_login_tokens WHERE email = ?', [$user['email']]);
+    run('DELETE FROM acct_login_codes WHERE email = ?', [$user['email']]);
     run('DELETE FROM acct_users WHERE id = ?', [$user['id']]);
     $db->commit();
     clear_session_cookie();

@@ -39,7 +39,7 @@ services:
       db:
         condition: service_healthy
 
-  # Accounts (PHP): sign-in by e-mail link and the synced collection.
+  # Accounts (PHP): sign-in with a code sent by e-mail, and the synced collection.
   # Its tables (acct_*) live in the same database.
   account:
     build: ./account
@@ -49,7 +49,7 @@ services:
       DB_USER: pokescan
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       SITE_URL: https://${SITE_ADDRESS}
-      # Without it, sign-in links are only written to the log.
+      # Without it, sign-in codes are only written to the log.
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@cardoscope.app}
       TZ: Europe/Rome

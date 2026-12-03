@@ -27,19 +27,23 @@ CREATE TABLE IF NOT EXISTS acct_users (
     created_at  BIGINT NOT NULL
 )
 SQL);
+// Sign-in codes e-mailed to the user (the earlier links table is gone).
+$db->exec('DROP TABLE IF EXISTS acct_login_tokens');
 $db->exec(<<<SQL
-CREATE TABLE IF NOT EXISTS acct_login_tokens (
-    token_hash  TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS acct_login_codes (
+    id          TEXT PRIMARY KEY,
     email       TEXT NOT NULL,
+    code_hash   TEXT NOT NULL,
     lang        TEXT NOT NULL,
     ip          TEXT NOT NULL,
     created_at  BIGINT NOT NULL,
     expires_at  BIGINT NOT NULL,
+    attempts    INTEGER NOT NULL DEFAULT 0,
     used_at     BIGINT
 )
 SQL);
-$db->exec('CREATE INDEX IF NOT EXISTS acct_login_tokens_email ON acct_login_tokens (email, created_at)');
-$db->exec('CREATE INDEX IF NOT EXISTS acct_login_tokens_ip ON acct_login_tokens (ip, created_at)');
+$db->exec('CREATE INDEX IF NOT EXISTS acct_login_codes_email ON acct_login_codes (email, created_at)');
+$db->exec('CREATE INDEX IF NOT EXISTS acct_login_codes_ip ON acct_login_codes (ip, created_at)');
 $db->exec(<<<SQL
 CREATE TABLE IF NOT EXISTS acct_sessions (
     token_hash  TEXT PRIMARY KEY,

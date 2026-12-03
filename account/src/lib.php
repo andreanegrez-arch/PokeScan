@@ -2,12 +2,13 @@
 // Shared pieces of the account service: settings, database, answers, e-mail.
 declare(strict_types=1);
 
-const LOGIN_TOKEN_MINUTES = 15;
+const LOGIN_CODE_MINUTES = 15;
+const LOGIN_CODE_ATTEMPTS = 5;
 const SESSION_DAYS = 90;
 const COOKIE_NAME = 'cs_session';
 const MAX_ITEMS = 10000;
-const LINKS_PER_EMAIL_PER_HOUR = 5;
-const LINKS_PER_IP_PER_HOUR = 20;
+const CODES_PER_EMAIL_PER_HOUR = 5;
+const CODES_PER_IP_PER_HOUR = 20;
 
 function env(string $name, string $default = ''): string
 {
@@ -51,7 +52,7 @@ function run(string $sql, array $params = []): int
     return $statement->rowCount();
 }
 
-/** A random token for links and cookies; only its hash is stored. */
+/** A random token for session cookies; only its hash is stored. */
 function new_token(): string
 {
     return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
@@ -64,7 +65,8 @@ function token_hash(string $token): string
 
 final class HttpError extends Exception
 {
-    public function __construct(public readonly int $status, string $detail)
+    /** @param array<string, mixed> $extra more fields for the answer */
+    public function __construct(public readonly int $status, string $detail, public readonly array $extra = [])
     {
         parent::__construct($detail);
     }
@@ -115,27 +117,43 @@ function clear_session_cookie(): void
     set_session_cookie('', time() - 3600);
 }
 
+/** A 6-digit code, e.g. 048213. */
+function new_code(): string
+{
+    return str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+}
+
+/** Stored instead of the code; the row's id makes every hash different. */
+function code_hash(string $id, string $code): string
+{
+    return hash('sha256', $id . ':' . $code);
+}
+
 /**
- * Sends the sign-in link. With BREVO_API_KEY it goes through Brevo's API;
- * without, the link is only written to the log (for trying it out:
- * `docker compose logs account`).
+ * Sends the sign-in code. No links in the e-mail: Brevo rewrites links to
+ * count clicks, and a sign-in link must not pass through anyone else.
+ * Without BREVO_API_KEY the code is only written to the log (for trying it
+ * out: `docker compose logs account`).
  */
-function send_login_email(string $email, string $link, string $lang): void
+function send_login_code(string $email, string $code, string $lang): void
 {
     $it = $lang === 'it';
-    $subject = $it ? 'Il tuo link per accedere a Cardoscope' : 'Your Cardoscope sign-in link';
-    $minutes = LOGIN_TOKEN_MINUTES;
+    $minutes = LOGIN_CODE_MINUTES;
+    $subject = $it ? "Il tuo codice Cardoscope: $code" : "Your Cardoscope code: $code";
     $text = $it
-        ? "Ciao!\n\nApri questo link per accedere a Cardoscope:\n$link\n\nVale $minutes minuti e si può usare una volta sola. Se non l'hai chiesto tu, ignora questa email."
-        : "Hi!\n\nOpen this link to sign in to Cardoscope:\n$link\n\nIt works for $minutes minutes, once. If you didn't ask for it, ignore this e-mail.";
-    $safeLink = htmlspecialchars($link, ENT_QUOTES);
-    $html = $it
-        ? "<p>Ciao!</p><p><a href=\"$safeLink\">Accedi a Cardoscope</a></p><p>Il link vale $minutes minuti e si può usare una volta sola. Se non l'hai chiesto tu, ignora questa email.</p>"
-        : "<p>Hi!</p><p><a href=\"$safeLink\">Sign in to Cardoscope</a></p><p>The link works for $minutes minutes, once. If you didn't ask for it, ignore this e-mail.</p>";
+        ? "Ciao!\n\nIl tuo codice per accedere a Cardoscope è:\n\n$code\n\nScrivilo nell'app entro $minutes minuti. Se non l'hai chiesto tu, ignora questa email."
+        : "Hi!\n\nYour code to sign in to Cardoscope is:\n\n$code\n\nType it in the app within $minutes minutes. If you didn't ask for it, ignore this e-mail.";
+    $intro = $it ? 'Il tuo codice per accedere a Cardoscope è:' : 'Your code to sign in to Cardoscope is:';
+    $outro = $it
+        ? "Scrivilo nell'app entro $minutes minuti. Se non l'hai chiesto tu, ignora questa email."
+        : "Type it in the app within $minutes minutes. If you didn't ask for it, ignore this e-mail.";
+    $html = '<p>' . ($it ? 'Ciao!' : 'Hi!') . "</p><p>$intro</p>"
+        . "<p style=\"font-size:32px;font-weight:bold;letter-spacing:6px;font-family:monospace\">$code</p>"
+        . '<p>' . htmlspecialchars($outro, ENT_QUOTES) . '</p>';
 
     $apiKey = env('BREVO_API_KEY');
     if ($apiKey === '') {
-        error_log("[cardoscope] No BREVO_API_KEY: sign-in link for $email: $link");
+        error_log("[cardoscope] No BREVO_API_KEY: sign-in code for $email: $code");
         return;
     }
     $curl = curl_init('https://api.brevo.com/v3/smtp/email');

@@ -3,7 +3,6 @@
 //   #/search?q=pika    search
 //   #/card/sv01-025    card details
 //   #/collection       the user's collection
-//   #/login/<token>    the link e-mailed to sign in
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export type Route =
@@ -11,7 +10,6 @@ export type Route =
   | { page: 'search'; q: string }
   | { page: 'card'; id: string }
   | { page: 'collection' }
-  | { page: 'login'; token: string }
   | { page: 'missing' }
 
 export const paths = {
@@ -29,7 +27,6 @@ export function parseRoute(hash: string): Route {
     return { page: 'search', q: new URLSearchParams(query).get('q') ?? '' }
   }
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
-  if (parts[0] === 'login' && parts.length === 2) return { page: 'login', token: parts[1] }
   if (parts[0] === 'card' && parts.length === 2) {
     return { page: 'card', id: decodeURIComponent(parts[1]) }
   }

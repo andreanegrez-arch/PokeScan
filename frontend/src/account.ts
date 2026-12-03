@@ -1,4 +1,4 @@
-// The account: sign-in with a link sent by e-mail, and the collection saved
+// The account: sign-in with a code sent by e-mail, and the collection saved
 // online (the PHP service behind /account). Without an account the collection
 // stays only in this browser; signing in merges it with the online copy.
 import { useSyncExternalStore } from 'react'
@@ -26,9 +26,12 @@ export type AccountState =
 
 export class AccountError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** After a wrong code: how many tries are left. */
+  readonly attemptsLeft: number | null
+  constructor(status: number, message: string, attemptsLeft: number | null = null) {
     super(message)
     this.status = status
+    this.attemptsLeft = attemptsLeft
   }
 }
 
@@ -68,7 +71,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
-    throw new AccountError(response.status, detail?.detail ?? response.statusText)
+    throw new AccountError(response.status, detail?.detail ?? response.statusText, detail?.attempts_left ?? null)
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }
@@ -77,7 +80,7 @@ type Me = { email: string; created_at: number }
 type SavedCollection = { items: CollectionItem[]; updated_at: number | null }
 
 /** Who is signed in, and the latest copy of their collection. */
-export async function checkSession() {
+async function checkSession() {
   try {
     const me = await request<Me>('GET', '/me')
     setState({ status: 'signed-in', email: me.email, sync: 'saved' })
@@ -153,24 +156,16 @@ onCollectionChange(() => {
   timer = setTimeout(() => void push(), 800)
 })
 
-/** E-mails a sign-in link. */
-export async function requestLink(email: string, lang: Lang) {
+/** E-mails a 6-digit sign-in code. */
+export async function requestCode(email: string, lang: Lang) {
   await request('POST', '/login', { email, lang })
 }
 
-const verifying = new Map<string, Promise<void>>()
-
-/** Uses the link's token (once, even if asked twice) and merges the collections. */
-export function verifyToken(token: string): Promise<void> {
-  let pending = verifying.get(token)
-  if (!pending) {
-    pending = request<Me>('POST', '/verify', { token }).then(async (me) => {
-      setState({ status: 'signed-in', email: me.email, sync: 'saving' })
-      await syncWithServer(true)
-    })
-    verifying.set(token, pending)
-  }
-  return pending
+/** Signs in with the e-mailed code and merges the collections. */
+export async function verifyCode(email: string, code: string) {
+  const me = await request<Me>('POST', '/verify', { email, code })
+  setState({ status: 'signed-in', email: me.email, sync: 'saving' })
+  await syncWithServer(true)
 }
 
 /** Signs out: the collection stays online and leaves this device. */
@@ -192,5 +187,4 @@ export async function deleteAccount() {
   setState({ status: 'signed-out' })
 }
 
-// At start. The sign-in page checks its link itself, then the session.
-if (!window.location.hash.startsWith('#/login/')) void checkSession()
+void checkSession()
