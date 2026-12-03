@@ -2,18 +2,21 @@
 //   #/                 scan
 //   #/search?q=pika    search
 //   #/card/sv01-025    card details
+//   #/collection       the user's collection
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export type Route =
   | { page: 'scan' }
   | { page: 'search'; q: string }
   | { page: 'card'; id: string }
+  | { page: 'collection' }
   | { page: 'missing' }
 
 export const paths = {
   scan: '#/',
   search: (q = '') => (q ? `#/search?${new URLSearchParams({ q })}` : '#/search'),
   card: (id: string) => `#/card/${encodeURIComponent(id)}`,
+  collection: '#/collection',
 }
 
 export function parseRoute(hash: string): Route {
@@ -23,6 +26,7 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'search' && parts.length === 1) {
     return { page: 'search', q: new URLSearchParams(query).get('q') ?? '' }
   }
+  if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
   if (parts[0] === 'card' && parts.length === 2) {
     return { page: 'card', id: decodeURIComponent(parts[1]) }
   }

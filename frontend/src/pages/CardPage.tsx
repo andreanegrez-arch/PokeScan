@@ -8,6 +8,7 @@ import {
   type Variant,
   type VariantPrices,
 } from '../api/client'
+import { AddToCollection } from '../components/AddToCollection'
 import { Emblem } from '../components/Emblem'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { HoloCard } from '../components/HoloCard'
@@ -75,6 +76,7 @@ export function CardPage({
         <Prices prices={card.prices} />
         <CardmarketLink card={card} />
         {condition && <ConditionPanel condition={condition} />}
+        <AddToCollection key={card.card_id} card={card} scanned={condition} />
       </div>
 
       {priced.length > 0 && (

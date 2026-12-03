@@ -156,6 +156,56 @@ const it = {
   borderSides: { left: 'sinistro', right: 'destro', top: 'superiore', bottom: 'inferiore' },
   widerBy: (side: string, mm: string) => `bordo ${side} più largo di ${mm} mm`,
   whitening: 'Sbiancatura dei bordi (retro)',
+
+  navCollection: 'Collezione',
+  addTitle: 'Nella tua collezione',
+  ownedCount: (count: number) =>
+    count === 0 ? 'Non ce l’hai ancora.' : count === 1 ? 'Ne hai 1 copia.' : `Ne hai ${count} copie.`,
+  seeCollection: 'Vedi la collezione',
+  condition: 'Condizione',
+  conditionUnknown: 'Non indicata',
+  fromScan: 'dalla scansione',
+  quantity: 'Quantità',
+  purchasePrice: 'Prezzo pagato (€, a copia)',
+  optional: 'facoltativo',
+  addToCollection: 'Aggiungi alla collezione',
+  added: 'Aggiunta alla collezione.',
+  collectionTitle: 'La mia collezione',
+  collectionLocal:
+    'La collezione è salvata solo in questo browser, su questo dispositivo. Esportala ogni ' +
+    'tanto: se cancelli i dati del browser, va persa.',
+  collectionEmpty: 'La collezione è vuota. Scansiona o cerca una carta e aggiungila dalla sua pagina.',
+  copies: (count: number) => (count === 1 ? '1 copia' : `${count} copie`),
+  cardsCount: 'Carte',
+  marketValue: 'Valore di mercato',
+  spent: 'Spesa',
+  gainLoss: 'Guadagno / perdita',
+  gainLossNote: 'Solo sulle carte con prezzo pagato e prezzo di mercato.',
+  valueNote:
+    'Valore: prezzo trend Cardmarket della versione, per il numero di copie. Il trend non ' +
+    'tiene conto delle condizioni.',
+  pricesLoading: 'Aggiorno i prezzi…',
+  unitPrice: 'Trend a copia',
+  value: 'Valore',
+  paid: 'Pagato',
+  less: 'Una copia in meno',
+  more: 'Una copia in più',
+  remove: 'Togli',
+  removeConfirm: (name: string) => `Togliere ${name} dalla collezione?`,
+  exportCsv: 'Esporta CSV',
+  csvHeaders: [
+    'card_id',
+    'nome',
+    'espansione',
+    'numero',
+    'versione',
+    'condizione',
+    'quantita',
+    'prezzo_pagato_eur',
+    'trend_eur',
+    'valore_eur',
+    'aggiunta_il',
+  ],
 }
 
 export type Strings = typeof it
@@ -295,11 +345,72 @@ const en: Strings = {
   borderSides: { left: 'left', right: 'right', top: 'top', bottom: 'bottom' },
   widerBy: (side: string, mm: string) => `${side} border ${mm} mm wider`,
   whitening: 'Edge whitening (back)',
+
+  navCollection: 'Collection',
+  addTitle: 'In your collection',
+  ownedCount: (count: number) =>
+    count === 0 ? 'Not in your collection yet.' : count === 1 ? 'You have 1 copy.' : `You have ${count} copies.`,
+  seeCollection: 'See the collection',
+  condition: 'Condition',
+  conditionUnknown: 'Not given',
+  fromScan: 'from the scan',
+  quantity: 'Quantity',
+  purchasePrice: 'Price paid (€, per copy)',
+  optional: 'optional',
+  addToCollection: 'Add to collection',
+  added: 'Added to the collection.',
+  collectionTitle: 'My collection',
+  collectionLocal:
+    'The collection is saved only in this browser, on this device. Export it now and then: ' +
+    'clearing the browser data deletes it.',
+  collectionEmpty: 'The collection is empty. Scan or search for a card and add it from its page.',
+  copies: (count: number) => (count === 1 ? '1 copy' : `${count} copies`),
+  cardsCount: 'Cards',
+  marketValue: 'Market value',
+  spent: 'Spent',
+  gainLoss: 'Gain / loss',
+  gainLossNote: 'Only for cards with both a price paid and a market price.',
+  valueNote:
+    'Value: Cardmarket trend price of the printing, times the copies. The trend does not ' +
+    'account for condition.',
+  pricesLoading: 'Updating prices…',
+  unitPrice: 'Trend per copy',
+  value: 'Value',
+  paid: 'Paid',
+  less: 'One copy less',
+  more: 'One copy more',
+  remove: 'Remove',
+  removeConfirm: (name: string) => `Remove ${name} from the collection?`,
+  exportCsv: 'Export CSV',
+  csvHeaders: [
+    'card_id',
+    'name',
+    'set',
+    'number',
+    'printing',
+    'condition',
+    'quantity',
+    'price_paid_eur',
+    'trend_eur',
+    'value_eur',
+    'added_on',
+  ],
 }
 
 export const STRINGS: Record<Lang, Strings> = { it, en }
 
 /** Cardmarket's own names for its condition scale, the same in every language. */
+/** Cardmarket's scale, best first, with its short codes. */
+export const CONDITION_SCALE: [Condition, string][] = [
+  ['mint', 'MT'],
+  ['near_mint', 'NM'],
+  ['excellent', 'EX'],
+  ['good', 'GD'],
+  ['light_played', 'LP'],
+  ['played', 'PL'],
+  ['poor', 'PO'],
+]
+
 export const CONDITION_NAMES: Record<Condition, string> = {
   mint: 'Mint',
   near_mint: 'Near Mint',
