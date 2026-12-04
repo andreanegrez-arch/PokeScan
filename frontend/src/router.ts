@@ -1,6 +1,7 @@
 // A small router on real addresses, so that every page has its own URL that
 // search engines can read and people can share:
 //   /                  scan
+//   /quick-scan        many cards in a row with the camera
 //   /search?q=pika     search
 //   /card/sv01-025     card details
 //   /collection        the user's collection
@@ -12,6 +13,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export type Route =
   | { page: 'scan' }
+  | { page: 'quick' }
   | { page: 'search'; q: string }
   | { page: 'card'; id: string }
   | { page: 'collection' }
@@ -21,6 +23,7 @@ export type Route =
 
 export const paths = {
   scan: '/',
+  quick: '/quick-scan',
   search: (q = '') => (q ? `/search?${new URLSearchParams({ q })}` : '/search'),
   card: (id: string) => `/card/${encodeURIComponent(id)}`,
   collection: '/collection',
@@ -39,6 +42,7 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'search' && parts.length === 1) {
     return { page: 'search', q: new URLSearchParams(query).get('q') ?? '' }
   }
+  if (parts[0] === 'quick-scan' && parts.length === 1) return { page: 'quick' }
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }

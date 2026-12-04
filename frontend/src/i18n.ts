@@ -23,6 +23,44 @@ const it = {
     `${name} (${set} ${number}): prezzo Cardmarket, andamento nel tempo e stima delle condizioni con una foto.`,
   goHome: 'Torna alla scansione',
 
+  quickTitle: 'Scansione rapida',
+  quickIntro:
+    'Passa le carte una dopo l’altra davanti alla fotocamera: ognuna viene riconosciuta ' +
+    'da sola e finisce nell’elenco. Solo il fronte, senza stima delle condizioni.',
+  quickPrompt: 'Tante carte da scansionare?',
+  quickTip1: 'Appoggia il telefono o tienilo fermo, a 20–30 cm da uno sfondo scuro e uniforme.',
+  quickTip2:
+    'Metti una carta dentro la cornice e tienila ferma un attimo: la foto parte da sola. ' +
+    'Poi cambia carta.',
+  quickTip3: 'Evita i riflessi: niente luce diretta sulla carta, toglila dalla bustina se puoi.',
+  quickStart: 'Avvia la fotocamera',
+  quickResume: 'Continua a scansionare',
+  quickStop: 'Fine',
+  quickHold: 'Tieni ferma la carta nella cornice…',
+  quickNext: 'Fatto. Passa alla carta successiva.',
+  quickWait: (n: number) => `Sto leggendo ${n === 1 ? 'una carta' : `${n} carte`}, un attimo…`,
+  quickMissed:
+    'Non ho trovato una carta da leggere. Avvicinala, raddrizzala o evita i riflessi, poi ' +
+    'muovila di poco.',
+  quickPending: 'Lettura in corso…',
+  quickCount: (n: number) => (n === 1 ? '1 carta' : `${n} carte`),
+  quickValue: 'valore',
+  quickReading: (n: number) => `${n} in lettura`,
+  quickAddAll: 'Aggiungi alla collezione',
+  quickAdded: (n: number) =>
+    n === 1 ? '1 carta aggiunta alla collezione.' : `${n} carte aggiunte alla collezione.`,
+  quickClear: 'Svuota',
+  quickClearConfirm: 'Svuotare l’elenco della scansione rapida?',
+  quickRemove: 'Togli',
+  quickLess: 'Una copia in meno',
+  quickMore: 'Una copia in più',
+  quickNote:
+    'Valore: trend Cardmarket della versione normale. Le carte vengono aggiunte come versione ' +
+    'normale e senza condizione: puoi cambiarle dalla collezione.',
+  quickNoneYet: 'Nessuna carta riconosciuta finora.',
+  quickFull: (n: number) => `Hai raggiunto le ${n} foto di questa sessione. Svuota l’elenco per ricominciare.`,
+  quickSingle: 'Torna alla scansione singola, con fronte, retro e stima delle condizioni',
+
   scanTitle: 'Scansiona una carta',
   scanIntro:
     'Fotografa il fronte: la carta viene riconosciuta dal codice stampato in basso. ' +
@@ -340,6 +378,41 @@ const en: Strings = {
   cardDescription: (name: string, set: string, number: string) =>
     `${name} (${set} ${number}): Cardmarket price, price history and a condition estimate from a photo.`,
   goHome: 'Back to scanning',
+  quickTitle: 'Quick scan',
+  quickIntro:
+    'Hold your cards in front of the camera one after the other: each one is recognized by ' +
+    'itself and added to the list. Front only, no condition estimate.',
+  quickPrompt: 'Many cards to scan?',
+  quickTip1: 'Rest the phone or hold it still, 20–30 cm above a dark, plain background.',
+  quickTip2:
+    'Put a card inside the frame and hold it still for a moment: the photo is taken by ' +
+    'itself. Then change card.',
+  quickTip3: 'Avoid glare: no direct light on the card, take it out of its sleeve if you can.',
+  quickStart: 'Start the camera',
+  quickResume: 'Keep scanning',
+  quickStop: 'Done',
+  quickHold: 'Hold the card still inside the frame…',
+  quickNext: 'Got it. Next card.',
+  quickWait: (n: number) => `Reading ${n === 1 ? 'one card' : `${n} cards`}, just a moment…`,
+  quickMissed:
+    'No card to read. Hold it closer, straighter or out of the glare, then move it slightly.',
+  quickPending: 'Reading…',
+  quickCount: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
+  quickValue: 'value',
+  quickReading: (n: number) => `${n} being read`,
+  quickAddAll: 'Add to collection',
+  quickAdded: (n: number) => (n === 1 ? '1 card added to the collection.' : `${n} cards added to the collection.`),
+  quickClear: 'Clear',
+  quickClearConfirm: 'Clear the quick scan list?',
+  quickRemove: 'Remove',
+  quickLess: 'One copy less',
+  quickMore: 'One copy more',
+  quickNote:
+    'Value: Cardmarket trend of the normal version. Cards are added as the normal version ' +
+    'with no condition: you can change them in the collection.',
+  quickNoneYet: 'No card recognized so far.',
+  quickFull: (n: number) => `You reached the ${n} photos of this session. Clear the list to start again.`,
+  quickSingle: 'Back to single scan, with front, back and condition estimate',
 
   scanTitle: 'Scan a card',
   scanIntro:

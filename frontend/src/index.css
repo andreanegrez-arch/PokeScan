@@ -1918,3 +1918,196 @@ dialog.camera::backdrop {
   background: #e6ecfa;
   color: #1d3f8f;
 }
+
+/* --- Quick scan (pages/QuickScanPage.tsx) ------------------------------------ */
+
+.quick-link {
+  margin: 0;
+  font-size: 14px;
+}
+
+.quick-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.quick-tips {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--muted);
+}
+
+.quick-tips li + li {
+  margin-top: 4px;
+}
+
+.quick-camera {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quick-camera .camera-view video {
+  max-height: min(62vh, calc(100vh - 220px));
+}
+
+.quick-status {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(13 20 48 / 0.8);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-status.done {
+  background: rgb(22 120 60 / 0.9);
+}
+
+/* A short white flash when a photo is taken. */
+.quick-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: quick-flash 0.35s ease-out;
+}
+
+@keyframes quick-flash {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-flash {
+    animation: none;
+  }
+}
+
+.quick-missed {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  font-size: 14px;
+}
+
+.quick-added {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+}
+
+.quick-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.quick-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.quick-summary p {
+  margin: 0;
+}
+
+.quick-summary-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.quick-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quick-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.quick-row.ambiguous,
+.quick-row.not_found,
+.quick-row.failed {
+  border-left: 6px solid var(--warning-border);
+}
+
+.quick-row.pending {
+  opacity: 0.7;
+}
+
+.quick-thumb {
+  width: 48px;
+  aspect-ratio: 63 / 88;
+  object-fit: cover;
+  border-radius: 5px;
+  background: var(--surface-2);
+}
+
+.quick-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.quick-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.quick-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quick-quantity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-quantity .button.small {
+  padding: 2px 10px;
+  min-width: 32px;
+}

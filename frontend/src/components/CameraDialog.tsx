@@ -144,7 +144,7 @@ export function CameraDialog({
   )
 }
 
-function cameraError(t: Strings, error: unknown) {
+export function cameraError(t: Strings, error: unknown) {
   const name = (error as { name?: string } | null)?.name
   if (name === 'NotAllowedError' || name === 'SecurityError') return t.cameraDenied
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return t.cameraMissing

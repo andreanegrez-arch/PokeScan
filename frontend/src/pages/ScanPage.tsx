@@ -84,6 +84,9 @@ export function ScanPage({
             />
           </div>
           <p className="fine-print">{t.photoTips}</p>
+          <p className="quick-link">
+            {t.quickPrompt} <a href={paths.quick}>{t.quickTitle}</a>
+          </p>
           <button type="submit" className="primary scan-button" disabled={!scan.front}>
             <Emblem className="button-ball" />
             {t.scan}

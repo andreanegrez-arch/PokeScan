@@ -53,6 +53,8 @@ export function pagePath(route: Route): string {
       return '/'
     case 'card':
       return `/card/${route.id}`
+    case 'quick':
+      return '/quick-scan'
     case 'missing':
       return '/not-found'
     default:

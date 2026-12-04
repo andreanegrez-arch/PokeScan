@@ -8,6 +8,7 @@ import { LangContext, STRINGS, useLang } from './i18n'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
 import { LegalPage } from './pages/LegalPage'
+import { QuickScanPage } from './pages/QuickScanPage'
 import { ScanPage, type ScanState } from './pages/ScanPage'
 import { SearchPage } from './pages/SearchPage'
 import { paths, useRoute } from './router'
@@ -57,6 +58,9 @@ export default function App() {
     case 'scan':
       page = <ScanPage scan={scan} setScan={setScan} />
       break
+    case 'quick':
+      page = <QuickScanPage />
+      break
     case 'search':
       page = <SearchPage query={route.q} />
       break
@@ -83,7 +87,10 @@ export default function App() {
             Cardoscope
           </a>
           <nav aria-label="Cardoscope">
-            <a href={paths.scan} aria-current={route.page === 'scan' ? 'page' : undefined}>
+            <a
+              href={paths.scan}
+              aria-current={route.page === 'scan' || route.page === 'quick' ? 'page' : undefined}
+            >
               {t.navScan}
             </a>
             <a
