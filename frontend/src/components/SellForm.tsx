@@ -98,7 +98,6 @@ export function SellForm({
           ))}
         </select>
       </label>
-      <p className="muted small sell-rules">{t.sellRules}</p>
       <div className="sell-buttons">
         <button type="submit" className="button small" disabled={busy || !validPrice}>
           {busy ? t.publishing : t.publish}

@@ -381,8 +381,13 @@ const termsIt: LegalDoc = {
           'Possiamo rimuovere annunci che violano questi termini e, in caso di abusi ripetuti, ' +
           'sospendere l’account; se un tuo annuncio viene nascosto o rimosso, puoi chiederci il ' +
           'motivo e contestare la decisione allo stesso indirizzo.',
-        'Chi compra: Cardoscope non verifica gli annunci né i venditori. Prima di pagare controlla ' +
-          'l’annuncio e il venditore e usa solo i pagamenti protetti di Subito.it, Vinted o Cardmarket.',
+        'Cardoscope non verifica e non garantisce in alcun modo gli annunci collegati: la loro ' +
+          'veridicità, l’esattezza di prezzo, condizione e descrizione, la disponibilità della ' +
+          'carta, la sua autenticità, né l’identità e l’affidabilità di chi vende. Il contenuto ' +
+          'di ogni annuncio è responsabilità esclusiva di chi lo pubblica, e la compravendita ' +
+          'resta un accordo tra venditore e acquirente, regolato dal sito dell’annuncio.',
+        'Chi compra: prima di pagare controlla l’annuncio e il venditore sul sito esterno e usa ' +
+          'solo i pagamenti protetti di Subito.it, Vinted o Cardmarket.',
       ],
     },
     {
@@ -511,8 +516,13 @@ const termsEn: LegalDoc = {
           'listing reported by several users is hidden until checked. We may remove listings ' +
           'that break these terms and, for repeated abuse, suspend the account; if your listing ' +
           'is hidden or removed, you can ask us why and contest the decision at the same address.',
-        'Buyers: Cardoscope checks neither listings nor sellers. Before paying, check the listing ' +
-          'and the seller and only use the protected payments of Subito.it, Vinted or Cardmarket.',
+        'Cardoscope does not check or guarantee the linked listings in any way: neither their ' +
+          'truthfulness, the accuracy of price, condition and description, the availability or ' +
+          'authenticity of the card, nor the identity and reliability of the seller. Each ' +
+          'listing’s content is the sole responsibility of whoever publishes it, and the sale ' +
+          'remains an agreement between seller and buyer, governed by the listing’s site.',
+        'Buyers: before paying, check the listing and the seller on the other site and only use ' +
+          'the protected payments of Subito.it, Vinted or Cardmarket.',
       ],
     },
     {

@@ -203,9 +203,6 @@ const it = {
   platforms: { subito: 'Subito.it', vinted: 'Vinted', cardmarket: 'Cardmarket' } as Record<string, string>,
   askingPrice: 'Prezzo richiesto (€)',
   trendHint: (price: string) => `trend Cardmarket ${price}`,
-  sellRules:
-    'Solo carte tue, davvero in vendita in quell’annuncio. Gli annunci segnalati da più utenti ' +
-    'vengono nascosti.',
   publish: 'Pubblica',
   publishing: 'Pubblico…',
   close: 'Chiudi',
@@ -502,9 +499,6 @@ const en: Strings = {
   platforms: { subito: 'Subito.it', vinted: 'Vinted', cardmarket: 'Cardmarket' },
   askingPrice: 'Asking price (€)',
   trendHint: (price: string) => `Cardmarket trend ${price}`,
-  sellRules:
-    'Only your own cards, really for sale in that listing. Listings reported by several users ' +
-    'are hidden.',
   publish: 'Publish',
   publishing: 'Publishing…',
   close: 'Close',
