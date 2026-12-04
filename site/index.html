@@ -4,24 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cardoscope · Scopri quanto vale la tua collezione Pokémon</title>
-    <meta
-      name="description"
-      content="Fotografa le tue carte Pokémon: Cardoscope le riconosce, mostra il prezzo Cardmarket con lo storico, stima le condizioni e calcola il valore della tua collezione. Gratis, dal browser del telefono."
-    />
+    <meta name="description" content="Fotografa le tue carte Pokémon: Cardoscope le riconosce, mostra il prezzo Cardmarket con lo storico, stima le condizioni e calcola il valore della tua collezione. Gratis, dal browser del telefono." />
     <link rel="canonical" href="https://cardoscope.app/" />
     <link rel="alternate" hreflang="it" href="https://cardoscope.app/" />
     <link rel="alternate" hreflang="en" href="https://cardoscope.app/en/" />
     <link rel="alternate" hreflang="x-default" href="https://cardoscope.app/en/" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Cardoscope · Scopri quanto vale la tua collezione Pokémon" />
-    <meta
-      property="og:description"
-      content="Riconoscimento dalla foto, prezzi Cardmarket con storico e stima delle condizioni."
-    />
+    <meta property="og:description" content="Riconoscimento dalla foto, prezzi Cardmarket con storico, stima delle condizioni e scansione in serie." />
     <meta property="og:url" content="https://cardoscope.app/" />
     <meta property="og:locale" content="it_IT" />
+    <meta name="theme-color" content="#0d1440" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/fredoka.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
+    <script src="/script.js" defer></script>
   </head>
   <body>
     <header class="top">
@@ -37,6 +34,7 @@
         </a>
         <nav aria-label="Sezioni">
           <a class="section-link" href="#come-funziona">Come funziona</a>
+          <a class="section-link" href="#in-serie">In serie</a>
           <a class="section-link" href="#condizioni">Condizioni</a>
           <a class="section-link" href="#faq">FAQ</a>
           <a href="/en/" hreflang="en" lang="en">English</a>
@@ -46,66 +44,87 @@
 
     <main>
       <div class="hero">
+        <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="wrap">
           <div>
-            <h1>Quanto vale <em>la tua collezione Pokémon?</em></h1>
-            <p>
-              Fotografa le tue carte: Cardoscope le riconosce dal codice stampato, ti mostra il
-              prezzo su Cardmarket con l'andamento nel tempo, ne stima le condizioni e tiene il
-              conto del valore della tua collezione. Gratis, dal browser del telefono, senza
-              installare niente.
-            </p>
+            <h1><span>Quanto vale</span><span>la tua collezione</span><span>Pokémon?</span></h1>
+            <p class="intro">Fotografa le tue carte: Cardoscope le riconosce dal codice stampato, ti mostra il prezzo su Cardmarket con l'andamento nel tempo, ne stima le condizioni e tiene il conto del valore della tua collezione. Gratis, dal browser del telefono.</p>
             <div class="actions">
-              <a class="button" href="https://app.cardoscope.app/">Apri Cardoscope</a>
-              <a class="button ghost" href="#come-funziona">Come funziona</a>
+              <a class="button primary" href="https://app.cardoscope.app/">Apri Cardoscope</a>
+              <a class="button quiet" href="#come-funziona"><span>Come funziona</span></a>
             </div>
             <p class="beta">Oggi in beta privata: l'accesso per tutti arriva a breve.</p>
           </div>
-          <div class="scene" aria-hidden="true">
-            <svg class="frame" viewBox="0 0 64 64">
-              <path class="emblem-frame" d="M5 18V5h13M46 5h13v13M59 46v13H46M18 59H5V46" />
+          <figure class="stage">
+            <svg class="corners" viewBox="0 0 100 112" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M6 22V6h16M78 6h16v16M94 90v16H78M22 106H6V90" />
             </svg>
-            <div class="card">
-              <span class="name"></span>
-              <span class="art"></span>
-              <span class="text"></span>
-              <span class="code"></span>
+            <div class="deal" aria-hidden="true">
+              <div class="card">
+                <div class="card-face">
+                  <div class="name"><i></i><b></b></div>
+                  <div class="art"></div>
+                  <div class="text"><i></i><i></i></div>
+                  <div class="code">025/198</div>
+                </div>
+                <div class="shine"></div>
+              </div>
             </div>
-            <div class="beam"></div>
-          </div>
+            <div class="beam" aria-hidden="true"></div>
+            <ul class="readout">
+            <li><small>Codice letto</small><b>025/198</b></li>
+            <li><small>Trend Cardmarket</small><b>4,20 €</b></li>
+            <li><small>Condizioni stimate</small><b>Near Mint</b></li>
+            </ul>
+            <figcaption>Esempio di risultato</figcaption>
+          </figure>
         </div>
       </div>
 
       <section id="come-funziona">
         <div class="wrap">
-          <h2>Come funziona</h2>
-          <p class="lead">
-            Tre passi, una ventina di secondi. Le foto servono solo per l'analisi e non vengono
-            conservate.
-          </p>
+          <h2>Dalla foto al prezzo in pochi secondi</h2>
+          <p class="lead">Le foto servono solo per l'analisi e non vengono conservate.</p>
           <ol class="steps">
             <li>
               <h3>Fotografa la carta</h3>
-              <p>
-                Inquadra il fronte su uno sfondo scuro e uniforme. Se vuoi la stima delle
-                condizioni, aggiungi anche il retro.
-              </p>
+              <p>Inquadra il fronte su uno sfondo scuro e uniforme. Per la stima delle condizioni aggiungi anche il retro.</p>
             </li>
             <li>
               <h3>Cardoscope la riconosce</h3>
-              <p>
-                Legge il numero e la sigla dell'espansione stampati in basso e confronta
-                l'illustrazione con un catalogo di oltre 21.000 carte.
-              </p>
+              <p>Legge il numero e la sigla dell'espansione stampati in basso e confronta l'illustrazione con un catalogo di oltre 21.000 carte.</p>
             </li>
             <li>
               <h3>Vedi prezzo e condizioni</h3>
-              <p>
-                Prezzo di tendenza Cardmarket per la versione normale e reverse holo, grafico
-                degli ultimi mesi e una stima delle condizioni della tua copia.
-              </p>
+              <p>Prezzo di tendenza Cardmarket per la versione normale e reverse holo, grafico degli ultimi mesi e una stima delle condizioni della tua copia.</p>
             </li>
           </ol>
+        </div>
+      </section>
+
+      <section class="series" id="in-serie">
+        <div class="wrap">
+          <div>
+            <h2>Un mazzo intero, una carta dopo l'altra</h2>
+            <p class="lead">Con la scansione in serie passi le carte davanti alla fotocamera: quando una carta è ferma e a fuoco la foto parte da sola, la carta viene riconosciuta e finisce nell'elenco. Alla fine hai il valore totale e aggiungi tutto alla collezione con un tocco.</p>
+            <p class="note">Legge solo il fronte. Per la stima delle condizioni usa la scansione singola, con fronte e retro.</p>
+          </div>
+          <div class="belt" role="img" aria-label="Carte che passano una alla volta nella cornice dello scanner ed entrano nell'elenco">
+            <div class="flash"></div>
+            <div class="mini m1"></div>
+            <div class="mini m2"></div>
+            <div class="mini m3"></div>
+            <div class="mini m4"></div>
+            <svg class="frame" viewBox="0 0 136 190" aria-hidden="true">
+              <path d="M3 30V3h27M106 3h27v27M133 160v27h-27M30 187H3v-27" />
+            </svg>
+            <ul class="tally" aria-hidden="true">
+              <li><span>1ª carta</span><b>3,10 €</b></li>
+              <li><span>2ª carta</span><b>0,45 €</b></li>
+              <li><span>3ª carta</span><b>12,80 €</b></li>
+              <li><span>4ª carta</span><b>1,20 €</b></li>
+            </ul>
+          </div>
         </div>
       </section>
 
@@ -113,163 +132,100 @@
         <div class="wrap">
           <h2>Cosa puoi fare</h2>
           <p class="lead">Pensato per chi colleziona, compra e vende carte singole.</p>
-          <div class="features">
-            <article class="highlight">
-              <h3>Scansione in serie</h3>
-              <p>
-                Tante carte da catalogare? Passale una dopo l'altra davanti alla fotocamera: ognuna
-                viene fotografata e riconosciuta da sola, e alla fine hai l'elenco con il valore
-                totale, da aggiungere alla collezione con un tocco.
-              </p>
-            </article>
-            <article>
-              <h3>Prezzi aggiornati ogni giorno</h3>
-              <p>
-                Prezzi dal listino pubblico di Cardmarket, il più grande mercato europeo di carte:
-                prezzo di tendenza, minimo e medie a 7 e 30 giorni.
-              </p>
-            </article>
-            <article>
-              <h3>Andamento nel tempo</h3>
-              <p>
-                Il grafico dei prezzi di ogni carta fino a un anno indietro, per capire se è il
-                momento di comprare o di vendere.
-              </p>
-            </article>
-            <article>
-              <h3>Stima delle condizioni</h3>
-              <p>
-                Centratura e bordi consumati misurati dalla foto, tradotti nella scala usata su
-                Cardmarket, da Mint a Poor.
-              </p>
-            </article>
-            <article>
-              <h3>La tua collezione</h3>
-              <p>
-                Aggiungi le carte che possiedi, con versione, condizione e prezzo pagato, e segui il
-                valore della collezione giorno per giorno. Esportabile in CSV.
-              </p>
-            </article>
-            <article>
-              <h3>Ricerca manuale</h3>
-              <p>
-                Non hai la carta sotto mano? Cercala per nome, in italiano o in inglese, o per
-                codice, come "SVI 025" o "136/189".
-              </p>
-            </article>
-            <article>
-              <h3>Vendi dove vuoi</h3>
-              <p>
-                Hai messo una carta in vendita su Subito.it, Vinted o Cardmarket? Collega
-                l'annuncio alla carta e chi la cerca su Cardoscope lo trova.
-              </p>
-            </article>
-          </div>
+          <dl class="features">
+            <div>
+              <dt>Prezzi aggiornati ogni giorno</dt>
+              <dd>Dal listino pubblico di Cardmarket, il più grande mercato europeo di carte: prezzo di tendenza, minimo e medie a 7 e 30 giorni.</dd>
+            </div>
+            <div>
+              <dt>Andamento nel tempo</dt>
+              <dd>Il grafico dei prezzi di ogni carta fino a un anno indietro, per capire se è il momento di comprare o di vendere.</dd>
+            </div>
+            <div>
+              <dt>La tua collezione</dt>
+              <dd>Aggiungi le carte che possiedi, con versione, condizione e prezzo pagato, e segui il valore della collezione giorno per giorno. Esportabile in CSV.</dd>
+            </div>
+            <div>
+              <dt>Ricerca manuale</dt>
+              <dd>Non hai la carta sotto mano? Cercala per nome, in italiano o in inglese, o per codice, come "SVI 025" o "136/189".</dd>
+            </div>
+            <div>
+              <dt>Vendi dove vuoi</dt>
+              <dd>Hai messo una carta in vendita su Subito.it, Vinted o Cardmarket? Collega l'annuncio alla carta e chi la cerca su Cardoscope lo trova.</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      <section id="condizioni">
+      <section class="condition" id="condizioni">
         <div class="wrap">
-          <h2>Come stimiamo le condizioni</h2>
-          <p class="lead">
-            Dalle foto di fronte e retro, Cardoscope misura i difetti che chi compra guarda per
-            primi e propone il grado più vicino sulla scala di Cardmarket.
-          </p>
-          <ul class="checks">
-            <li>
-              <b>Centratura:</b> confronta la larghezza dei bordi a sinistra e a destra, in alto e
-              in basso, sul fronte e sul retro.
-            </li>
-            <li>
-              <b>Bordi e angoli:</b> misura quanta parte del bordo del retro mostra il bianco che
-              compare dove la stampa si consuma, e dice dove si trova.
-            </li>
-            <li>
-              <b>Superficie:</b> pieghe, strappi e graffi sono il prossimo passo; per ora vanno
-              controllati a occhio.
-            </li>
-          </ul>
-          <ul class="grades" aria-label="Scala delle condizioni">
-            <li><b>MT</b>Mint</li>
-            <li><b>NM</b>Near Mint</li>
-            <li><b>EX</b>Excellent</li>
-            <li><b>GD</b>Good</li>
-            <li><b>LP</b>Light Played</li>
-            <li><b>PL</b>Played</li>
-            <li><b>PO</b>Poor</li>
-          </ul>
-          <p class="note">
-            È una stima indicativa, non un voto ufficiale: non sostituisce le valutazioni di
-            servizi come PSA, BGS o CGC. Luce, riflessi e risoluzione della foto possono
-            nascondere i difetti più piccoli.
-          </p>
+          <div>
+            <h2>Come stimiamo le condizioni</h2>
+            <p class="lead">Dalle foto di fronte e retro, Cardoscope misura i difetti che chi compra guarda per primi e propone il grado più vicino sulla scala di Cardmarket.</p>
+            <ul class="checks">
+            <li><b>Centratura</b><span>Confronta la larghezza dei bordi a sinistra e a destra, in alto e in basso, sul fronte e sul retro.</span></li>
+            <li><b>Bordi e angoli</b><span>Misura quanta parte del bordo del retro mostra il bianco che compare dove la stampa si consuma, e dice dove si trova.</span></li>
+            <li><b>Superficie</b><span>Pieghe, strappi e graffi sono il prossimo passo: per ora vanno controllati a occhio.</span></li>
+            </ul>
+          </div>
+          <figure class="scale">
+            <ol aria-label="Scala delle condizioni di Cardmarket">
+              <li><b>MT</b>Mint</li>
+              <li><b>NM</b>Near Mint</li>
+              <li><b>EX</b>Excellent</li>
+              <li><b>GD</b>Good</li>
+              <li><b>LP</b>Light Played</li>
+              <li><b>PL</b>Played</li>
+              <li><b>PO</b>Poor</li>
+            </ol>
+            <figcaption>È una stima indicativa, non un voto ufficiale: non sostituisce le valutazioni di servizi come PSA, BGS o CGC. Luce, riflessi e risoluzione della foto possono nascondere i difetti più piccoli.</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section id="faq">
+      <section class="faq" id="faq">
         <div class="wrap">
           <h2>Domande frequenti</h2>
           <details>
             <summary>Cardoscope è gratis?</summary>
-            <p>
-              Sì. Scansione, prezzi, storico e collezione sono gratuiti. Per coprire i costi del
-              server in futuro potranno comparire annunci pubblicitari.
-            </p>
+            <p>Sì. Scansione, prezzi, storico e collezione sono gratuiti. Per coprire i costi del server potranno comparire annunci pubblicitari.</p>
           </details>
           <details>
             <summary>Devo installare un'app?</summary>
-            <p>
-              No: funziona dal browser del telefono o del computer. Le versioni per App Store e
-              Google Play sono in preparazione.
-            </p>
+            <p>No: funziona dal browser del telefono o del computer. Le versioni per App Store e Google Play sono in preparazione.</p>
           </details>
           <details>
             <summary>Da dove vengono i prezzi?</summary>
-            <p>
-              Dal listino pubblico di Cardmarket, scaricato ogni giorno. Sono i prezzi del mercato
-              europeo in euro: su altri mercati, o per carte valutate da PSA, BGS o CGC, i prezzi
-              possono essere diversi.
-            </p>
+            <p>Dal listino pubblico di Cardmarket, scaricato ogni giorno. Sono i prezzi del mercato europeo in euro: su altri mercati, o per carte valutate da PSA, BGS o CGC, i prezzi possono essere diversi.</p>
           </details>
           <details>
             <summary>Che carte riconosce?</summary>
-            <p>
-              Le carte Pokémon in italiano e in inglese, dalle prime espansioni a quelle più
-              recenti. Se il codice in basso non si legge, puoi cercarla per nome.
-            </p>
+            <p>Le carte Pokémon in italiano e in inglese, dalle prime espansioni a quelle più recenti. Se il codice in basso non si legge, puoi cercarla per nome.</p>
           </details>
           <details>
             <summary>Posso scansionare tante carte di fila?</summary>
-            <p>
-              Sì, con la scansione in serie: tieni il telefono sopra il tavolo e passa le carte una
-              alla volta dentro la cornice. Quando una carta è ferma e a fuoco, la foto parte da
-              sola. Legge solo il fronte: per la stima delle condizioni usa la scansione singola,
-              con fronte e retro.
-            </p>
+            <p>Sì, con la scansione in serie: tieni il telefono sopra il tavolo e passa le carte una alla volta dentro la cornice. Legge solo il fronte: per la stima delle condizioni usa la scansione singola.</p>
           </details>
           <details>
             <summary>Le mie foto vengono salvate?</summary>
-            <p>
-              No. La foto serve solo al momento per riconoscere la carta e stimarne le condizioni,
-              poi viene scartata. Si salva solo il risultato, e solo se aggiungi la carta alla
-              collezione.
-            </p>
+            <p>No. La foto serve solo al momento per riconoscere la carta e stimarne le condizioni, poi viene scartata. Si salva solo il risultato, e solo se aggiungi la carta alla collezione.</p>
           </details>
           <details>
             <summary>Serve un account?</summary>
-            <p>
-              No. La collezione si salva sul dispositivo. Con un account, che richiede solo
-              l'email, la ritrovi su tutti i tuoi dispositivi e puoi collegare i tuoi annunci di
-              vendita. Puoi cancellarlo quando vuoi, insieme a tutti i dati.
-            </p>
+            <p>No. La collezione si salva sul dispositivo. Con un account, che richiede solo l'email, la ritrovi su tutti i tuoi dispositivi e puoi collegare i tuoi annunci di vendita. Puoi cancellarlo quando vuoi, insieme a tutti i dati.</p>
           </details>
           <details>
             <summary>Come vi contatto?</summary>
-            <p>
-              Scrivi a <a href="mailto:andrea.negrez@gmail.com">andrea.negrez@gmail.com</a> per
-              segnalazioni, carte riconosciute male o suggerimenti.
-            </p>
+            <p>Scrivi a <a href="mailto:andrea.negrez@gmail.com">andrea.negrez@gmail.com</a> per segnalazioni, carte riconosciute male o suggerimenti.</p>
           </details>
+        </div>
+      </section>
+
+      <section class="cta">
+        <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="wrap">
+          <h2>Prendi una carta e prova: ci vogliono pochi secondi.</h2>
+          <a class="button primary" href="https://app.cardoscope.app/">Apri Cardoscope</a>
         </div>
       </section>
     </main>
@@ -282,13 +238,10 @@
           <a href="https://app.cardoscope.app/terms">Termini d'uso</a>
           <a href="mailto:andrea.negrez@gmail.com">Contatti</a>
         </p>
-        <p>Dati delle carte: TCGdex · Prezzi: listino Cardmarket, aggiornato ogni giorno.</p>
-        <p>
-          Progetto indipendente, non affiliato a Nintendo, The Pokémon Company, Creatures, GAME
-          FREAK o Cardmarket. Pokémon e i nomi dei personaggi sono marchi dei rispettivi
-          proprietari.
-        </p>
-        <p>© 2026 Andrea Negretti · Gallarate (VA)</p>
+        <p>Dati delle carte: TCGdex.</p>
+        <p>Prezzi: listino pubblico di Cardmarket, aggiornato ogni giorno.</p>
+        <p>Progetto indipendente, non affiliato a Nintendo, The Pokémon Company, Creatures, GAME FREAK o Cardmarket. Pokémon e i nomi dei personaggi sono marchi dei rispettivi proprietari.</p>
+        <p>© 2026 Andrea Negretti, Gallarate (VA)</p>
       </div>
     </footer>
   </body>
