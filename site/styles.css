@@ -350,6 +350,16 @@ h3 {
   margin-bottom: 10px;
 }
 
+.features article.highlight {
+  grid-column: 1 / -1;
+  border: 2px solid var(--yellow);
+  background: linear-gradient(135deg, var(--yellow-soft), var(--surface) 70%);
+}
+
+.features article.highlight p {
+  max-width: 720px;
+}
+
 .steps p,
 .features p {
   margin: 0;

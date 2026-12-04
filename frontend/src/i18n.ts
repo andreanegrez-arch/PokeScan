@@ -23,14 +23,14 @@ const it = {
     `${name} (${set} ${number}): prezzo Cardmarket, andamento nel tempo e stima delle condizioni con una foto.`,
   goHome: 'Torna alla scansione',
 
-  quickTitle: 'Scansione rapida',
+  quickTitle: 'Scansione in serie',
   quickIntro:
     'Passa le carte una dopo l’altra davanti alla fotocamera: ognuna viene riconosciuta ' +
     'da sola e finisce nell’elenco. Solo il fronte, senza stima delle condizioni.',
   modesLabel: 'Tipo di scansione',
   modeSingle: 'Scansione singola',
   modeSingleText: 'Una carta, fronte e retro, con stima delle condizioni',
-  modeQuick: 'Scansione rapida',
+  modeQuick: 'Scansione in serie',
   modeQuickText: 'Tante carte di fila, solo il fronte',
   quickTip1: 'Tieni il telefono a 20–30 cm dalla carta, su uno sfondo scuro e uniforme.',
   quickTip2:
@@ -56,7 +56,7 @@ const it = {
   quickAdded: (n: number) =>
     n === 1 ? '1 carta aggiunta alla collezione.' : `${n} carte aggiunte alla collezione.`,
   quickClear: 'Svuota',
-  quickClearConfirm: 'Svuotare l’elenco della scansione rapida?',
+  quickClearConfirm: 'Svuotare l’elenco della scansione in serie?',
   quickRemove: 'Togli',
   quickLess: 'Una copia in meno',
   quickMore: 'Una copia in più',
@@ -383,14 +383,14 @@ const en: Strings = {
   cardDescription: (name: string, set: string, number: string) =>
     `${name} (${set} ${number}): Cardmarket price, price history and a condition estimate from a photo.`,
   goHome: 'Back to scanning',
-  quickTitle: 'Quick scan',
+  quickTitle: 'Batch scan',
   quickIntro:
     'Hold your cards in front of the camera one after the other: each one is recognized by ' +
     'itself and added to the list. Front only, no condition estimate.',
   modesLabel: 'Kind of scan',
   modeSingle: 'Single scan',
   modeSingleText: 'One card, front and back, with a condition estimate',
-  modeQuick: 'Quick scan',
+  modeQuick: 'Batch scan',
   modeQuickText: 'Many cards in a row, front only',
   quickTip1: 'Hold the phone 20–30 cm from the card, on a dark, plain background.',
   quickTip2:
@@ -414,7 +414,7 @@ const en: Strings = {
   quickAddAll: 'Add to collection',
   quickAdded: (n: number) => (n === 1 ? '1 card added to the collection.' : `${n} cards added to the collection.`),
   quickClear: 'Clear',
-  quickClearConfirm: 'Clear the quick scan list?',
+  quickClearConfirm: 'Clear the batch scan list?',
   quickRemove: 'Remove',
   quickLess: 'One copy less',
   quickMore: 'One copy more',
