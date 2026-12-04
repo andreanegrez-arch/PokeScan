@@ -27,15 +27,21 @@ const it = {
   quickIntro:
     'Passa le carte una dopo l’altra davanti alla fotocamera: ognuna viene riconosciuta ' +
     'da sola e finisce nell’elenco. Solo il fronte, senza stima delle condizioni.',
-  quickPrompt: 'Tante carte da scansionare?',
-  quickTip1: 'Appoggia il telefono o tienilo fermo, a 20–30 cm da uno sfondo scuro e uniforme.',
+  modesLabel: 'Tipo di scansione',
+  modeSingle: 'Scansione singola',
+  modeSingleText: 'Una carta, fronte e retro, con stima delle condizioni',
+  modeQuick: 'Scansione rapida',
+  modeQuickText: 'Tante carte di fila, solo il fronte',
+  quickTip1: 'Tieni il telefono a 20–30 cm dalla carta, su uno sfondo scuro e uniforme.',
   quickTip2:
-    'Metti una carta dentro la cornice e tienila ferma un attimo: la foto parte da sola. ' +
-    'Poi cambia carta.',
+    'Metti la carta dentro la cornice, tutta intera, e tienila ferma un attimo: la foto ' +
+    'parte da sola. Se non parte, tocca l’immagine o «Scatta ora». Poi cambia carta.',
   quickTip3: 'Evita i riflessi: niente luce diretta sulla carta, toglila dalla bustina se puoi.',
   quickStart: 'Avvia la fotocamera',
   quickResume: 'Continua a scansionare',
   quickStop: 'Fine',
+  quickTakeNow: 'Scatta ora',
+  quickTapHint: 'Puoi anche toccare l’immagine per scattare subito.',
   quickHold: 'Tieni ferma la carta nella cornice…',
   quickNext: 'Fatto. Passa alla carta successiva.',
   quickWait: (n: number) => `Sto leggendo ${n === 1 ? 'una carta' : `${n} carte`}, un attimo…`,
@@ -59,7 +65,6 @@ const it = {
     'normale e senza condizione: puoi cambiarle dalla collezione.',
   quickNoneYet: 'Nessuna carta riconosciuta finora.',
   quickFull: (n: number) => `Hai raggiunto le ${n} foto di questa sessione. Svuota l’elenco per ricominciare.`,
-  quickSingle: 'Torna alla scansione singola, con fronte, retro e stima delle condizioni',
 
   scanTitle: 'Scansiona una carta',
   scanIntro:
@@ -382,15 +387,21 @@ const en: Strings = {
   quickIntro:
     'Hold your cards in front of the camera one after the other: each one is recognized by ' +
     'itself and added to the list. Front only, no condition estimate.',
-  quickPrompt: 'Many cards to scan?',
-  quickTip1: 'Rest the phone or hold it still, 20–30 cm above a dark, plain background.',
+  modesLabel: 'Kind of scan',
+  modeSingle: 'Single scan',
+  modeSingleText: 'One card, front and back, with a condition estimate',
+  modeQuick: 'Quick scan',
+  modeQuickText: 'Many cards in a row, front only',
+  quickTip1: 'Hold the phone 20–30 cm from the card, on a dark, plain background.',
   quickTip2:
-    'Put a card inside the frame and hold it still for a moment: the photo is taken by ' +
-    'itself. Then change card.',
+    'Put the whole card inside the frame and hold it still for a moment: the photo is ' +
+    'taken by itself. If it isn’t, tap the picture or «Take now». Then change card.',
   quickTip3: 'Avoid glare: no direct light on the card, take it out of its sleeve if you can.',
   quickStart: 'Start the camera',
   quickResume: 'Keep scanning',
   quickStop: 'Done',
+  quickTakeNow: 'Take now',
+  quickTapHint: 'You can also tap the picture to take the photo at once.',
   quickHold: 'Hold the card still inside the frame…',
   quickNext: 'Got it. Next card.',
   quickWait: (n: number) => `Reading ${n === 1 ? 'one card' : `${n} cards`}, just a moment…`,
@@ -412,7 +423,6 @@ const en: Strings = {
     'with no condition: you can change them in the collection.',
   quickNoneYet: 'No card recognized so far.',
   quickFull: (n: number) => `You reached the ${n} photos of this session. Clear the list to start again.`,
-  quickSingle: 'Back to single scan, with front, back and condition estimate',
 
   scanTitle: 'Scan a card',
   scanIntro:

@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { scanCard, type ScanResult } from '../api/client'
 import { Emblem } from '../components/Emblem'
+import { ScanModes } from '../components/ScanModes'
 import { CardTile } from '../components/CardTile'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { PhotoPicker } from '../components/PhotoPicker'
@@ -53,6 +54,7 @@ export function ScanPage({
 
   return (
     <section className="page narrow">
+      <ScanModes current="single" />
       <header className="hero">
         <div className="hero-text">
           <h1>{t.scanTitle}</h1>
@@ -84,9 +86,6 @@ export function ScanPage({
             />
           </div>
           <p className="fine-print">{t.photoTips}</p>
-          <p className="quick-link">
-            {t.quickPrompt} <a href={paths.quick}>{t.quickTitle}</a>
-          </p>
           <button type="submit" className="primary scan-button" disabled={!scan.front}>
             <Emblem className="button-ball" />
             {t.scan}

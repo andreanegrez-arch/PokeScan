@@ -1921,9 +1921,36 @@ dialog.camera::backdrop {
 
 /* --- Quick scan (pages/QuickScanPage.tsx) ------------------------------------ */
 
-.quick-link {
-  margin: 0;
-  font-size: 14px;
+.scan-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.scan-modes a {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 14px;
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.scan-modes a span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.scan-modes a[aria-current='page'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.scan-modes a:not([aria-current='page']):hover {
+  border-color: var(--axis);
 }
 
 .quick-start {
@@ -1949,6 +1976,15 @@ dialog.camera::backdrop {
   gap: 10px;
 }
 
+.quick-camera .camera-view {
+  cursor: pointer;
+}
+
+.quick-guide {
+  max-width: none;
+  aspect-ratio: auto;
+}
+
 .quick-camera .camera-view video {
   max-height: min(62vh, calc(100vh - 220px));
 }
@@ -1969,6 +2005,18 @@ dialog.camera::backdrop {
   max-width: calc(100% - 24px);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Fills while the card is held still: the photo comes when it is full. */
+.quick-steady {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--yellow);
+  transform-origin: left;
+  transition: transform 0.1s linear;
 }
 
 .quick-status.done {

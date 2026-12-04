@@ -153,33 +153,77 @@ export function trendOf(card: CardDetail): number | null {
 
 // --- Watching the camera ----------------------------------------------------
 //
-// The page samples the video a few times a second, very small and in gray,
-// and compares each sample with the one before (is the scene still?) and
-// with the one of the last photo (is it something new?). A photo is taken
-// when the scene has been still for a moment and differs from the last photo.
+// The page looks at the video a few times a second, small and in gray, and
+// compares each look with the one before (is the scene still enough?) and
+// with the one of the last photo (is it something new?). While the scene is
+// still it also measures sharpness, and takes the photo at a sharp moment:
+// a hand is never perfectly still, so "still" is loose and sharpness decides.
 
-/** Width of the samples compared: enough to see a card move, cheap to compute. */
-export const SAMPLE_WIDTH = 64
+/** The card-shaped guide: the biggest 63×88 box within this share of the picture. */
+export const GUIDE = 0.8
 
-/** A gray, SAMPLE_WIDTH wide picture of the video's current frame. */
-export function sample(video: HTMLVideoElement, canvas: HTMLCanvasElement): Uint8Array | null {
-  if (!video.videoWidth) return null
-  const width = SAMPLE_WIDTH
-  const height = Math.round((video.videoHeight / video.videoWidth) * width)
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return null
-  context.drawImage(video, 0, 0, width, height)
-  const { data } = context.getImageData(0, 0, width, height)
-  const gray = new Uint8Array(width * height)
-  for (let i = 0; i < gray.length; i++) {
+/** The guide's size inside a width × height picture. */
+export function guideBox(width: number, height: number) {
+  const h = Math.min(height * GUIDE, ((width * GUIDE) / 63) * 88)
+  return { width: (h / 88) * 63, height: h }
+}
+
+/** Width of the step between the video and the tiny look: shrinking in two steps keeps it smooth. */
+const MID_WIDTH = 240
+/** Width of the looks compared: enough to see a card come and go, blind to small shakes. */
+const SAMPLE_WIDTH = 32
+
+export type Look = { gray: Uint8Array; sharpness: number }
+
+function grayOf(data: Uint8ClampedArray, length: number) {
+  const gray = new Uint8Array(length)
+  for (let i = 0; i < length; i++) {
     gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8
   }
   return gray
 }
 
-/** Mean difference between two samples, 0 (same) to 255. */
+/** A tiny gray picture of the video's frame, and how sharp the card area is. */
+export function look(video: HTMLVideoElement, mid: HTMLCanvasElement, small: HTMLCanvasElement): Look | null {
+  if (!video.videoWidth) return null
+  mid.width = MID_WIDTH
+  mid.height = Math.round((video.videoHeight / video.videoWidth) * MID_WIDTH)
+  const midContext = mid.getContext('2d', { willReadFrequently: true })
+  if (!midContext) return null
+  midContext.drawImage(video, 0, 0, mid.width, mid.height)
+
+  // Sharpness: variance of the Laplacian inside the guide.
+  const box = guideBox(mid.width, mid.height)
+  const x0 = Math.round((mid.width - box.width) / 2)
+  const y0 = Math.round((mid.height - box.height) / 2)
+  const w = Math.round(box.width)
+  const h = Math.round(box.height)
+  const area = grayOf(midContext.getImageData(x0, y0, w, h).data, w * h)
+  let sum = 0
+  let squares = 0
+  let count = 0
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x
+      const value = 4 * area[i] - area[i - 1] - area[i + 1] - area[i - w] - area[i + w]
+      sum += value
+      squares += value * value
+      count++
+    }
+  }
+  const mean = count ? sum / count : 0
+  const sharpness = count ? squares / count - mean * mean : 0
+
+  small.width = SAMPLE_WIDTH
+  small.height = Math.round((mid.height / mid.width) * SAMPLE_WIDTH)
+  const smallContext = small.getContext('2d', { willReadFrequently: true })
+  if (!smallContext) return null
+  smallContext.drawImage(mid, 0, 0, small.width, small.height)
+  const gray = grayOf(smallContext.getImageData(0, 0, small.width, small.height).data, small.width * small.height)
+  return { gray, sharpness }
+}
+
+/** Mean difference between two looks, 0 (same) to 255. */
 export function difference(a: Uint8Array, b: Uint8Array): number {
   if (a.length !== b.length) return 255
   let total = 0
@@ -187,27 +231,27 @@ export function difference(a: Uint8Array, b: Uint8Array): number {
   return total / a.length
 }
 
-/** The video's current frame at full size, as a JPEG, and a small picture of it. */
+/**
+ * The video's current frame at full size, as a JPEG, and a small picture of
+ * what is inside the guide. The frame is copied at once (the sharp moment);
+ * only the encoding waits.
+ */
 export async function capture(video: HTMLVideoElement): Promise<{ photo: File; thumb: string } | null> {
   const canvas = document.createElement('canvas')
   canvas.width = video.videoWidth
   canvas.height = video.videoHeight
   canvas.getContext('2d')?.drawImage(video, 0, 0)
-  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92))
-  if (!blob) return null
 
-  // The thumbnail shows what is inside the card-shaped guide (.camera-guide).
-  const height = Math.min(video.videoHeight * 0.86, ((video.videoWidth * 0.92) / 63) * 88)
-  const width = (height / 88) * 63
+  const { width, height } = guideBox(canvas.width, canvas.height)
   const small = document.createElement('canvas')
   small.width = 112
   small.height = 156
   small
     .getContext('2d')
     ?.drawImage(
-      video,
-      (video.videoWidth - width) / 2,
-      (video.videoHeight - height) / 2,
+      canvas,
+      (canvas.width - width) / 2,
+      (canvas.height - height) / 2,
       width,
       height,
       0,
@@ -215,9 +259,10 @@ export async function capture(video: HTMLVideoElement): Promise<{ photo: File; t
       small.width,
       small.height,
     )
+  const thumb = small.toDataURL('image/jpeg', 0.7)
+
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92))
+  if (!blob) return null
   const time = new Date().toTimeString().slice(0, 8).replaceAll(':', '')
-  return {
-    photo: new File([blob], `quick-${time}.jpg`, { type: 'image/jpeg' }),
-    thumb: small.toDataURL('image/jpeg', 0.7),
-  }
+  return { photo: new File([blob], `quick-${time}.jpg`, { type: 'image/jpeg' }), thumb }
 }
