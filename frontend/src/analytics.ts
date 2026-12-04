@@ -20,12 +20,16 @@ declare global {
 }
 
 let pending: string | null = null
+// Not "umami": an element's id becomes a global of the same name, and then
+// window.umami would be the <script> element whenever Umami itself doesn't
+// start (Do Not Track, blocked by an ad blocker).
+const SCRIPT_ID = 'cardoscope-stats'
 
 /** Loads Umami's script once, if configured and not on this computer during development. */
 export function startAnalytics() {
-  if (!WEBSITE_ID || import.meta.env.DEV || document.getElementById('umami')) return
+  if (!WEBSITE_ID || import.meta.env.DEV || document.getElementById(SCRIPT_ID)) return
   const script = document.createElement('script')
-  script.id = 'umami'
+  script.id = SCRIPT_ID
   script.defer = true
   script.src = `${STATS_URL}/script.js`
   script.dataset.websiteId = WEBSITE_ID
@@ -56,13 +60,23 @@ export function pagePath(route: Route): string {
   }
 }
 
+/** Statistics must never break the app: anything wrong here is ignored. */
 function trackPath(path: string) {
-  window.umami?.track((props) => ({ ...props, url: path }))
+  try {
+    const umami = window.umami
+    if (typeof umami?.track === 'function') umami.track((props) => ({ ...props, url: path }))
+  } catch {
+    // No statistics for this page.
+  }
+}
+
+function umamiReady() {
+  return typeof window.umami?.track === 'function'
 }
 
 /** One page view (a path from pagePath); before the script has loaded, the latest page waits for it. */
 export function trackPage(path: string) {
   if (!WEBSITE_ID) return
-  if (window.umami) trackPath(path)
+  if (umamiReady()) trackPath(path)
   else pending = path
 }
