@@ -195,10 +195,12 @@ const it = {
   exportCsv: 'Esporta CSV',
   sell: 'Metti in vendita',
   sellIntro:
-    'Pubblica prima l’annuncio su Subito.it o Vinted, poi incolla qui il suo link: chi apre ' +
-    'questa carta su Cardoscope lo vedrà per 30 giorni. La vendita avviene sul sito dell’annuncio.',
+    'Pubblica prima l’annuncio su Subito.it, Vinted o Cardmarket, poi incolla qui il suo link: ' +
+    'chi apre questa carta su Cardoscope lo vedrà per 30 giorni. La vendita avviene sul sito ' +
+    'dell’annuncio. Su Cardmarket l’offerta non ha un link suo: incolla la tua pagina venditore ' +
+    '(…/Users/nome/Offers/Singles) o la pagina della carta.',
   listingLink: 'Link dell’annuncio',
-  platforms: { subito: 'Subito.it', vinted: 'Vinted' } as Record<string, string>,
+  platforms: { subito: 'Subito.it', vinted: 'Vinted', cardmarket: 'Cardmarket' } as Record<string, string>,
   askingPrice: 'Prezzo richiesto (€)',
   trendHint: (price: string) => `trend Cardmarket ${price}`,
   sellRules:
@@ -212,7 +214,8 @@ const it = {
   listingDuplicate: 'Questo annuncio è già su Cardoscope.',
   tooManyListings: 'Hai raggiunto il limite di annunci: riprova domani o chiudi quelli venduti.',
   badListingLink:
-    'Incolla il link di un annuncio: su Subito.it finisce con “.htm”, su Vinted contiene “/items/”.',
+    'Incolla il link di un annuncio: su Subito.it finisce con “.htm”, su Vinted contiene ' +
+    '“/items/”, su Cardmarket è la tua pagina venditore o la pagina di una carta Pokémon.',
   badAskingPrice: 'Il prezzo deve essere tra 0,01 e 100.000 €.',
   listingRejected: 'Annuncio non valido: controlla i dati.',
   openOn: (site: string) => `Apri su ${site}`,
@@ -221,8 +224,8 @@ const it = {
   noListings: 'Nessun annuncio per questa carta.',
   sellFromCollection: 'Hai questa carta? Mettila in vendita dalla collezione.',
   listingsDisclaimer:
-    'Annunci pubblicati dagli utenti su Subito.it e Vinted: Cardoscope non li verifica e non ' +
-    'partecipa alla vendita. Paga solo con i sistemi protetti del sito dell’annuncio.',
+    'Annunci pubblicati dagli utenti su Subito.it, Vinted e Cardmarket: Cardoscope non li ' +
+    'verifica e non partecipa alla vendita. Paga solo con i sistemi protetti del sito dell’annuncio.',
   yourListing: 'Tuo',
   publishedOn: (date: string) => `Pubblicato il ${date}`,
   report: 'Segnala',
@@ -252,7 +255,7 @@ const it = {
   renew: 'Rinnova',
   markSold: 'Venduto',
   removeListing: 'Rimuovi',
-  removeListingConfirm: 'Rimuovere l’annuncio da Cardoscope? Su Subito.it o Vinted resta com’è.',
+  removeListingConfirm: 'Rimuovere l’annuncio da Cardoscope? Sul sito dell’annuncio resta com’è.',
   valueHistory: 'Valore nel tempo',
   valueHistoryNote:
     'Valore delle carte che hai oggi, giorno per giorno, ai prezzi trend Cardmarket; non ' +
@@ -491,10 +494,12 @@ const en: Strings = {
   exportCsv: 'Export CSV',
   sell: 'Sell',
   sellIntro:
-    'First publish the listing on Subito.it or Vinted, then paste its link here: whoever opens ' +
-    'this card on Cardoscope will see it for 30 days. The sale happens on the listing’s site.',
+    'First publish the listing on Subito.it, Vinted or Cardmarket, then paste its link here: ' +
+    'whoever opens this card on Cardoscope will see it for 30 days. The sale happens on the ' +
+    'listing’s site. On Cardmarket an offer has no link of its own: paste your seller page ' +
+    '(…/Users/name/Offers/Singles) or the card’s page.',
   listingLink: 'Listing link',
-  platforms: { subito: 'Subito.it', vinted: 'Vinted' },
+  platforms: { subito: 'Subito.it', vinted: 'Vinted', cardmarket: 'Cardmarket' },
   askingPrice: 'Asking price (€)',
   trendHint: (price: string) => `Cardmarket trend ${price}`,
   sellRules:
@@ -508,7 +513,8 @@ const en: Strings = {
   listingDuplicate: 'This listing is already on Cardoscope.',
   tooManyListings: 'You reached the listings limit: try again tomorrow or close the sold ones.',
   badListingLink:
-    'Paste the link of a listing: on Subito.it it ends in “.htm”, on Vinted it contains “/items/”.',
+    'Paste the link of a listing: on Subito.it it ends in “.htm”, on Vinted it contains ' +
+    '“/items/”, on Cardmarket it is your seller page or a Pokémon card’s page.',
   badAskingPrice: 'The price must be between €0.01 and €100,000.',
   listingRejected: 'Invalid listing: check the details.',
   openOn: (site: string) => `Open on ${site}`,
@@ -517,8 +523,8 @@ const en: Strings = {
   noListings: 'No listings for this card.',
   sellFromCollection: 'Have this card? Sell it from your collection.',
   listingsDisclaimer:
-    'Listings published by users on Subito.it and Vinted: Cardoscope does not check them and ' +
-    'takes no part in the sale. Only pay with the listing site’s protected payment.',
+    'Listings published by users on Subito.it, Vinted and Cardmarket: Cardoscope does not ' +
+    'check them and takes no part in the sale. Only pay with the listing site’s protected payment.',
   yourListing: 'Yours',
   publishedOn: (date: string) => `Published on ${date}`,
   report: 'Report',
@@ -548,7 +554,7 @@ const en: Strings = {
   renew: 'Renew',
   markSold: 'Sold',
   removeListing: 'Remove',
-  removeListingConfirm: 'Remove the listing from Cardoscope? On Subito.it or Vinted it stays as it is.',
+  removeListingConfirm: 'Remove the listing from Cardoscope? On the listing’s site it stays as it is.',
   valueHistory: 'Value over time',
   valueHistoryNote:
     'Value of the cards you have today, day by day, at Cardmarket trend prices; it does not ' +

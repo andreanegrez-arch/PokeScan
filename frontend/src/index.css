@@ -1913,3 +1913,8 @@ dialog.camera::backdrop {
   flex-basis: 100%;
   margin: 0;
 }
+
+.badge.platform-cardmarket {
+  background: #e6ecfa;
+  color: #1d3f8f;
+}

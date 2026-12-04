@@ -1,4 +1,4 @@
-// Listings: cards of the collection for sale on Subito.it or Vinted, through
+// Listings: cards of the collection for sale on Subito.it, Vinted or Cardmarket, through
 // the account service. The sale happens on those sites; Cardoscope keeps the
 // link, the price and the condition the seller gives.
 import { useSyncExternalStore } from 'react'
@@ -6,7 +6,7 @@ import { request } from './account'
 import type { Condition } from './api/client'
 import type { CollectionItem } from './collection'
 
-export type Platform = 'subito' | 'vinted'
+export type Platform = 'subito' | 'vinted' | 'cardmarket'
 export type ListingStatus = 'active' | 'expired' | 'sold' | 'removed' | 'hidden'
 export type ReportReason = 'not_for_sale' | 'wrong_card' | 'scam' | 'offensive' | 'other'
 export const REPORT_REASONS: ReportReason[] = ['not_for_sale', 'wrong_card', 'scam', 'offensive', 'other']
@@ -56,6 +56,7 @@ export function platformOf(url: string): Platform | null {
     const host = new URL(url.trim()).hostname.toLowerCase()
     if (host === 'subito.it' || host.endsWith('.subito.it')) return 'subito'
     if (/(^|\.)vinted\.[a-z.]+$/.test(host)) return 'vinted'
+    if (host === 'cardmarket.com' || host === 'www.cardmarket.com') return 'cardmarket'
   } catch {
     // Not a link (yet).
   }

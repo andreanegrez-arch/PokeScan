@@ -1,5 +1,5 @@
 <?php
-// Listings: a card of someone's collection for sale on Subito.it or Vinted.
+// Listings: a card of someone's collection for sale on Subito.it, Vinted or Cardmarket.
 // Cardoscope only keeps the link and what the seller says (price, condition);
 // the sale happens on the other site. Nothing is read from those sites.
 //
@@ -21,8 +21,10 @@ const CONDITIONS = ['mint', 'near_mint', 'excellent', 'good', 'light_played', 'p
 
 /**
  * Which site a listing link is on, or a 422. Only https links to an item of
- * Subito.it or Vinted (any of its countries); query and fragment are dropped
- * (tracking parameters). Returns [platform, clean url].
+ * Subito.it or Vinted (any of its countries), or on Cardmarket to a Pokémon
+ * product page or a seller's page (an offer there has no address of its own);
+ * query and fragment are dropped (tracking parameters).
+ * Returns [platform, clean url].
  *
  * @return array{0: string, 1: string}
  */
@@ -30,7 +32,7 @@ function listing_link(mixed $value): array
 {
     $url = trim((string) $value);
     $parts = parse_url($url);
-    $bad = new HttpError(422, 'Paste the link of a listing on Subito.it or Vinted.', ['field' => 'url']);
+    $bad = new HttpError(422, 'Paste the link of a listing on Subito.it, Vinted or Cardmarket.', ['field' => 'url']);
     if (strlen($url) > 500 || $parts === false || ($parts['scheme'] ?? '') !== 'https'
         || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
         throw $bad;
@@ -49,10 +51,36 @@ function listing_link(mixed $value): array
             throw $bad;
         }
         $platform = 'vinted';
+    } elseif ($host === 'cardmarket.com' || $host === 'www.cardmarket.com') {
+        // /it/Pokemon/Products/Singles/<set>/<card>, or the seller:
+        // /it/Pokemon/Users/<name>[/Offers/Singles]
+        if (!preg_match('~^/[a-z]{2}/Pokemon/(Products/Singles/[^/]+/[^/]+|Users/[^/]+(/Offers/Singles)?)/?$~', $path)) {
+            throw $bad;
+        }
+        $platform = 'cardmarket';
+        $host = 'www.cardmarket.com';
+        $path = rtrim($path, '/');
     } else {
         throw $bad;
     }
     return [$platform, "https://$host$path"];
+}
+
+/**
+ * Whether the link is already active for this card. A Subito.it or Vinted
+ * item is one copy: nobody can list it twice. A Cardmarket page is shared
+ * (a product's page by all its sellers, a seller's page by all their cards):
+ * only the same user can't list it twice for the same card.
+ */
+function listing_taken(string $platform, string $url, string $cardId, string $userId, ?string $exceptId): bool
+{
+    $sql = "SELECT 1 AS ok FROM acct_listings WHERE url = ? AND status = 'active' AND expires_at > ? AND id <> ?";
+    $params = [$url, time(), $exceptId ?? ''];
+    if ($platform === 'cardmarket') {
+        $sql .= ' AND card_id = ? AND user_id = ?';
+        array_push($params, $cardId, $userId);
+    }
+    return row($sql, $params) !== null;
 }
 
 /** A listing as the app shows it. */
@@ -160,12 +188,7 @@ function create_listing(): never
     if ($active['n'] >= LISTINGS_ACTIVE_MAX || $today['n'] >= LISTINGS_PER_DAY) {
         throw new HttpError(429, 'Too many listings.');
     }
-    // The same item can't be listed twice at the same time, by anyone.
-    $taken = row(
-        "SELECT user_id FROM acct_listings WHERE url = ? AND status = 'active' AND expires_at > ?",
-        [$url, $now],
-    );
-    if ($taken !== null) {
+    if (listing_taken($platform, $url, $cardId, $user['id'], null)) {
         throw new HttpError(409, 'This listing is already on Cardoscope.', ['field' => 'url']);
     }
 
@@ -194,11 +217,7 @@ function change_listing(string $id, string $action): never
         if ($listing['status'] !== 'active') {
             throw new HttpError(409, 'Only an active or expired listing can be renewed.');
         }
-        $taken = row(
-            "SELECT 1 AS ok FROM acct_listings WHERE url = ? AND id <> ? AND status = 'active' AND expires_at > ?",
-            [$listing['url'], $id, $now],
-        );
-        if ($taken !== null) {
+        if (listing_taken($listing['platform'], $listing['url'], $listing['card_id'], $user['id'], $id)) {
             throw new HttpError(409, 'This listing is already on Cardoscope.');
         }
         run('UPDATE acct_listings SET expires_at = ? WHERE id = ?', [$now + LISTING_DAYS * 86400, $id]);

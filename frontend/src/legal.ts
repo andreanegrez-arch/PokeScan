@@ -59,7 +59,7 @@ const privacyIt: LegalDoc = {
     {
       title: 'Annunci di vendita',
       body: [
-        'Se metti in vendita una carta, salviamo il link dell’annuncio su Subito.it o Vinted, il ' +
+        'Se metti in vendita una carta, salviamo il link dell’annuncio su Subito.it, Vinted o Cardmarket, il ' +
           'prezzo e la condizione che indichi, la carta e le date di pubblicazione e scadenza, ' +
           'collegati al tuo account. Chiunque apra la pagina della carta vede il link, il prezzo, ' +
           'la condizione e la data, non il tuo indirizzo email; aprendo il link si arriva al tuo ' +
@@ -211,7 +211,7 @@ const privacyEn: LegalDoc = {
     {
       title: 'Listings',
       body: [
-        'If you put a card up for sale, we store the link of your listing on Subito.it or Vinted, ' +
+        'If you put a card up for sale, we store the link of your listing on Subito.it, Vinted or Cardmarket, ' +
           'the price and condition you give, the card and the publication and expiry dates, ' +
           'linked to your account. Anyone opening the card’s page sees the link, price, condition ' +
           'and date, not your e-mail address; the link leads to your listing on the other site, ' +
@@ -320,7 +320,7 @@ const termsIt: LegalDoc = {
         'Cardoscope è un progetto indipendente di Andrea Negretti (Gallarate, VA, Italia). ' +
           'Riconosce le carte Pokémon da una foto, mostra i prezzi del listino Cardmarket, ' +
           'stima le condizioni della carta, permette di tenere una collezione e di segnalare le ' +
-          'carte che metti in vendita su Subito.it o Vinted.',
+          'carte che metti in vendita su Subito.it, Vinted o Cardmarket.',
         'Il servizio è gratuito e in fase di prova (beta): può cambiare, avere interruzioni ' +
           'o essere sospeso, anche senza preavviso.',
       ],
@@ -363,7 +363,7 @@ const termsIt: LegalDoc = {
       title: 'Annunci di vendita',
       body: [
         'Con un account puoi segnalare su Cardoscope una carta della tua collezione che hai messo ' +
-          'in vendita su Subito.it o Vinted, incollando il link dell’annuncio. Cardoscope mostra ' +
+          'in vendita su Subito.it, Vinted o Cardmarket, incollando il link dell’annuncio. Cardoscope mostra ' +
           'solo il link e i dati che inserisci: non vende, non incassa e non partecipa in alcun ' +
           'modo alla compravendita, che avviene tra te e l’acquirente sul sito dell’annuncio e ' +
           'secondo le sue regole.',
@@ -371,7 +371,7 @@ const termsIt: LegalDoc = {
         [
           'la carta è tua ed è davvero in vendita in quell’annuncio;',
           'il prezzo e la condizione che indichi sono quelli dell’annuncio;',
-          'l’annuncio rispetta la legge e le regole di Subito.it o Vinted.',
+          'l’annuncio rispetta la legge e le regole di Subito.it, Vinted o Cardmarket.',
         ],
         'Quando la carta è venduta o non è più in vendita, segna l’annuncio come venduto o ' +
           'rimuovilo. Gli annunci scadono dopo 30 giorni se non li rinnovi.',
@@ -382,7 +382,7 @@ const termsIt: LegalDoc = {
           'sospendere l’account; se un tuo annuncio viene nascosto o rimosso, puoi chiederci il ' +
           'motivo e contestare la decisione allo stesso indirizzo.',
         'Chi compra: Cardoscope non verifica gli annunci né i venditori. Prima di pagare controlla ' +
-          'l’annuncio e il venditore e usa solo i pagamenti protetti di Subito.it o Vinted.',
+          'l’annuncio e il venditore e usa solo i pagamenti protetti di Subito.it, Vinted o Cardmarket.',
       ],
     },
     {
@@ -418,7 +418,7 @@ const termsIt: LegalDoc = {
           'in base a prezzi o stime mostrati dall’app, né della perdita della collezione ' +
           'salvata solo nel browser.',
         'Non rispondiamo nemmeno delle compravendite tra utenti, né dei contenuti degli annunci ' +
-          'su Subito.it o Vinted, che sono responsabilità di chi li pubblica.',
+          'su Subito.it, Vinted o Cardmarket, che sono responsabilità di chi li pubblica.',
         'Restano ferme la responsabilità per dolo o colpa grave e i diritti che la legge ' +
           'riconosce ai consumatori.',
       ],
@@ -455,7 +455,7 @@ const termsEn: LegalDoc = {
         'Cardoscope is an independent project by Andrea Negretti (Gallarate, VA, Italy). It ' +
           'recognizes Pokémon cards from a photo, shows Cardmarket price guide prices, ' +
           'estimates the card’s condition, lets you keep a collection and show the cards you put up ' +
-          'for sale on Subito.it or Vinted.',
+          'for sale on Subito.it, Vinted or Cardmarket.',
         'The service is free and in a trial phase (beta): it may change, have interruptions or ' +
           'be suspended, even without notice.',
       ],
@@ -495,14 +495,14 @@ const termsEn: LegalDoc = {
       title: 'Listings',
       body: [
         'With an account you can show on Cardoscope a card of your collection that you put up for ' +
-          'sale on Subito.it or Vinted, by pasting the listing’s link. Cardoscope only shows the ' +
+          'sale on Subito.it, Vinted or Cardmarket, by pasting the listing’s link. Cardoscope only shows the ' +
           'link and the details you enter: it does not sell, collect payments or take any part in ' +
           'the sale, which happens between you and the buyer on the listing’s site, under its rules.',
         'By publishing a listing you declare that:',
         [
           'the card is yours and really for sale in that listing;',
           'the price and condition you give are those of the listing;',
-          'the listing complies with the law and with the rules of Subito.it or Vinted.',
+          'the listing complies with the law and with the rules of Subito.it, Vinted or Cardmarket.',
         ],
         'When the card is sold or no longer for sale, mark the listing as sold or remove it. ' +
           'Listings expire after 30 days unless you renew them.',
@@ -512,7 +512,7 @@ const termsEn: LegalDoc = {
           'that break these terms and, for repeated abuse, suspend the account; if your listing ' +
           'is hidden or removed, you can ask us why and contest the decision at the same address.',
         'Buyers: Cardoscope checks neither listings nor sellers. Before paying, check the listing ' +
-          'and the seller and only use the protected payments of Subito.it or Vinted.',
+          'and the seller and only use the protected payments of Subito.it, Vinted or Cardmarket.',
       ],
     },
     {
