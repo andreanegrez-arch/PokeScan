@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cardoscope · Scan Pokémon cards and see what they are worth</title>
+    <meta
+      name="description"
+      content="Take a photo of a Pokémon card: Cardoscope recognizes it, shows its Cardmarket price with history and estimates its condition. Free, in your phone's browser."
+    />
+    <link rel="canonical" href="https://cardoscope.app/en/" />
+    <link rel="alternate" hreflang="it" href="https://cardoscope.app/" />
+    <link rel="alternate" hreflang="en" href="https://cardoscope.app/en/" />
+    <link rel="alternate" hreflang="x-default" href="https://cardoscope.app/en/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Cardoscope · Scan Pokémon cards and see what they are worth" />
+    <meta
+      property="og:description"
+      content="Recognition from a photo, Cardmarket prices with history and a condition estimate."
+    />
+    <meta property="og:url" content="https://cardoscope.app/en/" />
+    <meta property="og:locale" content="en_GB" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="/en/">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <rect class="emblem-card" x="17" y="10" width="30" height="44" rx="4" />
+            <rect class="emblem-art" x="22" y="15" width="20" height="16" rx="2" />
+            <path class="emblem-line" d="M22 38h20M22 44h13" />
+            <path class="emblem-frame" d="M5 18V5h13M46 5h13v13M59 46v13H46M18 59H5V46" />
+          </svg>
+          Cardoscope
+        </a>
+        <nav aria-label="Sections">
+          <a class="section-link" href="#how-it-works">How it works</a>
+          <a class="section-link" href="#condition">Condition</a>
+          <a class="section-link" href="#faq">FAQ</a>
+          <a href="/" hreflang="it" lang="it">Italiano</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div class="wrap">
+          <div>
+            <h1>What is <em>your Pokémon card worth?</em></h1>
+            <p>
+              Take a photo: Cardoscope recognizes it from its printed code, shows its Cardmarket
+              price and how it changed over time, and estimates its condition. Free, in your
+              phone's browser, nothing to install.
+            </p>
+            <div class="actions">
+              <a class="button" href="https://app.cardoscope.app/">Open Cardoscope</a>
+              <a class="button ghost" href="#how-it-works">How it works</a>
+            </div>
+            <p class="beta">Currently in private beta: open to everyone soon.</p>
+          </div>
+          <div class="scene" aria-hidden="true">
+            <svg class="frame" viewBox="0 0 64 64">
+              <path class="emblem-frame" d="M5 18V5h13M46 5h13v13M59 46v13H46M18 59H5V46" />
+            </svg>
+            <div class="card">
+              <span class="name"></span>
+              <span class="art"></span>
+              <span class="text"></span>
+              <span class="code"></span>
+            </div>
+            <div class="beam"></div>
+          </div>
+        </div>
+      </div>
+
+      <section id="how-it-works">
+        <div class="wrap">
+          <h2>How it works</h2>
+          <p class="lead">
+            Three steps, about twenty seconds. Photos are only used for the analysis and are
+            not kept.
+          </p>
+          <ol class="steps">
+            <li>
+              <h3>Take a photo of the card</h3>
+              <p>
+                Frame the front on a dark, plain background. For a condition estimate, add the
+                back too.
+              </p>
+            </li>
+            <li>
+              <h3>Cardoscope recognizes it</h3>
+              <p>
+                It reads the number and set code printed at the bottom and compares the artwork
+                with a catalog of over 21,000 cards.
+              </p>
+            </li>
+            <li>
+              <h3>See price and condition</h3>
+              <p>
+                Cardmarket trend price for the normal and reverse holo versions, a chart of the
+                last months and an estimate of your copy's condition.
+              </p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section id="funzioni">
+        <div class="wrap">
+          <h2>What you can do</h2>
+          <p class="lead">Made for people who collect, buy and sell single cards.</p>
+          <div class="features">
+            <article>
+              <h3>Prices updated every day</h3>
+              <p>
+                Prices from Cardmarket's public price guide, Europe's largest card marketplace:
+                trend price, lowest price and 7 and 30 day averages.
+              </p>
+            </article>
+            <article>
+              <h3>Price history</h3>
+              <p>
+                Each card's price chart up to a year back, to see whether it is a good time to buy
+                or sell.
+              </p>
+            </article>
+            <article>
+              <h3>Condition estimate</h3>
+              <p>
+                Centering and worn edges measured from the photo, translated into Cardmarket's
+                scale, from Mint to Poor.
+              </p>
+            </article>
+            <article>
+              <h3>Your collection</h3>
+              <p>
+                Add the cards you own, with version, condition and price paid, and follow your
+                collection's value day by day. Exportable as CSV.
+              </p>
+            </article>
+            <article>
+              <h3>Manual search</h3>
+              <p>
+                Card not at hand? Search by name, in English or Italian, or by code, such as
+                "SVI 025" or "136/189".
+              </p>
+            </article>
+            <article>
+              <h3>Sell where you like</h3>
+              <p>
+                Selling a card on Subito.it, Vinted or Cardmarket? Link your listing to the card,
+                and people looking for it on Cardoscope will find it.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="condition">
+        <div class="wrap">
+          <h2>How we estimate condition</h2>
+          <p class="lead">
+            From photos of the front and back, Cardoscope measures the flaws buyers look at
+            first and suggests the closest grade on Cardmarket's scale.
+          </p>
+          <ul class="checks">
+            <li>
+              <b>Centering:</b> compares the width of the left and right, top and bottom borders,
+              on the front and on the back.
+            </li>
+            <li>
+              <b>Edges and corners:</b> measures how much of the back's border shows the white
+              that appears where the print wears off, and where it is.
+            </li>
+            <li>
+              <b>Surface:</b> creases, tears and scratches come next; for now, check them by
+              eye.
+            </li>
+          </ul>
+          <ul class="grades" aria-label="Condition scale">
+            <li><b>MT</b>Mint</li>
+            <li><b>NM</b>Near Mint</li>
+            <li><b>EX</b>Excellent</li>
+            <li><b>GD</b>Good</li>
+            <li><b>LP</b>Light Played</li>
+            <li><b>PL</b>Played</li>
+            <li><b>PO</b>Poor</li>
+          </ul>
+          <p class="note">
+            It is an indicative estimate, not an official grade: it does not replace grading
+            services such as PSA, BGS or CGC. Light, reflections and photo resolution can hide
+            the smallest flaws.
+          </p>
+        </div>
+      </section>
+
+      <section id="faq">
+        <div class="wrap">
+          <h2>Frequently asked questions</h2>
+          <details>
+            <summary>Is Cardoscope free?</summary>
+            <p>
+              Yes. Scanning, prices, history and the collection are free. To cover server costs,
+              ads may appear in the future.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need to install an app?</summary>
+            <p>
+              No: it works in your phone's or computer's browser. Versions for the App Store and
+              Google Play are in the works.
+            </p>
+          </details>
+          <details>
+            <summary>Where do the prices come from?</summary>
+            <p>
+              From Cardmarket's public price guide, downloaded every day. They are European market
+              prices in euros: on other markets, or for cards graded by PSA, BGS or CGC, prices can
+              differ.
+            </p>
+          </details>
+          <details>
+            <summary>Which cards does it recognize?</summary>
+            <p>
+              Pokémon cards in English and Italian, from the first sets to the latest ones. If
+              the code at the bottom can't be read, you can search by name.
+            </p>
+          </details>
+          <details>
+            <summary>Are my photos kept?</summary>
+            <p>
+              No. A photo is only used at that moment to recognize the card and estimate its
+              condition, then it is discarded. Only the result is kept, and only if you add the
+              card to your collection.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need an account?</summary>
+            <p>
+              No. Your collection is saved on your device. With an account, which only needs your
+              email, you get it on all your devices and can link your sale listings. You can
+              delete it at any time, with all its data.
+            </p>
+          </details>
+          <details>
+            <summary>How do I get in touch?</summary>
+            <p>
+              Write to <a href="mailto:andrea.negrez@gmail.com">andrea.negrez@gmail.com</a> to
+              report a problem or a wrongly recognized card, or to suggest something.
+            </p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p class="links">
+          <a href="https://app.cardoscope.app/">Open the app</a>
+          <a href="https://app.cardoscope.app/privacy">Privacy</a>
+          <a href="https://app.cardoscope.app/terms">Terms of use</a>
+          <a href="mailto:andrea.negrez@gmail.com">Contact</a>
+        </p>
+        <p>Card data: TCGdex · Prices: Cardmarket price guide, updated daily.</p>
+        <p>
+          Independent project, not affiliated with Nintendo, The Pokémon Company, Creatures, GAME
+          FREAK or Cardmarket. Pokémon and character names are trademarks of their respective
+          owners.
+        </p>
+        <p>© 2026 Andrea Negretti · Gallarate (VA)</p>
+      </div>
+    </footer>
+  </body>
+</html>

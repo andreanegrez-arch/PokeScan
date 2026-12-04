@@ -99,8 +99,11 @@ services:
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER in .env}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set BASIC_AUTH_HASH in .env}
       STATS_ADDRESS: ${STATS_ADDRESS:?set STATS_ADDRESS in .env}
+      # The showcase site (site/), also on www.
+      HOME_ADDRESS: ${HOME_ADDRESS:-cardoscope.app}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

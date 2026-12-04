@@ -1,6 +1,7 @@
 # Caddy on the server: HTTPS (certificate from Let's Encrypt, renewed by
 # itself), the app's files, /api forwarded to the backend, /account to the
-# account service, and robots.txt and sitemap.xml from the backend.
+# account service, and robots.txt and sitemap.xml from the backend; the
+# showcase site (site/) on the main domain; visit statistics (Umami).
 # The values in {$...} come from the .env file next to docker-compose.prod.yml.
 
 {$SITE_ADDRESS} {
@@ -59,4 +60,23 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		-Server
 	}
+}
+
+# The showcase site on the main domain (cardoscope.app): static pages from
+# site/ in the repository. Public, no basic_auth: it only describes the app.
+{$HOME_ADDRESS} {
+	encode zstd gzip
+	root * /srv/site
+	file_server
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+www.{$HOME_ADDRESS} {
+	redir https://{$HOME_ADDRESS}{uri} permanent
 }
