@@ -32,11 +32,22 @@ function Write-Log([string] $Text) {
 }
 
 function Find-Restic {
+    # On the PATH, or where winget puts it (for this user, or for everyone
+    # when installed from an administrator window).
     $found = Get-Command restic -ErrorAction SilentlyContinue
     if ($found) { return $found.Source }
-    $winget = Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\restic.exe'
-    if (Test-Path $winget) { return $winget }
-    throw 'restic not found: install it with "winget install restic.restic"'
+    $places = @(
+        (Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Links\restic.exe'),
+        (Join-Path $env:ProgramFiles 'WinGet\Links\restic.exe')
+    )
+    foreach ($place in $places) { if (Test-Path $place) { return $place } }
+    foreach ($root in @((Join-Path $env:LOCALAPPDATA 'Microsoft\WinGet\Packages'), (Join-Path $env:ProgramFiles 'WinGet\Packages'))) {
+        if (Test-Path $root) {
+            $exe = Get-ChildItem -Path $root -Filter 'restic*.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($exe) { return $exe.FullName }
+        }
+    }
+    throw 'restic not found: install it with "winget install restic.restic", then open a new PowerShell window'
 }
 
 $SshOptions = "-i `"$Key`" -o BatchMode=yes -o ConnectTimeout=30"
