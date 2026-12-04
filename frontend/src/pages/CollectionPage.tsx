@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { useAccount } from '../account'
 import { getCard, type CardPrices } from '../api/client'
 import { AccountPanel } from '../components/AccountPanel'
 import { CollectionValueChart } from '../components/CollectionValueChart'
+import { MyListings } from '../components/MyListings'
+import { SellForm } from '../components/SellForm'
 import {
   priceVariant,
   removeFromCollection,
@@ -119,10 +122,17 @@ export function CollectionPage() {
 
       <ul className="collection-list">
         {sorted.map((item) => (
-          <Row key={item.id} item={item} unit={trend(item)} priced={data !== undefined} />
+          <Row
+            key={item.id}
+            item={item}
+            unit={trend(item)}
+            priced={data !== undefined}
+            canSell={account.status === 'signed-in'}
+          />
         ))}
       </ul>
       <p className="muted small">{t.valueNote}</p>
+      {account.status === 'signed-in' && <MyListings />}
     </section>
   )
 }
@@ -131,12 +141,15 @@ function Row({
   item,
   unit,
   priced,
+  canSell,
 }: {
   item: CollectionItem
   unit: number | null
   priced: boolean
+  canSell: boolean
 }) {
   const { t } = useLang()
+  const [selling, setSelling] = useState(false)
   const image = useImageFallback(item.imageUrl, item.imageFallbackUrl)
   const price = (value: number | null) => (value != null ? formatEuro(t, value) : '—')
   return (
@@ -201,7 +214,17 @@ function Row({
         >
           {t.remove}
         </button>
+        {canSell && !selling && (
+          <button type="button" className="text-button" onClick={() => setSelling(true)}>
+            {t.sell}
+          </button>
+        )}
       </div>
+      {selling && (
+        <div className="collection-sell">
+          <SellForm item={item} trend={unit} onDone={() => setSelling(false)} />
+        </div>
+      )}
     </li>
   )
 }

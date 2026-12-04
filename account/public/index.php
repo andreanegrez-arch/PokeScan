@@ -8,9 +8,11 @@
 //   DELETE /me                          deletes the account and its data
 //   GET    /collection                  the saved collection
 //   PUT    /collection  {items}         replaces the saved collection
+//   /listings...                         cards for sale (see src/listings.php)
 declare(strict_types=1);
 
 require __DIR__ . '/../src/lib.php';
+require __DIR__ . '/../src/listings.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
@@ -22,6 +24,7 @@ try {
     if ($method !== 'GET') {
         check_same_origin();
     }
+    route_listings($method, $path);
     match ([$method, $path]) {
         ['POST', '/login'] => login(),
         ['POST', '/verify'] => verify(),
@@ -67,6 +70,7 @@ function delete_expired(): void
     $now = time();
     run('DELETE FROM acct_login_codes WHERE expires_at < ?', [$now - 86400]);
     run('DELETE FROM acct_sessions WHERE expires_at < ?', [$now]);
+    delete_old_listings($now);
 }
 
 /** The signed-in user, or a 401. */
@@ -187,6 +191,8 @@ function delete_account(): never
     $db = db();
     $db->beginTransaction();
     run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_listing_reports WHERE user_id = ? OR listing_id IN (SELECT id FROM acct_listings WHERE user_id = ?)', [$user['id'], $user['id']]);
+    run('DELETE FROM acct_listings WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_sessions WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_login_codes WHERE email = ?', [$user['email']]);
     run('DELETE FROM acct_users WHERE id = ?', [$user['id']]);

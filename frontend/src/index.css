@@ -1766,3 +1766,150 @@ dialog.camera::backdrop {
 .value-change strong {
   font-size: 18px;
 }
+
+/* --- Listings (Subito.it, Vinted) ----------------------------------------- */
+
+.collection-sell {
+  grid-column: 1 / -1;
+}
+
+.sell-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.sell-form > p,
+.sell-form .sell-url,
+.sell-form .sell-buttons,
+.sell-form .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.sell-form label,
+.report-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sell-form input,
+.sell-form select,
+.report-form select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.sell-form input:focus,
+.sell-form select:focus,
+.report-form select:focus {
+  border-color: var(--yellow);
+  outline: none;
+}
+
+.sell-form input[aria-invalid='true'] {
+  border-color: #d64545;
+}
+
+.sell-buttons {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.listings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.listing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.listing.ended {
+  opacity: 0.7;
+}
+
+.listing-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.listing-price {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.listing-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.listing-actions,
+.listing-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.badge.platform-subito {
+  background: #fde8e6;
+  color: #b3261e;
+}
+
+.badge.platform-vinted {
+  background: #e0f4f3;
+  color: #00756f;
+}
+
+.badge.mine,
+.badge.status-active {
+  background: var(--yellow-soft);
+  color: var(--text);
+}
+
+.badge.status-hidden {
+  background: #fde8e6;
+  color: #b3261e;
+}
+
+.report-form {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+}
+
+.report-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}

@@ -193,6 +193,66 @@ const it = {
   remove: 'Togli',
   removeConfirm: (name: string) => `Togliere ${name} dalla collezione?`,
   exportCsv: 'Esporta CSV',
+  sell: 'Metti in vendita',
+  sellIntro:
+    'Pubblica prima l’annuncio su Subito.it o Vinted, poi incolla qui il suo link: chi apre ' +
+    'questa carta su Cardoscope lo vedrà per 30 giorni. La vendita avviene sul sito dell’annuncio.',
+  listingLink: 'Link dell’annuncio',
+  platforms: { subito: 'Subito.it', vinted: 'Vinted' } as Record<string, string>,
+  askingPrice: 'Prezzo richiesto (€)',
+  trendHint: (price: string) => `trend Cardmarket ${price}`,
+  sellRules:
+    'Solo carte tue, davvero in vendita in quell’annuncio. Gli annunci segnalati da più utenti ' +
+    'vengono nascosti.',
+  publish: 'Pubblica',
+  publishing: 'Pubblico…',
+  close: 'Chiudi',
+  listingPublished: 'Annuncio pubblicato: è nella pagina della carta per 30 giorni.',
+  signInToSell: 'Accedi per mettere in vendita le tue carte.',
+  listingDuplicate: 'Questo annuncio è già su Cardoscope.',
+  tooManyListings: 'Hai raggiunto il limite di annunci: riprova domani o chiudi quelli venduti.',
+  badListingLink:
+    'Incolla il link di un annuncio: su Subito.it finisce con “.htm”, su Vinted contiene “/items/”.',
+  badAskingPrice: 'Il prezzo deve essere tra 0,01 e 100.000 €.',
+  listingRejected: 'Annuncio non valido: controlla i dati.',
+  openOn: (site: string) => `Apri su ${site}`,
+  forSaleTitle: 'In vendita dagli utenti',
+  listingsCount: (count: number) => (count === 1 ? '1 annuncio' : `${count} annunci`),
+  noListings: 'Nessun annuncio per questa carta.',
+  sellFromCollection: 'Hai questa carta? Mettila in vendita dalla collezione.',
+  listingsDisclaimer:
+    'Annunci pubblicati dagli utenti su Subito.it e Vinted: Cardoscope non li verifica e non ' +
+    'partecipa alla vendita. Paga solo con i sistemi protetti del sito dell’annuncio.',
+  yourListing: 'Tuo',
+  publishedOn: (date: string) => `Pubblicato il ${date}`,
+  report: 'Segnala',
+  reported: 'Segnalato',
+  reportReason: 'Motivo',
+  reportReasons: {
+    not_for_sale: 'Non è più in vendita',
+    wrong_card: 'Carta diversa',
+    scam: 'Sospetta truffa',
+    offensive: 'Contenuto offensivo o illegale',
+    other: 'Altro',
+  } as Record<string, string>,
+  sendReport: 'Invia segnalazione',
+  myListings: 'I miei annunci',
+  myListingsNote:
+    'Un annuncio resta visibile 30 giorni: rinnovalo se è ancora in vendita. Quelli chiusi ' +
+    'vengono cancellati dopo 30 giorni.',
+  listingStatus: {
+    active: 'Attivo',
+    expired: 'Scaduto',
+    sold: 'Venduto',
+    removed: 'Rimosso',
+    hidden: 'Nascosto',
+  } as Record<string, string>,
+  visibleUntil: (date: string) => `Visibile fino al ${date}`,
+  hiddenNote: 'Nascosto dopo le segnalazioni di altri utenti. Per chiarimenti scrivi al contatto nei termini d’uso.',
+  renew: 'Rinnova',
+  markSold: 'Venduto',
+  removeListing: 'Rimuovi',
+  removeListingConfirm: 'Rimuovere l’annuncio da Cardoscope? Su Subito.it o Vinted resta com’è.',
   valueHistory: 'Valore nel tempo',
   valueHistoryNote:
     'Valore delle carte che hai oggi, giorno per giorno, ai prezzi trend Cardmarket; non ' +
@@ -429,6 +489,66 @@ const en: Strings = {
   remove: 'Remove',
   removeConfirm: (name: string) => `Remove ${name} from the collection?`,
   exportCsv: 'Export CSV',
+  sell: 'Sell',
+  sellIntro:
+    'First publish the listing on Subito.it or Vinted, then paste its link here: whoever opens ' +
+    'this card on Cardoscope will see it for 30 days. The sale happens on the listing’s site.',
+  listingLink: 'Listing link',
+  platforms: { subito: 'Subito.it', vinted: 'Vinted' },
+  askingPrice: 'Asking price (€)',
+  trendHint: (price: string) => `Cardmarket trend ${price}`,
+  sellRules:
+    'Only your own cards, really for sale in that listing. Listings reported by several users ' +
+    'are hidden.',
+  publish: 'Publish',
+  publishing: 'Publishing…',
+  close: 'Close',
+  listingPublished: 'Listing published: it is on the card’s page for 30 days.',
+  signInToSell: 'Sign in to sell your cards.',
+  listingDuplicate: 'This listing is already on Cardoscope.',
+  tooManyListings: 'You reached the listings limit: try again tomorrow or close the sold ones.',
+  badListingLink:
+    'Paste the link of a listing: on Subito.it it ends in “.htm”, on Vinted it contains “/items/”.',
+  badAskingPrice: 'The price must be between €0.01 and €100,000.',
+  listingRejected: 'Invalid listing: check the details.',
+  openOn: (site: string) => `Open on ${site}`,
+  forSaleTitle: 'For sale by users',
+  listingsCount: (count: number) => (count === 1 ? '1 listing' : `${count} listings`),
+  noListings: 'No listings for this card.',
+  sellFromCollection: 'Have this card? Sell it from your collection.',
+  listingsDisclaimer:
+    'Listings published by users on Subito.it and Vinted: Cardoscope does not check them and ' +
+    'takes no part in the sale. Only pay with the listing site’s protected payment.',
+  yourListing: 'Yours',
+  publishedOn: (date: string) => `Published on ${date}`,
+  report: 'Report',
+  reported: 'Reported',
+  reportReason: 'Reason',
+  reportReasons: {
+    not_for_sale: 'No longer for sale',
+    wrong_card: 'Different card',
+    scam: 'Looks like a scam',
+    offensive: 'Offensive or illegal content',
+    other: 'Other',
+  },
+  sendReport: 'Send report',
+  myListings: 'My listings',
+  myListingsNote:
+    'A listing stays visible for 30 days: renew it if it is still for sale. Closed ones are ' +
+    'deleted after 30 days.',
+  listingStatus: {
+    active: 'Active',
+    expired: 'Expired',
+    sold: 'Sold',
+    removed: 'Removed',
+    hidden: 'Hidden',
+  },
+  visibleUntil: (date: string) => `Visible until ${date}`,
+  hiddenNote: 'Hidden after reports from other users. For questions, write to the contact in the terms of use.',
+  renew: 'Renew',
+  markSold: 'Sold',
+  removeListing: 'Remove',
+  removeListingConfirm: 'Remove the listing from Cardoscope? On Subito.it or Vinted it stays as it is.',
   valueHistory: 'Value over time',
   valueHistoryNote:
     'Value of the cards you have today, day by day, at Cardmarket trend prices; it does not ' +

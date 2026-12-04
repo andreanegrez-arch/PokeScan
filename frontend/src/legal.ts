@@ -57,6 +57,22 @@ const privacyIt: LegalDoc = {
       ],
     },
     {
+      title: 'Annunci di vendita',
+      body: [
+        'Se metti in vendita una carta, salviamo il link dell’annuncio su Subito.it o Vinted, il ' +
+          'prezzo e la condizione che indichi, la carta e le date di pubblicazione e scadenza, ' +
+          'collegati al tuo account. Chiunque apra la pagina della carta vede il link, il prezzo, ' +
+          'la condizione e la data, non il tuo indirizzo email; aprendo il link si arriva al tuo ' +
+          'annuncio sul sito esterno, con i dati che lì hai reso pubblici.',
+        'Se segnali un annuncio, salviamo la segnalazione (motivo e data) collegata al tuo account, ' +
+          'per evitare segnalazioni ripetute; chi ha pubblicato l’annuncio non sa chi l’ha ' +
+          'segnalato.',
+        'Base giuridica: fornirti il servizio (art. 6, par. 1, lett. b GDPR) e, per le ' +
+          'segnalazioni, il nostro legittimo interesse a tenere il servizio sicuro e a gestire i ' +
+          'contenuti illeciti (art. 6, par. 1, lett. f GDPR).',
+      ],
+    },
+    {
       title: 'Cookie e archiviazione nel browser',
       body: [
         'Cardoscope usa solo strumenti tecnici, necessari al funzionamento, per cui non serve ' +
@@ -96,6 +112,8 @@ const privacyIt: LegalDoc = {
           'codici di accesso, con l’indirizzo IP: cancellati automaticamente circa 24 ore dopo ' +
             'la scadenza (il codice vale 15 minuti);',
           'sessioni: 90 giorni, o fino a quando esci;',
+          'annunci: visibili 30 giorni (rinnovabili); quando scadono, vengono venduti, rimossi o ' +
+            'nascosti, sono cancellati dopo altri 30 giorni insieme alle loro segnalazioni;',
           'copie di sicurezza del database: 14 giorni; i dati che elimini spariscono anche ' +
             'dalle copie entro questo tempo;',
           'foto delle scansioni: non conservate.',
@@ -191,6 +209,20 @@ const privacyEn: LegalDoc = {
       ],
     },
     {
+      title: 'Listings',
+      body: [
+        'If you put a card up for sale, we store the link of your listing on Subito.it or Vinted, ' +
+          'the price and condition you give, the card and the publication and expiry dates, ' +
+          'linked to your account. Anyone opening the card’s page sees the link, price, condition ' +
+          'and date, not your e-mail address; the link leads to your listing on the other site, ' +
+          'with whatever you made public there.',
+        'If you report a listing, we store the report (reason and date) linked to your account, ' +
+          'to prevent repeated reports; the seller does not learn who reported it.',
+        'Legal basis: providing the service (Art. 6(1)(b) GDPR) and, for reports, our legitimate ' +
+          'interest in keeping the service safe and handling illegal content (Art. 6(1)(f) GDPR).',
+      ],
+    },
+    {
       title: 'Cookies and browser storage',
       body: [
         'Cardoscope only uses technical tools needed for it to work, which need no consent:',
@@ -228,6 +260,8 @@ const privacyEn: LegalDoc = {
           'sign-in codes, with the IP address: deleted automatically about 24 hours after they ' +
             'expire (a code works for 15 minutes);',
           'sessions: 90 days, or until you sign out;',
+          'listings: visible for 30 days (renewable); once expired, sold, removed or hidden, they ' +
+            'are deleted 30 days later with their reports;',
           'database backups: 14 days; data you delete also leaves the backups within that time;',
           'scan photos: not kept.',
         ],
@@ -285,7 +319,8 @@ const termsIt: LegalDoc = {
       body: [
         'Cardoscope è un progetto indipendente di Andrea Negretti (Gallarate, VA, Italia). ' +
           'Riconosce le carte Pokémon da una foto, mostra i prezzi del listino Cardmarket, ' +
-          'stima le condizioni della carta e permette di tenere una collezione.',
+          'stima le condizioni della carta, permette di tenere una collezione e di segnalare le ' +
+          'carte che metti in vendita su Subito.it o Vinted.',
         'Il servizio è gratuito e in fase di prova (beta): può cambiare, avere interruzioni ' +
           'o essere sospeso, anche senza preavviso.',
       ],
@@ -325,6 +360,32 @@ const termsIt: LegalDoc = {
       ],
     },
     {
+      title: 'Annunci di vendita',
+      body: [
+        'Con un account puoi segnalare su Cardoscope una carta della tua collezione che hai messo ' +
+          'in vendita su Subito.it o Vinted, incollando il link dell’annuncio. Cardoscope mostra ' +
+          'solo il link e i dati che inserisci: non vende, non incassa e non partecipa in alcun ' +
+          'modo alla compravendita, che avviene tra te e l’acquirente sul sito dell’annuncio e ' +
+          'secondo le sue regole.',
+        'Pubblicando un annuncio dichiari che:',
+        [
+          'la carta è tua ed è davvero in vendita in quell’annuncio;',
+          'il prezzo e la condizione che indichi sono quelli dell’annuncio;',
+          'l’annuncio rispetta la legge e le regole di Subito.it o Vinted.',
+        ],
+        'Quando la carta è venduta o non è più in vendita, segna l’annuncio come venduto o ' +
+          'rimuovilo. Gli annunci scadono dopo 30 giorni se non li rinnovi.',
+        'Chiunque abbia un account può segnalare un annuncio con il pulsante “Segnala”; per ' +
+          `contenuti illegali puoi anche scrivere a ${CONTACT_EMAIL}, indicando l’annuncio e il ` +
+          'motivo. Un annuncio segnalato da più utenti viene nascosto in attesa di verifica. ' +
+          'Possiamo rimuovere annunci che violano questi termini e, in caso di abusi ripetuti, ' +
+          'sospendere l’account; se un tuo annuncio viene nascosto o rimosso, puoi chiederci il ' +
+          'motivo e contestare la decisione allo stesso indirizzo.',
+        'Chi compra: Cardoscope non verifica gli annunci né i venditori. Prima di pagare controlla ' +
+          'l’annuncio e il venditore e usa solo i pagamenti protetti di Subito.it o Vinted.',
+      ],
+    },
+    {
       title: 'Uso corretto',
       body: [
         'Non è consentito:',
@@ -356,6 +417,8 @@ const termsIt: LegalDoc = {
           'consentiti dalla legge, non rispondiamo delle decisioni di acquisto o vendita prese ' +
           'in base a prezzi o stime mostrati dall’app, né della perdita della collezione ' +
           'salvata solo nel browser.',
+        'Non rispondiamo nemmeno delle compravendite tra utenti, né dei contenuti degli annunci ' +
+          'su Subito.it o Vinted, che sono responsabilità di chi li pubblica.',
         'Restano ferme la responsabilità per dolo o colpa grave e i diritti che la legge ' +
           'riconosce ai consumatori.',
       ],
@@ -391,7 +454,8 @@ const termsEn: LegalDoc = {
       body: [
         'Cardoscope is an independent project by Andrea Negretti (Gallarate, VA, Italy). It ' +
           'recognizes Pokémon cards from a photo, shows Cardmarket price guide prices, ' +
-          'estimates the card’s condition and lets you keep a collection.',
+          'estimates the card’s condition, lets you keep a collection and show the cards you put up ' +
+          'for sale on Subito.it or Vinted.',
         'The service is free and in a trial phase (beta): it may change, have interruptions or ' +
           'be suspended, even without notice.',
       ],
@@ -428,6 +492,30 @@ const termsEn: LegalDoc = {
       ],
     },
     {
+      title: 'Listings',
+      body: [
+        'With an account you can show on Cardoscope a card of your collection that you put up for ' +
+          'sale on Subito.it or Vinted, by pasting the listing’s link. Cardoscope only shows the ' +
+          'link and the details you enter: it does not sell, collect payments or take any part in ' +
+          'the sale, which happens between you and the buyer on the listing’s site, under its rules.',
+        'By publishing a listing you declare that:',
+        [
+          'the card is yours and really for sale in that listing;',
+          'the price and condition you give are those of the listing;',
+          'the listing complies with the law and with the rules of Subito.it or Vinted.',
+        ],
+        'When the card is sold or no longer for sale, mark the listing as sold or remove it. ' +
+          'Listings expire after 30 days unless you renew them.',
+        'Anyone with an account can report a listing with the “Report” button; for illegal ' +
+          `content you can also write to ${CONTACT_EMAIL}, naming the listing and the reason. A ` +
+          'listing reported by several users is hidden until checked. We may remove listings ' +
+          'that break these terms and, for repeated abuse, suspend the account; if your listing ' +
+          'is hidden or removed, you can ask us why and contest the decision at the same address.',
+        'Buyers: Cardoscope checks neither listings nor sellers. Before paying, check the listing ' +
+          'and the seller and only use the protected payments of Subito.it or Vinted.',
+      ],
+    },
+    {
       title: 'Fair use',
       body: [
         'You may not:',
@@ -459,6 +547,8 @@ const termsEn: LegalDoc = {
           'allows, we are not liable for buying or selling decisions based on prices or ' +
           'estimates shown by the app, nor for the loss of a collection saved only in the ' +
           'browser.',
+        'Nor are we liable for sales between users or for the content of listings on Subito.it or ' +
+          'Vinted, which is the responsibility of whoever publishes them.',
         'This does not limit liability for wilful misconduct or gross negligence, nor the ' +
           'rights the law gives consumers.',
       ],

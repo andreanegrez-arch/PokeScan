@@ -28,10 +28,13 @@ export class AccountError extends Error {
   readonly status: number
   /** After a wrong code: how many tries are left. */
   readonly attemptsLeft: number | null
-  constructor(status: number, message: string, attemptsLeft: number | null = null) {
+  /** Which field of the request was wrong, when the server says it. */
+  readonly field: string | null
+  constructor(status: number, message: string, attemptsLeft: number | null = null, field: string | null = null) {
     super(message)
     this.status = status
     this.attemptsLeft = attemptsLeft
+    this.field = field
   }
 }
 
@@ -57,7 +60,8 @@ export function useAccount(): AccountState {
   )
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** A call to the account service; errors are AccountError (status 0: unreachable). */
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
   try {
     response = await fetch(ACCOUNT_URL + path, {
@@ -71,7 +75,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (!response.ok) {
     const detail = await response.json().catch(() => null)
-    throw new AccountError(response.status, detail?.detail ?? response.statusText, detail?.attempts_left ?? null)
+    throw new AccountError(
+      response.status,
+      detail?.detail ?? response.statusText,
+      detail?.attempts_left ?? null,
+      detail?.field ?? null,
+    )
   }
   return (response.status === 204 ? undefined : await response.json()) as T
 }
