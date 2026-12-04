@@ -13,8 +13,9 @@ const privacyIt: LegalDoc = {
   title: 'Informativa sulla privacy',
   updated: UPDATED.it,
   intro:
-    'Questa informativa spiega quali dati personali tratta Cardoscope, perché, per quanto ' +
-    'tempo e quali sono i tuoi diritti, secondo il Regolamento UE 2016/679 (GDPR).',
+    'Questa informativa spiega quali dati personali tratta Cardoscope (l’app su ' +
+    'app.cardoscope.app e il sito cardoscope.app), perché, per quanto tempo e quali sono i ' +
+    'tuoi diritti, secondo il Regolamento UE 2016/679 (GDPR).',
   sections: [
     {
       title: 'Chi è il titolare',
@@ -75,7 +76,8 @@ const privacyIt: LegalDoc = {
     {
       title: 'Cookie e archiviazione nel browser',
       body: [
-        'Cardoscope usa solo strumenti tecnici, necessari al funzionamento, per cui non serve ' +
+        'Pubblicità a parte (vedi sotto), Cardoscope usa solo strumenti tecnici, necessari al ' +
+          'funzionamento, per cui non serve ' +
           'il consenso:',
         [
           'il cookie “cs_session”, solo se accedi con un account: tiene aperta la sessione ' +
@@ -83,8 +85,30 @@ const privacyIt: LegalDoc = {
           'l’archiviazione locale del browser, per ricordare la lingua scelta e la collezione ' +
             'sul dispositivo.',
         ],
-        'Non usiamo cookie di profilazione né pubblicità. Le statistiche di visita (sotto) non ' +
-          'usano cookie e non salvano niente nel tuo browser.',
+        'I cookie pubblicitari di Google si usano solo con il tuo consenso: vedi “Pubblicità”. ' +
+          'Le statistiche di visita (sotto) non usano cookie e non salvano niente nel tuo browser.',
+      ],
+    },
+    {
+      title: 'Pubblicità',
+      body: [
+        'Per coprire i costi del servizio, sul sito e nell’app possono comparire annunci forniti ' +
+          'da Google AdSense (Google Ireland Limited). Google e i suoi partner pubblicitari usano ' +
+          'cookie e tecnologie simili per mostrare gli annunci, evitare che si ripetano, misurarne ' +
+          'i risultati, contrastare le frodi e, solo se lo accetti, personalizzarli in base alle ' +
+          'tue visite a questo e ad altri siti.',
+        'Alla prima visita un messaggio di consenso, gestito con lo strumento certificato di ' +
+          'Google, ti permette di accettare, rifiutare o scegliere per quali scopi e con quali ' +
+          'partner. Se rifiuti, Google può mostrare solo annunci limitati, senza cookie ' +
+          'pubblicitari. Puoi cambiare scelta quando vuoi dal link “Impostazioni privacy e ' +
+          'cookie” in fondo alla pagina.',
+        'Per gli annunci Google tratta i dati come titolare autonomo, secondo la propria ' +
+          'informativa; i dati possono passare negli Stati Uniti con le garanzie previste dal ' +
+          'GDPR. Come Google usa i dati dei siti che usano i suoi servizi: ' +
+          'https://policies.google.com/technologies/partner-sites. Puoi gestire gli annunci ' +
+          'personalizzati di Google su https://adssettings.google.com.',
+        'Base giuridica: il tuo consenso (art. 6, par. 1, lett. a GDPR), che puoi revocare in ' +
+          'qualsiasi momento senza conseguenze sull’uso di Cardoscope.',
       ],
     },
     {
@@ -203,7 +227,8 @@ const privacyEn: LegalDoc = {
   title: 'Privacy policy',
   updated: UPDATED.en,
   intro:
-    'This policy explains which personal data Cardoscope processes, why, for how long, and ' +
+    'This policy explains which personal data Cardoscope (the app at app.cardoscope.app and ' +
+    'the website cardoscope.app) processes, why, for how long, and ' +
     'what your rights are, under the EU General Data Protection Regulation 2016/679 (GDPR). ' +
     'The Italian version prevails.',
   sections: [
@@ -263,15 +288,37 @@ const privacyEn: LegalDoc = {
     {
       title: 'Cookies and browser storage',
       body: [
-        'Cardoscope only uses technical tools needed for it to work, which need no consent:',
+        'Advertising aside (see below), Cardoscope only uses technical tools needed for it to ' +
+          'work, which need no consent:',
         [
           'the “cs_session” cookie, only if you sign in: it keeps you signed in for 90 days or ' +
             'until you sign out;',
           'the browser’s local storage, to remember your language and the collection on the ' +
             'device.',
         ],
-        'We use no profiling cookies or advertising. Visit statistics (below) use no cookies and ' +
-          'store nothing in your browser.',
+        'Google’s advertising cookies are only used with your consent: see “Advertising”. ' +
+          'Visit statistics (below) use no cookies and store nothing in your browser.',
+      ],
+    },
+    {
+      title: 'Advertising',
+      body: [
+        'To cover the service’s costs, ads provided by Google AdSense (Google Ireland Limited) ' +
+          'may appear on the website and in the app. Google and its advertising partners use ' +
+          'cookies and similar technologies to show ads, avoid repeating them, measure their ' +
+          'results, fight fraud and, only if you accept, personalize them based on your visits ' +
+          'to this and other websites.',
+        'On your first visit a consent message, run with Google’s certified tool, lets you ' +
+          'accept, refuse or choose which purposes and partners you allow. If you refuse, Google ' +
+          'may only show limited ads, without advertising cookies. You can change your choice ' +
+          'at any time from the “Privacy and cookie settings” link at the bottom of the page.',
+        'For ads, Google processes data as an independent controller under its own privacy ' +
+          'policy; data may go to the United States with the safeguards the GDPR requires. How ' +
+          'Google uses data from sites that use its services: ' +
+          'https://policies.google.com/technologies/partner-sites. You can manage Google’s ' +
+          'personalized ads at https://adssettings.google.com.',
+        'Legal basis: your consent (Art. 6(1)(a) GDPR), which you can withdraw at any time ' +
+          'without affecting your use of Cardoscope.',
       ],
     },
     {

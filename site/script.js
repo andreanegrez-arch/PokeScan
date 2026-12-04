@@ -39,6 +39,17 @@
     requestAnimationFrame(sway)
   }
 
+  // "Privacy and cookie settings": opens Google's consent message again, so a
+  // choice made on the first visit can be changed (see the privacy policy).
+  window.googlefc = window.googlefc || {}
+  window.googlefc.callbackQueue = window.googlefc.callbackQueue || []
+  for (const link of document.querySelectorAll('[data-privacy-choices]')) {
+    link.addEventListener('click', (event) => {
+      event.preventDefault()
+      window.googlefc.callbackQueue.push(() => window.googlefc.showRevocationMessage())
+    })
+  }
+
   const series = document.querySelector('.series')
   if (series && 'IntersectionObserver' in window) {
     new IntersectionObserver((entries) => {

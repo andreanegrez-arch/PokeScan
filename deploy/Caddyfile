@@ -22,7 +22,12 @@
 
 	# Private beta: name and password to open the site. To open it to
 	# everyone, remove this block (and the two BASIC_AUTH_ values).
-	basic_auth {
+	# The privacy policy and the terms stay public (the showcase and the
+	# AdSense review link to them), with the files they need to show and the
+	# two calls the app makes at start (who is signed in: the account service
+	# answers 401 by itself to visitors without a session).
+	@beta not path /privacy /terms /assets/* /favicon.svg /robots.txt /sitemap.xml /account/me /account/config
+	basic_auth @beta {
 		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
 	}
 
