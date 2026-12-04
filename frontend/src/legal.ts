@@ -404,7 +404,7 @@ const termsIt: LegalDoc = {
       title: 'Prezzi',
       body: [
         'I prezzi provengono dai listini pubblici di Cardmarket (https://www.cardmarket.com), ' +
-          'aggiornati ogni giorno. Sono solo informativi: possono essere in ritardo, ' +
+          'controllati più volte al giorno. Sono solo informativi: possono essere in ritardo, ' +
           'incompleti o diversi dal prezzo a cui una carta si vende davvero, che dipende anche ' +
           'da condizioni, lingua e venditore. Non sono un consiglio di acquisto, vendita o ' +
           'investimento.',
@@ -544,7 +544,7 @@ const termsEn: LegalDoc = {
       title: 'Prices',
       body: [
         'Prices come from Cardmarket’s public price guides (https://www.cardmarket.com), ' +
-          'updated daily. They are for information only: they may be late, ' +
+          'checked several times a day. They are for information only: they may be late, ' +
           'incomplete or different from what a card really sells for, which also depends on ' +
           'condition, language and seller. They are not advice to buy, sell or invest.',
         'Cardoscope is not affiliated with Cardmarket.',

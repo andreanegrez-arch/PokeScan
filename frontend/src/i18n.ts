@@ -9,7 +9,7 @@ const it = {
   navScan: 'Scansiona',
   navSearch: 'Cerca',
   language: 'Lingua',
-  credits: 'Dati delle carte: TCGdex · Prezzi: listino Cardmarket, aggiornato ogni giorno',
+  credits: 'Dati delle carte: TCGdex · Prezzi: listino Cardmarket, controllato più volte al giorno',
   disclaimer:
     'Progetto indipendente, non affiliato a Nintendo, The Pokémon Company, Creatures o ' +
     'GAME FREAK. Pokémon e i nomi dei personaggi sono marchi dei rispettivi proprietari.',
@@ -372,7 +372,7 @@ const en: Strings = {
   navScan: 'Scan',
   navSearch: 'Search',
   language: 'Language',
-  credits: 'Card data: TCGdex · Prices: Cardmarket price guide, updated daily',
+  credits: 'Card data: TCGdex · Prices: Cardmarket price guide, checked several times a day',
   disclaimer:
     'An independent project, not affiliated with Nintendo, The Pokémon Company, Creatures ' +
     'or GAME FREAK. Pokémon and character names are trademarks of their owners.',
