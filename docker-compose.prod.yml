@@ -1,4 +1,5 @@
-# PokeScan on the server: database, API, accounts and web server (Caddy, HTTPS).
+# PokeScan on the server: database, API, accounts, visit statistics (Umami)
+# and web server (Caddy, HTTPS).
 # Settings in .env next to this file (start from deploy/production.env.example).
 #   docker compose -f docker-compose.prod.yml up -d --build
 # Guide: deploy/README.md
@@ -67,6 +68,22 @@ services:
       db:
         condition: service_healthy
 
+  # Visit statistics (Umami, no cookies): dashboard on ${STATS_ADDRESS}.
+  # Its own database, "umami", in the same PostgreSQL (create it once:
+  # see deploy/README.md).
+  umami:
+    image: docker.umami.is/umami-software/umami:latest
+    logging: *logging
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://pokescan:${POSTGRES_PASSWORD}@db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?set UMAMI_APP_SECRET in .env}
+      DISABLE_TELEMETRY: "1"
+      TZ: Europe/Rome
+    depends_on:
+      db:
+        condition: service_healthy
+
   web:
     build: ./frontend
     logging: *logging
@@ -79,6 +96,7 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:?set BASIC_AUTH_USER in .env}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?set BASIC_AUTH_HASH in .env}
+      STATS_ADDRESS: ${STATS_ADDRESS:?set STATS_ADDRESS in .env}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -86,6 +104,7 @@ services:
     depends_on:
       - api
       - account
+      - umami
 
 volumes:
   pgdata:

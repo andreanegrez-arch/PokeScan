@@ -83,7 +83,26 @@ const privacyIt: LegalDoc = {
           'l’archiviazione locale del browser, per ricordare la lingua scelta e la collezione ' +
             'sul dispositivo.',
         ],
-        'Non usiamo cookie di profilazione, strumenti di statistica o pubblicità.',
+        'Non usiamo cookie di profilazione né pubblicità. Le statistiche di visita (sotto) non ' +
+          'usano cookie e non salvano niente nel tuo browser.',
+      ],
+    },
+    {
+      title: 'Statistiche di visita',
+      body: [
+        'Per capire quanto viene usata l’app contiamo le visite con Umami, un programma installato ' +
+          'sul nostro stesso server: i dati non vanno a terzi. Umami non usa cookie e non salva ' +
+          'niente nel tuo browser.',
+        'Per ogni pagina vista registra: la pagina (senza il testo delle ricerche), il sito da cui ' +
+          'arrivi, il tipo di browser, sistema operativo e dispositivo, la dimensione dello ' +
+          'schermo, la lingua e il paese e l’area approssimativi, ricavati dall’indirizzo IP. ' +
+          'L’indirizzo IP non viene salvato: serve solo, nel momento della visita, a ricavare il ' +
+          'paese e un codice anonimo che cambia ogni giorno, per contare i visitatori senza ' +
+          'riconoscerli. I dati non permettono di identificarti e li guardiamo solo in forma ' +
+          'aggregata.',
+        'Base giuridica: il nostro legittimo interesse a capire come viene usata l’app e a ' +
+          'migliorarla (art. 6, par. 1, lett. f GDPR). Se il tuo browser chiede di non essere ' +
+          'tracciato (“Do Not Track”), le statistiche non partono.',
       ],
     },
     {
@@ -233,7 +252,25 @@ const privacyEn: LegalDoc = {
           'the browser’s local storage, to remember your language and the collection on the ' +
             'device.',
         ],
-        'We use no profiling cookies, analytics or advertising.',
+        'We use no profiling cookies or advertising. Visit statistics (below) use no cookies and ' +
+          'store nothing in your browser.',
+      ],
+    },
+    {
+      title: 'Visit statistics',
+      body: [
+        'To know how much the app is used we count visits with Umami, a program installed on our ' +
+          'own server: the data goes to no third party. Umami uses no cookies and stores nothing ' +
+          'in your browser.',
+        'For each page viewed it records: the page (without what you searched for), the site you ' +
+          'came from, the type of browser, operating system and device, the screen size, the ' +
+          'language and the approximate country and area, derived from the IP address. The IP ' +
+          'address is not stored: at the moment of the visit it only serves to derive the country ' +
+          'and an anonymous code that changes every day, to count visitors without recognizing ' +
+          'them. The data cannot identify you and we only look at it in aggregate.',
+        'Legal basis: our legitimate interest in understanding how the app is used and improving ' +
+          'it (Art. 6(1)(f) GDPR). If your browser asks not to be tracked (“Do Not Track”), the ' +
+          'statistics do not start.',
       ],
     },
     {

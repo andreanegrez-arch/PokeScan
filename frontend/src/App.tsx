@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './account'
+import { pagePath, startAnalytics, trackPage } from './analytics'
 import type { ConditionEstimate, Lang } from './api/client'
 import { Emblem } from './components/Emblem'
 import { Segmented } from './components/Segmented'
@@ -25,6 +26,10 @@ function savedLang(): Lang {
 
 export default function App() {
   const route = useRoute()
+  // One page view per page: typing a search changes the address, not the page.
+  const pageViewed = pagePath(route)
+  useEffect(startAnalytics, [])
+  useEffect(() => trackPage(pageViewed), [pageViewed])
   const [lang, setLang] = useState<Lang>(savedLang)
   const [scan, setScan] = useState<ScanState>({ front: null, back: null, result: null })
   // The nav link brings back the last search.

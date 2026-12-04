@@ -35,3 +35,18 @@
 		-Server
 	}
 }
+
+# Visit statistics (Umami): its dashboard, with its own login, and the
+# script and endpoint the app sends page views to. No basic_auth here: the
+# visitors' browsers must reach it.
+{$STATS_ADDRESS} {
+	encode zstd gzip
+	reverse_proxy umami:3000
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

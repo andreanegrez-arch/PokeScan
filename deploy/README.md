@@ -172,6 +172,19 @@ poi sul server, in `/opt/pokescan` (l'SQL cancella e ricrea le tabelle):
 docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan -v ON_ERROR_STOP=1 < /tmp/pokescan-AAAA-MM-GG.sql
 ```
 
+## Statistiche di visita (Umami)
+
+Il servizio `umami` conta le visite senza cookie; pannello su `https://stats.cardoscope.app` (login di Umami). Usa il database `umami` nello stesso PostgreSQL. L'app manda una visita a ogni cambio di pagina (`frontend/src/analytics.ts`), senza il testo delle ricerche; con `WEBSITE_ID` vuoto non manda niente.
+
+Prima installazione, una volta:
+
+1. DNS: record A `stats` → IP del server, dove c'è già il record `app`.
+2. In `/opt/pokescan/.env`: `STATS_ADDRESS=stats.cardoscope.app` e `UMAMI_APP_SECRET=` (`openssl rand -hex 32`).
+3. Database: `docker compose -f docker-compose.prod.yml exec db createdb -U pokescan umami`
+4. `bash deploy/update.sh`, poi su `https://stats.cardoscope.app` accedi con `admin` / `umami`, cambia la password, aggiungi il sito `app.cardoscope.app` e copia il suo ID in `WEBSITE_ID` di `frontend/src/analytics.ts`.
+
+Per non contare le tue visite: nella console del browser su app.cardoscope.app, `localStorage.setItem('umami.disabled', 1)` (su ogni browser che usi).
+
 ## Account e email
 
 Il servizio `account` (PHP, cartella `account/`) gestisce l'accesso con un codice di 6 cifre mandato via email e la collezione salvata online. Le sue tabelle (`acct_*`) stanno nello stesso database e finiscono negli stessi backup.

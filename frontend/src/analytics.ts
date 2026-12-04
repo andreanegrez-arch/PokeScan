@@ -1,0 +1,68 @@
+// Visit statistics with Umami, on our server (stats.cardoscope.app): no
+// cookies, nothing kept in the browser, no IP address stored. See the privacy
+// policy (legal.ts, "Statistiche di visita").
+//
+// The app changes page after the # (hash router), which Umami doesn't see by
+// itself: each page is sent from here, as a plain path ("/card/sv01-025"),
+// never with what was searched for.
+import type { Route } from './router'
+
+const STATS_URL = 'https://stats.cardoscope.app'
+/** The website's id in Umami (Settings → Websites). Empty: no statistics. */
+const WEBSITE_ID = ''
+
+type Umami = { track: (payload: (props: Record<string, unknown>) => Record<string, unknown>) => void }
+
+declare global {
+  interface Window {
+    umami?: Umami
+  }
+}
+
+let pending: string | null = null
+
+/** Loads Umami's script once, if configured and not on this computer during development. */
+export function startAnalytics() {
+  if (!WEBSITE_ID || import.meta.env.DEV || document.getElementById('umami')) return
+  const script = document.createElement('script')
+  script.id = 'umami'
+  script.defer = true
+  script.src = `${STATS_URL}/script.js`
+  script.dataset.websiteId = WEBSITE_ID
+  // Pages are sent by trackPage; visitors asking not to be tracked are not.
+  script.dataset.autoPageview = 'false'
+  script.dataset.doNotTrack = 'true'
+  script.dataset.excludeSearch = 'true'
+  script.dataset.excludeHash = 'true'
+  script.dataset.domains = 'app.cardoscope.app'
+  script.addEventListener('load', () => {
+    if (pending) trackPath(pending)
+    pending = null
+  })
+  document.head.appendChild(script)
+}
+
+/** The page shown, as a path without the search text. */
+export function pagePath(route: Route): string {
+  switch (route.page) {
+    case 'scan':
+      return '/'
+    case 'card':
+      return `/card/${route.id}`
+    case 'missing':
+      return '/not-found'
+    default:
+      return `/${route.page}`
+  }
+}
+
+function trackPath(path: string) {
+  window.umami?.track((props) => ({ ...props, url: path }))
+}
+
+/** One page view (a path from pagePath); before the script has loaded, the latest page waits for it. */
+export function trackPage(path: string) {
+  if (!WEBSITE_ID) return
+  if (window.umami) trackPath(path)
+  else pending = path
+}
