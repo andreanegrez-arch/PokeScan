@@ -16,6 +16,9 @@ $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
 
 try {
+    if ($path !== '/health') {
+        delete_expired();
+    }
     if ($method !== 'GET') {
         check_same_origin();
     }
@@ -54,6 +57,18 @@ function check_same_origin(): void
     }
 }
 
+/**
+ * Codes (with the IP address that asked for them) go a day after they
+ * expire, sessions when they expire: at every request, so nothing waits
+ * for a cron job (see the privacy policy).
+ */
+function delete_expired(): void
+{
+    $now = time();
+    run('DELETE FROM acct_login_codes WHERE expires_at < ?', [$now - 86400]);
+    run('DELETE FROM acct_sessions WHERE expires_at < ?', [$now]);
+}
+
 /** The signed-in user, or a 401. */
 function current_user(): array
 {
@@ -77,9 +92,6 @@ function login(): never
     $lang = ($body['lang'] ?? '') === 'en' ? 'en' : 'it';
 
     $now = time();
-    run('DELETE FROM acct_login_codes WHERE expires_at < ?', [$now - 86400]);
-    run('DELETE FROM acct_sessions WHERE expires_at < ?', [$now]);
-
     $ip = client_ip();
     $hourAgo = $now - 3600;
     $byEmail = row('SELECT COUNT(*) AS n FROM acct_login_codes WHERE email = ? AND created_at > ?', [$email, $hourAgo]);

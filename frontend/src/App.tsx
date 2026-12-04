@@ -6,6 +6,7 @@ import { Segmented } from './components/Segmented'
 import { LangContext, STRINGS, useLang } from './i18n'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
+import { LegalPage } from './pages/LegalPage'
 import { ScanPage, type ScanState } from './pages/ScanPage'
 import { SearchPage } from './pages/SearchPage'
 import { paths, useRoute } from './router'
@@ -60,6 +61,10 @@ export default function App() {
     case 'collection':
       page = <CollectionPage />
       break
+    case 'privacy':
+    case 'terms':
+      page = <LegalPage doc={route.page} />
+      break
     case 'missing':
       page = <Missing />
   }
@@ -104,6 +109,10 @@ export default function App() {
       <footer className="footer">
         <p>{t.credits}</p>
         <p>{t.disclaimer}</p>
+        <p className="footer-links">
+          <a href={paths.privacy}>{t.privacy}</a>
+          <a href={paths.terms}>{t.terms}</a>
+        </p>
       </footer>
     </LangContext>
   )

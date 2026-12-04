@@ -3,6 +3,7 @@
 //   #/search?q=pika    search
 //   #/card/sv01-025    card details
 //   #/collection       the user's collection
+//   #/privacy, #/terms the privacy policy and the terms of use
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export type Route =
@@ -10,6 +11,8 @@ export type Route =
   | { page: 'search'; q: string }
   | { page: 'card'; id: string }
   | { page: 'collection' }
+  | { page: 'privacy' }
+  | { page: 'terms' }
   | { page: 'missing' }
 
 export const paths = {
@@ -17,6 +20,8 @@ export const paths = {
   search: (q = '') => (q ? `#/search?${new URLSearchParams({ q })}` : '#/search'),
   card: (id: string) => `#/card/${encodeURIComponent(id)}`,
   collection: '#/collection',
+  privacy: '#/privacy',
+  terms: '#/terms',
 }
 
 export function parseRoute(hash: string): Route {
@@ -27,6 +32,8 @@ export function parseRoute(hash: string): Route {
     return { page: 'search', q: new URLSearchParams(query).get('q') ?? '' }
   }
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
+  if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
+  if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
   if (parts[0] === 'card' && parts.length === 2) {
     return { page: 'card', id: decodeURIComponent(parts[1]) }
   }

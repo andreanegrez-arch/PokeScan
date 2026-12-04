@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { AccountError, deleteAccount, requestCode, signOut, useAccount, verifyCode } from '../account'
 import { useLang, type Strings } from '../i18n'
+import { paths } from '../router'
 
 /** Sign in with an e-mailed code to save the collection online; once in, its state. */
 export function AccountPanel() {
@@ -114,6 +115,12 @@ function SignInForm() {
               {busy ? t.sending : t.sendCode}
             </button>
           </form>
+          <p className="muted small">
+            {t.signInTerms}
+            <a href={paths.terms}>{t.terms.toLowerCase()}</a>
+            {t.and}
+            <a href={paths.privacy}>{t.privacy.toLowerCase()}</a>.
+          </p>
         </>
       )}
       {error && (

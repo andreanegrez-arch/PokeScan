@@ -22,6 +22,7 @@ COPY . .
 
 EXPOSE 8000
 
-# Caddy, in front, is the only one that reaches the API.
+# Caddy, in front, is the only one that reaches the API. No access log: it
+# would keep every visitor's IP address (see the privacy policy).
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", \
-     "--proxy-headers", "--forwarded-allow-ips", "*"]
+     "--proxy-headers", "--forwarded-allow-ips", "*", "--no-access-log"]

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS acct_login_codes (
 SQL);
 $db->exec('CREATE INDEX IF NOT EXISTS acct_login_codes_email ON acct_login_codes (email, created_at)');
 $db->exec('CREATE INDEX IF NOT EXISTS acct_login_codes_ip ON acct_login_codes (ip, created_at)');
+$db->exec('CREATE INDEX IF NOT EXISTS acct_login_codes_expires ON acct_login_codes (expires_at)');
 $db->exec(<<<SQL
 CREATE TABLE IF NOT EXISTS acct_sessions (
     token_hash  TEXT PRIMARY KEY,
@@ -59,5 +60,7 @@ CREATE TABLE IF NOT EXISTS acct_collections (
     updated_at  BIGINT NOT NULL
 )
 SQL);
+
+$db->exec('CREATE INDEX IF NOT EXISTS acct_sessions_expires ON acct_sessions (expires_at)');
 
 echo "Account tables ready.\n";

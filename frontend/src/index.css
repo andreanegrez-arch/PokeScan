@@ -1724,3 +1724,34 @@ dialog.camera::backdrop {
   gap: 4px 18px;
   margin: 0;
 }
+
+/* --- Privacy policy and terms --------------------------------------------- */
+
+.legal {
+  gap: 8px;
+  line-height: 1.6;
+}
+
+.legal h1 {
+  margin-bottom: 0;
+}
+
+.legal h2 {
+  margin: 20px 0 4px;
+  font-size: 20px;
+}
+
+.legal p,
+.legal ul {
+  margin: 0 0 8px;
+}
+
+.legal li + li {
+  margin-top: 4px;
+}
+
+.footer-links {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+}
