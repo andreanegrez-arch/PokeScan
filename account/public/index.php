@@ -1,7 +1,8 @@
 <?php
 // Cardoscope accounts. Caddy forwards /account/* here without the prefix.
 //
-//   POST   /login       {email, lang}   e-mails a 6-digit sign-in code
+//   GET    /config                      public settings for the app (Turnstile site key)
+//   POST   /login       {email, lang, turnstile}   e-mails a 6-digit sign-in code
 //   POST   /verify      {email, code}   the code -> session cookie
 //   GET    /me                          who is signed in (401 if nobody)
 //   POST   /logout                      ends this session
@@ -26,6 +27,7 @@ try {
     }
     route_listings($method, $path);
     match ([$method, $path]) {
+        ['GET', '/config'] => json_answer(200, ['turnstile_site_key' => env('TURNSTILE_SITE_KEY') ?: null]),
         ['POST', '/login'] => login(),
         ['POST', '/verify'] => verify(),
         ['GET', '/me'] => me(),
@@ -97,6 +99,9 @@ function login(): never
 
     $now = time();
     $ip = client_ip();
+    if (!human_check($body['turnstile'] ?? null, $ip)) {
+        throw new HttpError(403, 'The robot check failed. Try again.', ['field' => 'turnstile']);
+    }
     $hourAgo = $now - 3600;
     $byEmail = row('SELECT COUNT(*) AS n FROM acct_login_codes WHERE email = ? AND created_at > ?', [$email, $hourAgo]);
     $byIp = row('SELECT COUNT(*) AS n FROM acct_login_codes WHERE ip = ? AND created_at > ?', [$ip, $hourAgo]);

@@ -65,6 +65,9 @@ services:
       # Without it, sign-in codes are only written to the log.
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@cardoscope.app}
+      # Cloudflare Turnstile ("not a robot") on the sign-in form: both empty = off.
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
       TZ: Europe/Rome
     depends_on:
       db:

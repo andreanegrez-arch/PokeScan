@@ -93,12 +93,55 @@ function json_body(): array
     return $data;
 }
 
-/** The visitor's address, as Caddy passes it on. */
+/**
+ * The visitor's address, as Caddy passes it on. Behind Cloudflare, Caddy
+ * takes it from Cloudflare's CF-Connecting-IP (only on requests that really
+ * come from Cloudflare) and sends it here as X-Forwarded-For, alone.
+ */
 function client_ip(): string
 {
     $forwarded = $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '';
     $first = trim(explode(',', $forwarded)[0]);
     return $first !== '' ? $first : ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+}
+
+/**
+ * Cloudflare Turnstile: whether the "not a robot" token sent with a request
+ * is good. Without TURNSTILE_SECRET_KEY the check is off (development, or
+ * before the keys are made) and every request passes.
+ */
+function human_check_on(): bool
+{
+    return env('TURNSTILE_SECRET_KEY') !== '';
+}
+
+function human_check(mixed $token, string $ip): bool
+{
+    if (!human_check_on()) {
+        return true;
+    }
+    if (!is_string($token) || $token === '' || strlen($token) > 2048) {
+        return false;
+    }
+    $curl = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+    curl_setopt_array($curl, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'secret' => env('TURNSTILE_SECRET_KEY'),
+            'response' => $token,
+            'remoteip' => $ip,
+        ]),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+    ]);
+    $response = curl_exec($curl);
+    curl_close($curl);
+    if (!is_string($response)) {
+        // Cloudflare not answering: better a "try again" than letting bots through.
+        throw new HttpError(503, 'The robot check is not answering. Try again.', ['field' => 'turnstile']);
+    }
+    $answer = json_decode($response, true);
+    return is_array($answer) && ($answer['success'] ?? false) === true;
 }
 
 function set_session_cookie(string $token, int $expires): void

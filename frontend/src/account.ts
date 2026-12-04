@@ -166,8 +166,9 @@ onCollectionChange(() => {
 })
 
 /** E-mails a 6-digit sign-in code. */
-export async function requestCode(email: string, lang: Lang) {
-  await request('POST', '/login', { email, lang })
+/** `turnstile`: the token of the "not a robot" check, when the server asks for one. */
+export async function requestCode(email: string, lang: Lang, turnstile: string | null) {
+  await request('POST', '/login', { email, lang, turnstile })
 }
 
 /** Signs in with the e-mailed code and merges the collections. */

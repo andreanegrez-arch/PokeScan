@@ -196,6 +196,35 @@ Senza `BREVO_API_KEY` nel `.env` le email non partono: il codice di accesso si l
 3. Crea una chiave API (SMTP e API → Chiavi API) con il solo permesso di inviare email transazionali e mettila in `/opt/pokescan/.env` come `BREVO_API_KEY=...`. Autorizza l'IP del server in Sicurezza → IP autorizzati.
 4. `docker compose -f docker-compose.prod.yml up -d account`
 
+## Cloudflare davanti al sito
+
+I record DNS `@`, `www` e `app` sono "Proxied" (nuvola arancione): il traffico passa da
+Cloudflare, che nasconde l'indirizzo del server e ferma attacchi e bot. `stats` resta
+"DNS only".
+
+- **SSL/TLS** su "Full (strict)": Cloudflare parla in HTTPS con Caddy e ne controlla il
+  certificato. Con "Flexible" il sito va in un giro infinito di redirect.
+- **Always Use HTTPS** spento in Cloudflare: lo fa già Caddy, e Let's Encrypt deve poter
+  raggiungere Caddy in HTTP per rinnovare i certificati.
+- **IP dei visitatori**: dietro Cloudflare le richieste arrivano dagli indirizzi di
+  Cloudflare. Il Caddyfile si fida dell'intestazione `CF-Connecting-IP` solo dagli
+  indirizzi di Cloudflare (`trusted_proxies`, elenco da https://www.cloudflare.com/ips/,
+  da ricontrollare ogni tanto) e la passa ai servizi come `X-Forwarded-For`. Senza,
+  il limite di 20 codici all'ora per IP scatterebbe per tutti insieme.
+- **Limite di richieste** (Security > Security rules > Rate limiting, 1 regola gratuita):
+  percorsi `/api/scan` e `/account/login`, più di 20 richieste in 10 secondi dallo stesso
+  IP → blocco per 10 secondi.
+- **Turnstile** (anti-robot sul modulo del codice): chiavi `TURNSTILE_SITE_KEY` e
+  `TURNSTILE_SECRET_KEY` nel `.env`; vuote = controllo spento.
+- **Bot Fight Mode** spento: non ammette eccezioni e bloccherebbe le chiamate dell'app.
+- In caso di attacco: Security > Settings > "I'm under attack" per qualche ora.
+
+Dopo una modifica al Caddyfile:
+
+```
+docker compose -f docker-compose.prod.yml up -d --force-recreate web
+```
+
 ## Accesso con chiave SSH (consigliato)
 
 Sul PC:

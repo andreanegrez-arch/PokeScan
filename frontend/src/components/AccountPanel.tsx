@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { AccountError, deleteAccount, requestCode, signOut, useAccount, verifyCode } from '../account'
 import { useLang, type Strings } from '../i18n'
 import { paths } from '../router'
+import { RobotCheck, useRobotCheckNeeded } from './RobotCheck'
 
 /** Sign in with an e-mailed code to save the collection online; once in, its state. */
 export function AccountPanel() {
@@ -26,6 +27,11 @@ function SignInForm() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The "not a robot" check, when the server has it on: a new token for each code asked.
+  const checkNeeded = useRobotCheckNeeded()
+  const [token, setToken] = useState<string | null>(null)
+  const [round, setRound] = useState(0)
+  const waitingForCheck = checkNeeded === null || (checkNeeded && token === null)
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -42,8 +48,14 @@ function SignInForm() {
   const sendCode = (event?: FormEvent) => {
     event?.preventDefault()
     const address = sentTo ?? email.trim()
+    if (waitingForCheck) return
     void run(async () => {
-      await requestCode(address, lang)
+      try {
+        await requestCode(address, lang, token)
+      } finally {
+        // A token works once: ask for a new one for the next code.
+        if (checkNeeded) setRound((n) => n + 1)
+      }
       setSentTo(address)
       setCode('')
     })
@@ -80,7 +92,12 @@ function SignInForm() {
             </button>
           </form>
           <p className="login-links">
-            <button type="button" className="text-button" disabled={busy} onClick={() => sendCode()}>
+            <button
+              type="button"
+              className="text-button"
+              disabled={busy || waitingForCheck}
+              onClick={() => sendCode()}
+            >
               {t.newCode}
             </button>
             <button
@@ -111,7 +128,7 @@ function SignInForm() {
                 onChange={(event) => setEmail(event.target.value)}
               />
             </label>
-            <button type="submit" className="button" disabled={busy}>
+            <button type="submit" className="button" disabled={busy || waitingForCheck}>
               {busy ? t.sending : t.sendCode}
             </button>
           </form>
@@ -121,6 +138,12 @@ function SignInForm() {
             {t.and}
             <a href={paths.privacy}>{t.privacy.toLowerCase()}</a>.
           </p>
+        </>
+      )}
+      {checkNeeded && (
+        <>
+          <RobotCheck lang={lang} round={round} onToken={setToken} />
+          {token === null && !busy && <p className="muted small">{t.robotCheckWaiting}</p>}
         </>
       )}
       {error && (
@@ -190,6 +213,7 @@ function accountError(t: Strings, error: unknown): string {
   if (error instanceof AccountError) {
     if (error.status === 422) return t.invalidEmail
     if (error.status === 429) return t.tooManyCodes
+    if (error.field === 'turnstile') return t.robotCheckFailed
     if (error.status === 502) return t.mailFailed
     if (error.status === 400 && error.attemptsLeft != null) return t.wrongCode(error.attemptsLeft)
     if (error.status === 410) return t.codeExpired

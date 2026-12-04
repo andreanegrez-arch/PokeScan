@@ -106,6 +106,19 @@ const privacyIt: LegalDoc = {
       ],
     },
     {
+      title: 'Sicurezza e protezione dagli abusi',
+      body: [
+        'Il traffico verso l’app passa da Cloudflare, che protegge il server da attacchi e da ' +
+          'traffico automatico: Cloudflare vede il tuo indirizzo IP e i dati tecnici delle ' +
+          'richieste, e li tratta per nostro conto solo a questo scopo.',
+        'Quando chiedi il codice di accesso, Cloudflare Turnstile controlla che a chiederlo sia ' +
+          'una persona e non un programma automatico. Il controllo usa segnali tecnici del ' +
+          'browser e di solito non ti chiede nulla; non serve a fini pubblicitari.',
+        'Base giuridica: il nostro legittimo interesse a proteggere il servizio e chi lo usa ' +
+          '(art. 6, par. 1, lett. f GDPR).',
+      ],
+    },
+    {
       title: 'A chi affidiamo i dati',
       body: [
         'Ci serviamo di questi fornitori, che trattano i dati per nostro conto e solo per lo ' +
@@ -114,13 +127,18 @@ const privacyIt: LegalDoc = {
           'Contabo GmbH (Germania): il server su cui girano l’app e il database, in un data ' +
             'center in Germania;',
           'Sendinblue SAS – Brevo (Francia): l’invio delle email con il codice di accesso; ' +
-            'riceve il tuo indirizzo email e il testo del messaggio.',
+            'riceve il tuo indirizzo email e il testo del messaggio;',
+          'Cloudflare, Inc. (Stati Uniti): la protezione del sito e il controllo anti-robot ' +
+            'Turnstile (vedi “Sicurezza e protezione dagli abusi”).',
         ],
         'Le immagini delle carte vengono caricate dal tuo browser direttamente da TCGdex ' +
           '(https://tcgdex.dev), un catalogo indipendente: come ogni sito, TCGdex riceve il ' +
           'tuo indirizzo IP e i dati tecnici del browser. I pulsanti “Apri su Cardmarket” ' +
           'portano al sito di Cardmarket, che ha una sua informativa.',
-        'I dati restano nell’Unione europea. Non vendiamo né cediamo i tuoi dati a nessuno.',
+        'Il server e il database sono nell’Unione europea. Cloudflare è un’azienda ' +
+          'statunitense: i dati che tratta possono passare negli Stati Uniti, con le garanzie ' +
+          'previste dal GDPR (EU-U.S. Data Privacy Framework e clausole contrattuali standard). ' +
+          'Non vendiamo né cediamo i tuoi dati a nessuno.',
       ],
     },
     {
@@ -274,6 +292,19 @@ const privacyEn: LegalDoc = {
       ],
     },
     {
+      title: 'Security and protection from abuse',
+      body: [
+        'Traffic to the app goes through Cloudflare, which protects the server from attacks and ' +
+          'automated traffic: Cloudflare sees your IP address and the technical data of the ' +
+          'requests, and processes them on our behalf only for this purpose.',
+        'When you ask for a sign-in code, Cloudflare Turnstile checks that a person is asking, ' +
+          'not an automated program. The check uses technical signals from the browser and ' +
+          'usually asks you nothing; it is not used for advertising.',
+        'Legal basis: our legitimate interest in protecting the service and its users ' +
+          '(Art. 6(1)(f) GDPR).',
+      ],
+    },
+    {
       title: 'Who handles the data for us',
       body: [
         'We use these providers, who process data on our behalf and only for this purpose:',
@@ -281,13 +312,18 @@ const privacyEn: LegalDoc = {
           'Contabo GmbH (Germany): the server running the app and the database, in a data ' +
             'center in Germany;',
           'Sendinblue SAS – Brevo (France): sending the e-mails with the sign-in code; it ' +
-            'receives your e-mail address and the message.',
+            'receives your e-mail address and the message;',
+          'Cloudflare, Inc. (United States): protecting the website and the Turnstile robot ' +
+            'check (see “Security and protection from abuse”).',
         ],
         'Card pictures are loaded by your browser directly from TCGdex (https://tcgdex.dev), an ' +
           'independent catalog: like any website, TCGdex receives your IP address and your ' +
           'browser’s technical data. The “Open on Cardmarket” buttons take you to Cardmarket’s ' +
           'website, which has its own privacy policy.',
-        'The data stays in the European Union. We never sell or hand over your data.',
+        'The server and the database are in the European Union. Cloudflare is a US company: ' +
+          'the data it processes may go to the United States, with the safeguards the GDPR ' +
+          'requires (EU-U.S. Data Privacy Framework and standard contractual clauses). We never ' +
+          'sell or hand over your data.',
       ],
     },
     {
