@@ -17,6 +17,10 @@ const it = {
   error: (message: string) => `Errore: ${message}`,
   serverDown: 'Il server non risponde. Il backend è avviato?',
   pageNotFound: 'Questa pagina non esiste.',
+  siteDescription:
+    'Scansiona una carta Pokémon: riconoscimento, prezzi Cardmarket con storico e una stima delle condizioni.',
+  cardDescription: (name: string, set: string, number: string) =>
+    `${name} (${set} ${number}): prezzo Cardmarket, andamento nel tempo e stima delle condizioni con una foto.`,
   goHome: 'Torna alla scansione',
 
   scanTitle: 'Scansiona una carta',
@@ -331,6 +335,10 @@ const en: Strings = {
   error: (message: string) => `Error: ${message}`,
   serverDown: 'The server is not answering. Is the backend running?',
   pageNotFound: 'This page does not exist.',
+  siteDescription:
+    'Scan a Pokémon card: recognition, Cardmarket prices with history and a condition estimate.',
+  cardDescription: (name: string, set: string, number: string) =>
+    `${name} (${set} ${number}): Cardmarket price, price history and a condition estimate from a photo.`,
   goHome: 'Back to scanning',
 
   scanTitle: 'Scan a card',

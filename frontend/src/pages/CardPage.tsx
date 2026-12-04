@@ -36,7 +36,10 @@ export function CardPage({
   )
   // Data of the card shown before is kept only while the same card reloads (language change).
   const card = data?.card_id === cardId ? data : undefined
-  useTitle(card?.name)
+  useTitle(
+    card && `${card.name} · ${card.set_name} ${cardNumber(card)}`,
+    card && t.cardDescription(card.name, card.set_name, cardNumber(card)),
+  )
 
   if (error) {
     const notFound = error instanceof ApiError && error.status === 404

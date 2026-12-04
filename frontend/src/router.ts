@@ -1,9 +1,13 @@
-// A small hash router: the app is static files, so routes live after the #.
-//   #/                 scan
-//   #/search?q=pika    search
-//   #/card/sv01-025    card details
-//   #/collection       the user's collection
-//   #/privacy, #/terms the privacy policy and the terms of use
+// A small router on real addresses, so that every page has its own URL that
+// search engines can read and people can share:
+//   /                  scan
+//   /search?q=pika     search
+//   /card/sv01-025     card details
+//   /collection        the user's collection
+//   /privacy, /terms   the privacy policy and the terms of use
+// The server answers index.html for any of these (Caddy: try_files), and the
+// app picks the page from the address. Old links with # (#/card/...) are
+// turned into the new form at start.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 
 export type Route =
@@ -16,16 +20,20 @@ export type Route =
   | { page: 'missing' }
 
 export const paths = {
-  scan: '#/',
-  search: (q = '') => (q ? `#/search?${new URLSearchParams({ q })}` : '#/search'),
-  card: (id: string) => `#/card/${encodeURIComponent(id)}`,
-  collection: '#/collection',
-  privacy: '#/privacy',
-  terms: '#/terms',
+  scan: '/',
+  search: (q = '') => (q ? `/search?${new URLSearchParams({ q })}` : '/search'),
+  card: (id: string) => `/card/${encodeURIComponent(id)}`,
+  collection: '/collection',
+  privacy: '/privacy',
+  terms: '/terms',
 }
 
-export function parseRoute(hash: string): Route {
-  const [path, query = ''] = hash.replace(/^#/, '').split('?', 2)
+/** Paths served by something else than the app: never handled here. */
+const NOT_APP = /^\/(api|account)(\/|$)/
+
+/** `location`: a path with its query, e.g. "/search?q=pika". */
+export function parseRoute(location: string): Route {
+  const [path, query = ''] = location.split('?', 2)
   const parts = path.split('/').filter(Boolean)
   if (parts.length === 0) return { page: 'scan' }
   if (parts[0] === 'search' && parts.length === 1) {
@@ -35,35 +43,120 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
   if (parts[0] === 'card' && parts.length === 2) {
-    return { page: 'card', id: decodeURIComponent(parts[1]) }
+    try {
+      return { page: 'card', id: decodeURIComponent(parts[1]) }
+    } catch {
+      return { page: 'missing' }
+    }
   }
   return { page: 'missing' }
 }
 
+function currentLocation() {
+  return window.location.pathname + window.location.search
+}
+
+/** The page shown now. */
+export function currentRoute(): Route {
+  return parseRoute(currentLocation())
+}
+
+// pushState and replaceState don't fire popstate: navigate() fires this.
+const CHANGE = 'cardoscope:navigate'
+
 function subscribe(onChange: () => void) {
-  window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
+  window.addEventListener('popstate', onChange)
+  window.addEventListener(CHANGE, onChange)
+  return () => {
+    window.removeEventListener('popstate', onChange)
+    window.removeEventListener(CHANGE, onChange)
+  }
 }
 
 export function useRoute(): Route {
-  const hash = useSyncExternalStore(subscribe, () => window.location.hash)
-  return useMemo(() => parseRoute(hash), [hash])
-}
-
-/** The browser tab's title for the page shown. */
-export function useTitle(title: string | undefined) {
-  useEffect(() => {
-    document.title = title ? `${title} · Cardoscope` : 'Cardoscope'
-  }, [title])
+  const location = useSyncExternalStore(subscribe, currentLocation)
+  return useMemo(() => parseRoute(location), [location])
 }
 
 /** `replace`: don't add a history entry (e.g. while typing a search). */
 export function navigate(path: string, { replace = false } = {}) {
-  if (replace) {
-    history.replaceState(null, '', path)
-    // replaceState doesn't fire hashchange: tell the listeners ourselves.
-    window.dispatchEvent(new HashChangeEvent('hashchange'))
-  } else {
-    window.location.hash = path
+  if (path === currentLocation()) return
+  if (replace) history.replaceState(null, '', path)
+  else history.pushState(null, '', path)
+  window.dispatchEvent(new Event(CHANGE))
+}
+
+/**
+ * Clicks on the app's own links change page without reloading it. Links to
+ * other sites, to /api or /account, opened in a new tab (Ctrl/Cmd/middle
+ * click, target) or downloads are left to the browser.
+ */
+function onLinkClick(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0) return
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = (event.target as Element | null)?.closest?.('a')
+  if (!link || !link.href || link.hasAttribute('download')) return
+  if (link.target && link.target !== '_self') return
+  const url = new URL(link.href)
+  if (url.origin !== window.location.origin || NOT_APP.test(url.pathname)) return
+  // A link to a place in the same page (#...) keeps the browser's behavior.
+  if (url.hash && url.pathname === window.location.pathname) return
+  event.preventDefault()
+  navigate(url.pathname + url.search)
+}
+
+/** Call once at start: old # addresses become real ones, and links are handled. */
+export function startRouter() {
+  const hash = window.location.hash
+  if (hash.startsWith('#/')) history.replaceState(null, '', hash.slice(1) || '/')
+  document.addEventListener('click', onLinkClick)
+}
+
+function setMeta(selector: string, create: () => HTMLElement, attribute: string, value: string | null) {
+  let element = document.head.querySelector<HTMLElement>(selector)
+  if (value == null) {
+    element?.remove()
+    return
   }
+  if (!element) {
+    element = create()
+    document.head.appendChild(element)
+  }
+  element.setAttribute(attribute, value)
+}
+
+/**
+ * The browser tab's title and, for search engines, the page's description
+ * and its canonical address. Search results, the personal collection and
+ * missing pages are marked noindex: they are not pages to list.
+ */
+export function useTitle(title: string | undefined, description?: string) {
+  useEffect(() => {
+    document.title = title ? `${title} · Cardoscope` : 'Cardoscope'
+  }, [title])
+  useEffect(() => {
+    if (description === undefined) return
+    setMeta(
+      'meta[name="description"]',
+      () => Object.assign(document.createElement('meta'), { name: 'description' }),
+      'content',
+      description,
+    )
+  }, [description])
+  useEffect(() => {
+    const route = currentRoute()
+    const indexable = route.page !== 'search' && route.page !== 'missing' && route.page !== 'collection'
+    setMeta(
+      'link[rel="canonical"]',
+      () => Object.assign(document.createElement('link'), { rel: 'canonical' }),
+      'href',
+      indexable ? window.location.origin + window.location.pathname : null,
+    )
+    setMeta(
+      'meta[name="robots"]',
+      () => Object.assign(document.createElement('meta'), { name: 'robots' }),
+      'content',
+      indexable ? null : 'noindex',
+    )
+  }, [title])
 }

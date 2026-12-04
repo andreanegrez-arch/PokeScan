@@ -1,6 +1,6 @@
 # Caddy on the server: HTTPS (certificate from Let's Encrypt, renewed by
-# itself), the app's files, /api forwarded to the backend and /account to
-# the account service.
+# itself), the app's files, /api forwarded to the backend, /account to the
+# account service, and robots.txt and sitemap.xml from the backend.
 # The values in {$...} come from the .env file next to docker-compose.prod.yml.
 
 {$SITE_ADDRESS} {
@@ -22,8 +22,18 @@
 		reverse_proxy account:80
 	}
 
+	# For search engines: built by the API from the catalog.
+	@seo path /robots.txt /sitemap.xml
+	handle @seo {
+		reverse_proxy api:8000
+	}
+
+	# The app: real files (scripts, styles, icons) as they are; any other
+	# address (/card/sv01-025, /collection...) gets index.html, and the app
+	# shows the page for that address.
 	handle {
 		root * /srv
+		try_files {path} /index.html
 		file_server
 	}
 

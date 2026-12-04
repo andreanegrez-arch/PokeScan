@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.db import CONNECTION_HINT, create_pool
 from app.recognition import text
-from app.routers import cards, scan
+from app.routers import cards, scan, seo
 
 log = logging.getLogger("pokescan")
 
@@ -41,6 +41,7 @@ app.add_middleware(
 
 app.include_router(scan.router)
 app.include_router(cards.router)
+app.include_router(seo.router)
 
 
 @app.exception_handler(psycopg.OperationalError)

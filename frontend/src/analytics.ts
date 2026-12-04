@@ -2,9 +2,9 @@
 // cookies, nothing kept in the browser, no IP address stored. See the privacy
 // policy (legal.ts, "Statistiche di visita").
 //
-// The app changes page after the # (hash router), which Umami doesn't see by
-// itself: each page is sent from here, as a plain path ("/card/sv01-025"),
-// never with what was searched for.
+// The app changes page without reloading, which Umami doesn't see by itself:
+// each page is sent from here, as a plain path ("/card/sv01-025"), never with
+// what was searched for.
 import type { Route } from './router'
 
 const STATS_URL = 'https://stats.cardoscope.app'

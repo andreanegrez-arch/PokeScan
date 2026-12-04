@@ -7,7 +7,7 @@ import { PhotoPicker } from '../components/PhotoPicker'
 import { ScanProgress } from '../components/ScanProgress'
 import { errorMessage, formatCode } from '../format'
 import { useLang } from '../i18n'
-import { navigate, parseRoute, paths, useTitle } from '../router'
+import { currentRoute, navigate, paths, useTitle } from '../router'
 
 /** Kept by the app, so the photos and result are still there after visiting a card. */
 export type ScanState = { front: File | null; back: File | null; result: ScanResult | null }
@@ -26,7 +26,7 @@ export function ScanPage({
   const [phase, setPhase] = useState<'idle' | 'scanning' | 'caught'>('idle')
   const [error, setError] = useState<string | null>(null)
   const busy = phase !== 'idle'
-  useTitle(t.scanTitle)
+  useTitle(t.scanTitle, t.siteDescription)
 
   async function handleScan(event: FormEvent) {
     event.preventDefault()
@@ -41,7 +41,7 @@ export function ScanPage({
       }
       setScan((current) => ({ ...current, result }))
       // Straight to the card, unless the user went somewhere else meanwhile.
-      if (result.match && parseRoute(window.location.hash).page === 'scan') {
+      if (result.match && currentRoute().page === 'scan') {
         navigate(paths.card(result.match.card_id))
       }
     } catch (e) {

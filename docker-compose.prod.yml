@@ -41,6 +41,8 @@ services:
       DATABASE_URL: postgresql://pokescan@db:5432/pokescan
       DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
       CORS_ORIGINS: '["https://${SITE_ADDRESS}"]'
+      # Addresses in sitemap.xml and robots.txt.
+      PUBLIC_URL: https://${SITE_ADDRESS}
       TZ: Europe/Rome
     volumes:
       # Reference pictures downloaded while recognizing cards.
