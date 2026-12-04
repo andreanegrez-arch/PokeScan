@@ -9,7 +9,7 @@ import type { Route } from './router'
 
 const STATS_URL = 'https://stats.cardoscope.app'
 /** The website's id in Umami (Settings → Websites). Empty: no statistics. */
-const WEBSITE_ID = ''
+const WEBSITE_ID = '2b755ee5-187d-4019-aed5-8f39b36d9132'
 
 type Umami = { track: (payload: (props: Record<string, unknown>) => Record<string, unknown>) => void }
 
