@@ -114,8 +114,9 @@ const privacyIt: LegalDoc = {
           'sessioni: 90 giorni, o fino a quando esci;',
           'annunci: visibili 30 giorni (rinnovabili); quando scadono, vengono venduti, rimossi o ' +
             'nascosti, sono cancellati dopo altri 30 giorni insieme alle loro segnalazioni;',
-          'copie di sicurezza del database: 14 giorni; i dati che elimini spariscono anche ' +
-            'dalle copie entro questo tempo;',
+          'copie di sicurezza del database: 14 giorni sul server e 30 giorni in una copia che il ' +
+            'titolare conserva su un proprio computer in Italia; i dati che elimini spariscono ' +
+            'anche dalle copie entro 30 giorni;',
           'foto delle scansioni: non conservate.',
         ],
         'I registri tecnici del server riportano solo errori e malfunzionamenti, non le ' +
@@ -262,7 +263,8 @@ const privacyEn: LegalDoc = {
           'sessions: 90 days, or until you sign out;',
           'listings: visible for 30 days (renewable); once expired, sold, removed or hidden, they ' +
             'are deleted 30 days later with their reports;',
-          'database backups: 14 days; data you delete also leaves the backups within that time;',
+          'database backups: 14 days on the server and 30 days in a copy kept by the controller on ' +
+            'their own computer in Italy; data you delete also leaves the backups within 30 days;',
           'scan photos: not kept.',
         ],
         'The server’s technical logs record errors and faults only, not individual visits, and ' +

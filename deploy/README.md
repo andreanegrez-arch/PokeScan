@@ -136,7 +136,41 @@ Log: `/var/log/pokescan/`. Backup: `/var/backups/pokescan/` (14 giorni).
 | Log degli account (e codici di accesso, finché manca `BREVO_API_KEY`) | `docker compose -f docker-compose.prod.yml logs -f account` |
 | Ripristinare un backup | `docker compose -f docker-compose.prod.yml exec -T db pg_restore -U pokescan -d pokescan --clean --if-exists --no-owner < /var/backups/pokescan/pokescan-AAAA-MM-GG.dump` |
 
-Copia ogni tanto un backup fuori dal server (sul PC con `scp`, o su uno storage come Backblaze B2 / Cloudflare R2): se si perde il server, si perde anche `/var/backups`.
+## Copia dei backup sul PC
+
+Se si perde il server si perde anche `/var/backups`: per questo una copia sta anche sul PC.
+
+- **Sul server**, ogni notte, `deploy/backup-db.sh` fa il backup e lo rilegge per intero; solo se si rilegge scrive accanto l'impronta (`pokescan-AAAA-MM-GG.dump.sha256`, SHA-256 del contenuto come SQL).
+- **Sul PC**, l'attività pianificata di Windows "Cardoscope backup" (ogni giorno alle 10:00, o appena il PC si riaccende) esegue `deploy/windows/pull-backup.ps1`:
+  1. chiede al server se il backup della notte è pronto; se no, non scarica niente;
+  2. se il contenuto è uguale all'ultima copia del PC (impronta uguale), si ferma;
+  3. scarica l'SQL e controlla che l'impronta coincida;
+  4. lo mette nell'archivio **restic** in `%USERPROFILE%\Cardoscope-backup\restic` (fuori da OneDrive): le parti uguali tra un giorno e l'altro sono salvate una volta sola, il resto compresso (zstd, massimo), tutto cifrato. Restano 30 giorni.
+- Esito di ogni giorno in `%USERPROFILE%\Cardoscope-backup\backup.log`.
+- La password dell'archivio è in `Cardoscope-backup\restic-password.txt`: **copiala nel gestore di password**, senza non si apre l'archivio.
+- La chiave `%USERPROFILE%\.ssh\cardoscope_backup` può solo chiedere al server lo stato del backup e scaricarlo (`deploy/send-latest-backup.sh`): non apre una sessione.
+
+Preparazione, una volta, in PowerShell nella cartella del progetto:
+
+```powershell
+winget install restic.restic          # poi apri una nuova finestra di PowerShell
+ssh-keygen -t ed25519 -f $env:USERPROFILE\.ssh\cardoscope_backup -C cardoscope-backup   # passphrase: Invio due volte (vuota)
+Get-Content $env:USERPROFILE\.ssh\cardoscope_backup.pub | ssh root@77.216.186.154 "bash /opt/pokescan/deploy/allow-backup-key.sh"
+powershell -ExecutionPolicy Bypass -File deploy\windows\install-backup-task.ps1
+```
+
+Ripristino da una copia del PC:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File deploy\windows\restore-backup.ps1 -Day AAAA-MM-GG   # senza -Day: la più recente
+scp $env:USERPROFILE\pokescan-AAAA-MM-GG.sql root@77.216.186.154:/tmp/
+```
+
+poi sul server, in `/opt/pokescan` (l'SQL cancella e ricrea le tabelle):
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan -v ON_ERROR_STOP=1 < /tmp/pokescan-AAAA-MM-GG.sql
+```
 
 ## Account e email
 
