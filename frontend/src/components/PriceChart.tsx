@@ -10,7 +10,7 @@ import { useLang, type Strings } from '../i18n'
 import { useApi } from '../useApi'
 import { Segmented } from './Segmented'
 
-const RANGES = [30, 90, 365]
+export const RANGES = [30, 90, 365]
 const HEIGHT = 240
 const MARGIN = { top: 24, right: 16, bottom: 28 }
 const DAY = 86_400_000
@@ -59,7 +59,22 @@ export function PriceChart({ cardId, variants }: { cardId: string; variants: Var
   )
 }
 
-function LineChart({ points, days }: { points: PricePoint[]; days: number }) {
+/**
+ * A daily series of euro amounts as a line, with its table. `valueName` names
+ * the amounts in the table (default: price); `describe` is the summary read
+ * by screen readers (default: the trend price chart's).
+ */
+export function LineChart({
+  points,
+  days,
+  valueName,
+  describe,
+}: {
+  points: PricePoint[]
+  days: number
+  valueName?: string
+  describe?: (days: number, from: string, to: string, last: string) => string
+}) {
   const { t } = useLang()
   const box = useRef<HTMLDivElement>(null)
   const width = useWidth(box)
@@ -129,7 +144,7 @@ function LineChart({ points, days }: { points: PricePoint[]; days: number }) {
         className="chart"
         tabIndex={0}
         role="group"
-        aria-label={t.chartLabel(
+        aria-label={(describe ?? t.chartLabel)(
           days,
           formatDay(t, series[0].date),
           formatDay(t, end.date),
@@ -208,7 +223,7 @@ function LineChart({ points, days }: { points: PricePoint[]; days: number }) {
           <thead>
             <tr>
               <th scope="col">{t.date}</th>
-              <th scope="col">{t.price}</th>
+              <th scope="col">{valueName ?? t.price}</th>
             </tr>
           </thead>
           <tbody>

@@ -193,6 +193,19 @@ const it = {
   remove: 'Togli',
   removeConfirm: (name: string) => `Togliere ${name} dalla collezione?`,
   exportCsv: 'Esporta CSV',
+  valueHistory: 'Valore nel tempo',
+  valueHistoryNote:
+    'Valore delle carte che hai oggi, giorno per giorno, ai prezzi trend Cardmarket; non ' +
+    'tiene conto di quando le hai aggiunte. Nei giorni in cui una carta non ha prezzo si usa ' +
+    'il più vicino.',
+  unpricedCards: (count: number) =>
+    count === 1
+      ? '1 carta non ha prezzi in questo periodo ed è esclusa.'
+      : `${count} carte non hanno prezzi in questo periodo e sono escluse.`,
+  sinceDay: (date: string) => `dal ${date}`,
+  valueChartLabel: (days: number, from: string, to: string, last: string) =>
+    `Grafico del valore della collezione: ${days} giorni dal ${from} al ${to}, valore ` +
+    `attuale ${last}. Usa le frecce per scorrere i giorni.`,
   accountTitle: 'Salvataggio online',
   accountPitch:
     'Accedi con la tua email per salvare la collezione online e ritrovarla sugli altri ' +
@@ -416,6 +429,19 @@ const en: Strings = {
   remove: 'Remove',
   removeConfirm: (name: string) => `Remove ${name} from the collection?`,
   exportCsv: 'Export CSV',
+  valueHistory: 'Value over time',
+  valueHistoryNote:
+    'Value of the cards you have today, day by day, at Cardmarket trend prices; it does not ' +
+    'account for when you added them. On days when a card has no price, the nearest one is ' +
+    'used.',
+  unpricedCards: (count: number) =>
+    count === 1
+      ? '1 card has no prices in this period and is left out.'
+      : `${count} cards have no prices in this period and are left out.`,
+  sinceDay: (date: string) => `since ${date}`,
+  valueChartLabel: (days: number, from: string, to: string, last: string) =>
+    `Collection value chart: ${days} days from ${from} to ${to}, value now ${last}. ` +
+    'Use the arrow keys to move through the days.',
   accountTitle: 'Online saving',
   accountPitch:
     'Sign in with your e-mail to save the collection online and find it on your other ' +

@@ -1,6 +1,7 @@
 import { useAccount } from '../account'
 import { getCard, type CardPrices } from '../api/client'
 import { AccountPanel } from '../components/AccountPanel'
+import { CollectionValueChart } from '../components/CollectionValueChart'
 import {
   priceVariant,
   removeFromCollection,
@@ -113,6 +114,8 @@ export function CollectionPage() {
         </p>
       )}
       {loading && !data && <p className="muted small">{t.pricesLoading}</p>}
+
+      <CollectionValueChart items={items} />
 
       <ul className="collection-list">
         {sorted.map((item) => (

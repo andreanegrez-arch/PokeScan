@@ -1755,3 +1755,14 @@ dialog.camera::backdrop {
   justify-content: center;
   gap: 18px;
 }
+
+/* --- Collection value over time ------------------------------------------- */
+
+.value-change {
+  margin: 0 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.value-change strong {
+  font-size: 18px;
+}
