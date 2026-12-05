@@ -6,6 +6,7 @@ import { cameraError } from '../components/CameraDialog'
 import { addToCollection } from '../collection'
 import { cardNumber, formatEuro } from '../format'
 import { useLang } from '../i18n'
+import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
 import {
   MAX_PHOTOS,
@@ -140,6 +141,7 @@ export function QuickScanPage() {
             ))}
           </ul>
           <p className="fine-print">{t.quickNote}</p>
+          <AdSlot place="batch" />
         </section>
       )}
       {items.length === 0 && taken > 0 && <p className="muted">{t.quickNoneYet}</p>}

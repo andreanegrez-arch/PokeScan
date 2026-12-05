@@ -9,6 +9,7 @@ import {
   type VariantPrices,
 } from '../api/client'
 import { AddToCollection } from '../components/AddToCollection'
+import { AdSlot } from '../components/AdSlot'
 import { CardListings } from '../components/CardListings'
 import { Emblem } from '../components/Emblem'
 import { ConditionPanel } from '../components/ConditionPanel'
@@ -82,6 +83,7 @@ export function CardPage({
         {condition && <ConditionPanel condition={condition} />}
         <AddToCollection key={card.card_id} card={card} scanned={condition} />
         <CardListings card={card} />
+        <AdSlot key={card.card_id} place="card" />
       </div>
 
       {priced.length > 0 && (

@@ -1,12 +1,12 @@
 // Cloudflare Turnstile, the "not a robot" check on the sign-in form.
 //
 // The account service says whether it is on (GET /account/config gives the
-// site key). Off: nothing is shown and no token is needed. On: Cloudflare's
+// site key, see publicConfig.ts). Off: nothing is shown and no token is needed. On: Cloudflare's
 // script is loaded only here, when the form is shown, and the widget usually
 // passes by itself without asking anything.
 import { useEffect, useRef, useState } from 'react'
-import { request } from '../account'
 import type { Lang } from '../api/client'
+import { getPublicConfig } from '../publicConfig'
 
 type Turnstile = {
   render: (element: HTMLElement, options: Record<string, unknown>) => string
@@ -22,18 +22,10 @@ declare global {
 
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
 
-let siteKey: Promise<string | null> | null = null
 let script: Promise<Turnstile> | null = null
 
 function getSiteKey(): Promise<string | null> {
-  siteKey ??= request<{ turnstile_site_key: string | null }>('GET', '/config').then(
-    (config) => config.turnstile_site_key,
-    () => {
-      siteKey = null // ask again next time
-      return null
-    },
-  )
-  return siteKey
+  return getPublicConfig().then((config) => config.turnstile_site_key)
 }
 
 function loadScript(): Promise<Turnstile> {

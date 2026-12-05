@@ -1,7 +1,7 @@
 <?php
 // Cardoscope accounts. Caddy forwards /account/* here without the prefix.
 //
-//   GET    /config                      public settings for the app (Turnstile site key)
+//   GET    /config                      public settings for the app (Turnstile, ads)
 //   POST   /login       {email, lang, turnstile}   e-mails a 6-digit sign-in code
 //   POST   /verify      {email, code}   the code -> session cookie
 //   GET    /me                          who is signed in (401 if nobody)
@@ -9,6 +9,8 @@
 //   DELETE /me                          deletes the account and its data
 //   GET    /collection                  the saved collection
 //   PUT    /collection  {items}         replaces the saved collection
+//   GET    /scans                       scans made and ad-free scans left
+//   PUT    /scans       {scans, ad_free} saves them (the count never goes down)
 //   /listings...                         cards for sale (see src/listings.php)
 declare(strict_types=1);
 
@@ -27,7 +29,10 @@ try {
     }
     route_listings($method, $path);
     match ([$method, $path]) {
-        ['GET', '/config'] => json_answer(200, ['turnstile_site_key' => env('TURNSTILE_SITE_KEY') ?: null]),
+        ['GET', '/config'] => json_answer(200, [
+            'turnstile_site_key' => env('TURNSTILE_SITE_KEY') ?: null,
+            'ads' => ads_config(),
+        ]),
         ['POST', '/login'] => login(),
         ['POST', '/verify'] => verify(),
         ['GET', '/me'] => me(),
@@ -35,6 +40,8 @@ try {
         ['DELETE', '/me'] => delete_account(),
         ['GET', '/collection'] => get_collection(),
         ['PUT', '/collection'] => put_collection(),
+        ['GET', '/scans'] => get_scans(),
+        ['PUT', '/scans'] => put_scans(),
         ['GET', '/health'] => json_answer(200, ['ok' => true]),
         default => throw new HttpError(404, 'Not found.'),
     };
@@ -196,6 +203,7 @@ function delete_account(): never
     $db = db();
     $db->beginTransaction();
     run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_listing_reports WHERE user_id = ? OR listing_id IN (SELECT id FROM acct_listings WHERE user_id = ?)', [$user['id'], $user['id']]);
     run('DELETE FROM acct_listings WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_sessions WHERE user_id = ?', [$user['id']]);
@@ -240,4 +248,63 @@ function put_collection(): never
         [$user['id'], $json, $now],
     );
     json_answer(200, ['updated_at' => $now]);
+}
+
+/**
+ * Ads in the app (Google AdSense), off unless ADS_ENABLED=on. The slots are
+ * the ids of the ad units made in AdSense; an empty one is a place without ads.
+ */
+function ads_config(): ?array
+{
+    if (env('ADS_ENABLED') !== 'on' || env('ADSENSE_CLIENT') === '') {
+        return null;
+    }
+    $slot = fn (string $name): ?string => env($name) ?: null;
+    return [
+        'client' => env('ADSENSE_CLIENT'),
+        'slots' => [
+            'result' => $slot('ADSENSE_SLOT_RESULT'),
+            'card' => $slot('ADSENSE_SLOT_CARD'),
+            'batch' => $slot('ADSENSE_SLOT_BATCH'),
+            'rewarded' => $slot('ADSENSE_SLOT_REWARDED'),
+        ],
+        'test' => env('ADS_TEST') === 'on',
+    ];
+}
+
+const MAX_SCANS = 1_000_000_000;
+const MAX_AD_FREE = 10;
+
+function get_scans(): never
+{
+    $user = current_user();
+    $saved = row('SELECT scans, ad_free FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
+    json_answer(200, [
+        'scans' => $saved === null ? 0 : (int) $saved['scans'],
+        'ad_free' => $saved === null ? 0 : (int) $saved['ad_free'],
+    ]);
+}
+
+function put_scans(): never
+{
+    $user = current_user();
+    $body = json_body();
+    $scans = $body['scans'] ?? null;
+    $adFree = $body['ad_free'] ?? null;
+    if (!is_int($scans) || $scans < 0 || $scans > MAX_SCANS || !is_int($adFree) || $adFree < 0) {
+        throw new HttpError(422, 'scans and ad_free must be whole numbers.');
+    }
+    $adFree = min($adFree, MAX_AD_FREE);
+    $now = time();
+    // The count only grows: a device with an older, lower count can't lower it.
+    run(
+        'INSERT INTO acct_scan_counts (user_id, scans, ad_free, updated_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id) DO UPDATE SET
+             scans = CASE WHEN excluded.scans > acct_scan_counts.scans THEN excluded.scans ELSE acct_scan_counts.scans END,
+             ad_free = excluded.ad_free,
+             updated_at = excluded.updated_at',
+        [$user['id'], $scans, $adFree, $now],
+    );
+    $saved = row('SELECT scans, ad_free FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
+    json_answer(200, ['scans' => (int) $saved['scans'], 'ad_free' => (int) $saved['ad_free']]);
 }

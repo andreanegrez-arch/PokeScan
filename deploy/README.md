@@ -225,6 +225,28 @@ Dopo una modifica al Caddyfile:
 docker compose -f docker-compose.prod.yml up -d --force-recreate web
 ```
 
+## Pubblicità (AdSense) nell'app
+
+Spenta finché AdSense non approva il sito. Le impostazioni stanno nel `.env`
+(vedi `production.env.example`) e le legge il servizio account
+(`GET /account/config`): per cambiarle basta
+`docker compose -f docker-compose.prod.yml up -d account`, senza ricompilare.
+
+1. In AdSense → Annunci → Per unità pubblicitaria crea tre unità **display**
+   (risultato della scansione, pagina della carta, scansione in serie) e, se
+   vuoi, una **con premio**. Di ognuna copia il numero `data-ad-slot`.
+2. Nel `.env`: `ADS_ENABLED=on`, i quattro `ADSENSE_SLOT_…` (uno vuoto = quel
+   posto senza annunci). Per provare senza contare impressioni: `ADS_TEST=on`.
+3. Riavvia `account`.
+
+Regole nell'app (`frontend/src/scanCounter.ts`, `ads.ts`, `components/AdSlot.tsx`):
+le prime 3 scansioni senza annunci (ogni carta della scansione in serie conta
+una), poi un banner sotto il risultato, nella pagina della carta e sotto
+l'elenco in serie; mai durante la scansione. Il video con premio, se l'utente
+lo guarda fino alla fine, dà 10 scansioni senza annunci. Il conteggio sta nel
+browser e, con l'account, anche online (tabella `acct_scan_counts`, non scende
+mai). Con un ad blocker non compare niente, nemmeno lo spazio vuoto.
+
 ## Accesso con chiave SSH (consigliato)
 
 Sul PC:

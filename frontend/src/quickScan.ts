@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 import { getCard, scanCard, type CardDetail, type CardSummary, type Lang } from './api/client'
 import { errorMessage, formatCode } from './format'
 import type { Strings } from './i18n'
+import { countScans } from './scanCounter'
 
 /** Photos per session: each one is a full recognition on the server. */
 export const MAX_PHOTOS = 100
@@ -89,6 +90,8 @@ async function work() {
     try {
       const result = await scanCard(photo, null, lang)
       const code = formatCode(result.code)
+      // Each card counts as one scan for the ads (a photo without a card doesn't).
+      if (result.status !== 'unreadable') countScans()
       if (result.status === 'matched' && result.match) {
         found(id, await getCard(result.match.card_id, lang))
       } else if (result.status === 'ambiguous') {

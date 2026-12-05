@@ -50,6 +50,16 @@ function setSync(sync: SyncState) {
   if (state.status === 'signed-in') setState({ ...state, sync })
 }
 
+/** The account state now, and its changes, outside React (e.g. scanCounter.ts). */
+export function getAccount(): AccountState {
+  return state
+}
+
+export function onAccountChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
 export function useAccount(): AccountState {
   return useSyncExternalStore(
     (listener) => {

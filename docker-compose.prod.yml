@@ -68,6 +68,14 @@ services:
       # Cloudflare Turnstile ("not a robot") on the sign-in form: both empty = off.
       TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      # Ads in the app (Google AdSense): off unless ADS_ENABLED=on.
+      ADS_ENABLED: ${ADS_ENABLED:-off}
+      ADS_TEST: ${ADS_TEST:-off}
+      ADSENSE_CLIENT: ${ADSENSE_CLIENT:-ca-pub-7469999545117911}
+      ADSENSE_SLOT_RESULT: ${ADSENSE_SLOT_RESULT:-}
+      ADSENSE_SLOT_CARD: ${ADSENSE_SLOT_CARD:-}
+      ADSENSE_SLOT_BATCH: ${ADSENSE_SLOT_BATCH:-}
+      ADSENSE_SLOT_REWARDED: ${ADSENSE_SLOT_REWARDED:-}
       TZ: Europe/Rome
     depends_on:
       db:

@@ -1,6 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
 import { scanCard, type ScanResult } from '../api/client'
 import { Emblem } from '../components/Emblem'
+import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
 import { CardTile } from '../components/CardTile'
 import { ConditionPanel } from '../components/ConditionPanel'
@@ -9,6 +10,7 @@ import { ScanProgress } from '../components/ScanProgress'
 import { errorMessage, formatCode } from '../format'
 import { useLang } from '../i18n'
 import { currentRoute, navigate, paths, useTitle } from '../router'
+import { countScans } from '../scanCounter'
 
 /** Kept by the app, so the photos and result are still there after visiting a card. */
 export type ScanState = { front: File | null; back: File | null; result: ScanResult | null }
@@ -36,6 +38,8 @@ export function ScanPage({
     setError(null)
     try {
       const result = await scanCard(scan.front, scan.back, lang)
+      // A scan that found a card (or its code) counts for the ads; an unreadable photo doesn't.
+      if (result.status !== 'unreadable') countScans()
       if (result.match) {
         setPhase('caught')
         await new Promise((done) => setTimeout(done, CAUGHT_MS))
@@ -100,6 +104,10 @@ export function ScanPage({
       )}
       {!busy && scan.result && <ScanOutcome result={scan.result} />}
       {!busy && scan.result?.condition && <ConditionPanel condition={scan.result.condition} />}
+      {/* A found card opens its page, which has its own ad place. */}
+      {!busy && scan.result && !scan.result.match && scan.result.status !== 'unreadable' && (
+        <AdSlot place="result" />
+      )}
     </section>
   )
 }

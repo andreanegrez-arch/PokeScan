@@ -83,7 +83,11 @@ const privacyIt: LegalDoc = {
           'il cookie “cs_session”, solo se accedi con un account: tiene aperta la sessione ' +
             'per 90 giorni o finché non esci;',
           'l’archiviazione locale del browser, per ricordare la lingua scelta e la collezione ' +
-            'sul dispositivo.',
+            'sul dispositivo;',
+          'l’archiviazione locale del browser, per contare le scansioni fatte (le prime 3 sono ' +
+            'senza pubblicità) e quelle senza pubblicità ottenute guardando un video. Se accedi ' +
+            'con un account, il conteggio è salvato anche online, così vale su tutti i tuoi ' +
+            'dispositivi; viene cancellato con l’account.',
         ],
         'I cookie pubblicitari di Google si usano solo con il tuo consenso: vedi “Pubblicità”. ' +
           'Le statistiche di visita (sotto) non usano cookie e non salvano niente nel tuo browser.',
@@ -294,7 +298,10 @@ const privacyEn: LegalDoc = {
           'the “cs_session” cookie, only if you sign in: it keeps you signed in for 90 days or ' +
             'until you sign out;',
           'the browser’s local storage, to remember your language and the collection on the ' +
-            'device.',
+            'device;',
+          'the browser’s local storage, to count the scans you made (the first 3 are without ' +
+            'ads) and the ad-free ones earned by watching a video. If you sign in, the count is ' +
+            'also saved online, so it applies on all your devices; it is deleted with the account.',
         ],
         'Google’s advertising cookies are only used with your consent: see “Advertising”. ' +
           'Visit statistics (below) use no cookies and store nothing in your browser.',

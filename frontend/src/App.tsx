@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import './account'
+import { showPrivacyChoices, startAds, useAdsStatus } from './ads'
 import { pagePath, startAnalytics, trackPage } from './analytics'
 import type { ConditionEstimate, Lang } from './api/client'
 import { Emblem } from './components/Emblem'
@@ -12,6 +13,7 @@ import { QuickScanPage } from './pages/QuickScanPage'
 import { ScanPage, type ScanState } from './pages/ScanPage'
 import { SearchPage } from './pages/SearchPage'
 import { paths, useRoute } from './router'
+import './scanCounter'
 
 const LANG_KEY = 'pokescan.lang'
 
@@ -30,6 +32,8 @@ export default function App() {
   // One page view per page: typing a search changes the address, not the page.
   const pageViewed = pagePath(route)
   useEffect(startAnalytics, [])
+  useEffect(startAds, [])
+  const ads = useAdsStatus()
   useEffect(() => trackPage(pageViewed), [pageViewed])
   const [lang, setLang] = useState<Lang>(savedLang)
   const [scan, setScan] = useState<ScanState>({ front: null, back: null, result: null })
@@ -124,6 +128,11 @@ export default function App() {
         <p className="footer-links">
           <a href={paths.privacy}>{t.privacy}</a>
           <a href={paths.terms}>{t.terms}</a>
+          {typeof ads === 'object' && (
+            <button type="button" className="text-button" onClick={showPrivacyChoices}>
+              {t.privacyChoices}
+            </button>
+          )}
         </p>
       </footer>
     </LangContext>

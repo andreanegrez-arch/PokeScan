@@ -61,6 +61,17 @@ CREATE TABLE IF NOT EXISTS acct_collections (
 )
 SQL);
 
+// Scans made (the first ones are without ads) and ad-free scans earned by
+// watching a video: the device's count, kept online for signed-in users.
+$db->exec(<<<SQL
+CREATE TABLE IF NOT EXISTS acct_scan_counts (
+    user_id     TEXT PRIMARY KEY REFERENCES acct_users (id) ON DELETE CASCADE,
+    scans       INTEGER NOT NULL,
+    ad_free     INTEGER NOT NULL,
+    updated_at  BIGINT NOT NULL
+)
+SQL);
+
 $db->exec('CREATE INDEX IF NOT EXISTS acct_sessions_expires ON acct_sessions (expires_at)');
 
 // Cards for sale on Subito.it or Vinted (see listings.php).
