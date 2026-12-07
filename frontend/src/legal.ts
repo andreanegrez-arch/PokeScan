@@ -3,7 +3,7 @@
 // When the text changes, change UPDATED too.
 import type { Lang } from './api/client'
 
-export const CONTACT_EMAIL = 'andrea.negrez@gmail.com'
+export const CONTACT_EMAIL = 'info@cardoscope.app'
 const UPDATED = { it: '4 dicembre 2026', en: '4 December 2026' }
 
 export type LegalSection = { title: string; body: (string | string[])[] }
