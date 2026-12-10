@@ -124,3 +124,54 @@ JOIN price_guide_runs r
   ON r.snapshot_date >= v.snapshot_date
  AND (v.valid_until IS NULL OR r.snapshot_date < v.valid_until)
 WHERE v.listed;
+
+-- ---------------------------------------------------------------------------
+-- Other games (Cardoscope Business, multi-game skeleton: backend/app/games)
+-- ---------------------------------------------------------------------------
+
+-- Which game a set or card belongs to. Pokémon rows keep their TCGdex ids;
+-- other games' ids are prefixed ('magic:dmu', 'magic:dmu-123').
+ALTER TABLE sets  ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'pokemon';
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'pokemon';
+-- The code as printed when it is a single token ('LOB-EN001', 'OP01-001'):
+-- the scan and the search look it up directly.
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS printed_code TEXT;
+CREATE INDEX IF NOT EXISTS cards_game_set_idx ON cards (game, set_id);
+CREATE INDEX IF NOT EXISTS cards_printed_code_idx ON cards (upper(printed_code));
+
+-- Prices of the other games, from each game's own Cardmarket price guide.
+-- Same columns and rules as cardmarket_prices (only changes are stored), kept
+-- apart per game: each file lists only its game, so a product missing from
+-- the Magic file must not mark a Pokémon card as no longer listed.
+CREATE TABLE IF NOT EXISTS game_price_runs (
+    game           TEXT NOT NULL,
+    snapshot_date  DATE NOT NULL,
+    created_at     TIMESTAMPTZ NOT NULL,
+    products       INTEGER NOT NULL,
+    changed        INTEGER NOT NULL,
+    removed        INTEGER NOT NULL,
+    saved_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (game, snapshot_date)
+);
+
+CREATE TABLE IF NOT EXISTS game_prices (
+    game           TEXT NOT NULL,
+    id_product     INTEGER NOT NULL,
+    id_category    INTEGER,
+    snapshot_date  DATE NOT NULL,
+    avg            NUMERIC(10, 2),
+    low            NUMERIC(10, 2),
+    trend          NUMERIC(10, 2),
+    avg1           NUMERIC(10, 2),
+    avg7           NUMERIC(10, 2),
+    avg30          NUMERIC(10, 2),
+    avg_holo       NUMERIC(10, 2),
+    low_holo       NUMERIC(10, 2),
+    trend_holo     NUMERIC(10, 2),
+    avg1_holo      NUMERIC(10, 2),
+    avg7_holo      NUMERIC(10, 2),
+    avg30_holo     NUMERIC(10, 2),
+    listed         BOOLEAN NOT NULL DEFAULT true,
+    PRIMARY KEY (game, id_product, snapshot_date)
+);
+CREATE INDEX IF NOT EXISTS game_prices_date_idx ON game_prices (game, snapshot_date);

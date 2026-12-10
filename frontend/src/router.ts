@@ -6,6 +6,8 @@
 //   /card/sv01-025     card details
 //   /collection        the user's collection
 //   /privacy, /terms   the privacy policy and the terms of use
+//   /business          Cardoscope Business: the shop (sessions, staff, plan)
+//   /business/session/ID   one scanning session of the shop
 // The server answers index.html for any of these (Caddy: try_files), and the
 // app picks the page from the address. Old links with # (#/card/...) are
 // turned into the new form at start.
@@ -19,6 +21,8 @@ export type Route =
   | { page: 'collection' }
   | { page: 'privacy' }
   | { page: 'terms' }
+  | { page: 'business' }
+  | { page: 'businessSession'; id: string }
   | { page: 'missing' }
 
 export const paths = {
@@ -29,6 +33,8 @@ export const paths = {
   collection: '/collection',
   privacy: '/privacy',
   terms: '/terms',
+  business: '/business',
+  businessSession: (id: string) => `/business/session/${encodeURIComponent(id)}`,
 }
 
 /** Paths served by something else than the app: never handled here. */
@@ -46,6 +52,10 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
+  if (parts[0] === 'business' && parts.length === 1) return { page: 'business' }
+  if (parts[0] === 'business' && parts[1] === 'session' && parts.length === 3) {
+    return { page: 'businessSession', id: parts[2] }
+  }
   if (parts[0] === 'card' && parts.length === 2) {
     try {
       return { page: 'card', id: decodeURIComponent(parts[1]) }
@@ -149,7 +159,11 @@ export function useTitle(title: string | undefined, description?: string) {
   }, [description])
   useEffect(() => {
     const route = currentRoute()
-    const indexable = route.page !== 'search' && route.page !== 'missing' && route.page !== 'collection'
+    const indexable =
+      route.page !== 'search' &&
+      route.page !== 'missing' &&
+      route.page !== 'collection' &&
+      route.page !== 'businessSession'
     setMeta(
       'link[rel="canonical"]',
       () => Object.assign(document.createElement('link'), { rel: 'canonical' }),

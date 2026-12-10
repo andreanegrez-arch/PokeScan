@@ -6,6 +6,9 @@ import type { ConditionEstimate, Lang } from './api/client'
 import { Emblem } from './components/Emblem'
 import { Segmented } from './components/Segmented'
 import { LangContext, STRINGS, useLang } from './i18n'
+import { useBusinessStrings } from './businessStrings'
+import { BusinessPage } from './pages/BusinessPage'
+import { BusinessSessionPage } from './pages/BusinessSessionPage'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
 import { LegalPage } from './pages/LegalPage'
@@ -78,6 +81,12 @@ export default function App() {
     case 'terms':
       page = <LegalPage doc={route.page} />
       break
+    case 'business':
+      page = <BusinessPage />
+      break
+    case 'businessSession':
+      page = <BusinessSessionPage sessionId={route.id} />
+      break
     case 'missing':
       page = <Missing />
   }
@@ -109,6 +118,7 @@ export default function App() {
             >
               {t.navCollection}
             </a>
+            <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession'} />
           </nav>
           <Segmented
             label={t.language}
@@ -144,6 +154,16 @@ function scannedCondition({ result }: ScanState, cardId: string): ConditionEstim
   if (!result?.condition) return null
   const ids = [result.match?.card_id, ...result.candidates.map((card) => card.card_id)]
   return ids.includes(cardId) ? result.condition : null
+}
+
+/** The shop's link; inside LangContext, so it reads the language like the rest. */
+function BusinessNavLink({ current }: { current: boolean }) {
+  const { b } = useBusinessStrings()
+  return (
+    <a href={paths.business} aria-current={current ? 'page' : undefined}>
+      {b.nav}
+    </a>
+  )
 }
 
 function Missing() {

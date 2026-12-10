@@ -247,6 +247,15 @@ lo guarda fino alla fine, dà 10 scansioni senza annunci. Il conteggio sta nel
 browser e, con l'account, anche online (tabella `acct_scan_counts`, non scende
 mai). Con un ad blocker non compare niente, nemmeno lo spazio vuoto.
 
+## Cardoscope Business (ramo `business`)
+
+Versione per fumetterie e grandi collezionisti: negozio con staff, sessioni di scansione condivise, esportazioni CSV per Cardmarket e CardTrader, piani Gratis/Pro. Progetto completo: `docs/business/`.
+
+1. Sul server, passa al ramo e ricostruisci: `cd /opt/pokescan && git fetch origin && git checkout business && git pull`, poi `docker compose -f docker-compose.prod.yml up -d --build`.
+2. Le tabelle del negozio (`biz_*`) si creano da sole all'avvio del servizio `account`; quelle per gli altri giochi (`game_prices`, colonne `game`) vanno aggiunte una volta, rileggendo lo schema (si può rifare: non tocca i dati): `docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan < db/schema.sql`.
+3. Abbonamenti: finché `BUSINESS_WEBHOOK_SECRET` è vuoto, tutti i negozi restano Gratis. Per provare Pro a mano: `docker compose -f docker-compose.prod.yml exec db psql -U pokescan -d pokescan -c "UPDATE biz_shops SET plan='pro' WHERE name='...'"`.
+4. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
+
 ## Accesso con chiave SSH (consigliato)
 
 Sul PC:

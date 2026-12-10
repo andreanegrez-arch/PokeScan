@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CardSummary } from '../api/client'
 import { cameraError } from '../components/CameraDialog'
+import { addItems, getSession } from '../business'
+import { useBusinessStrings } from '../businessStrings'
 import { addToCollection } from '../collection'
 import { cardNumber, formatEuro } from '../format'
 import { useLang } from '../i18n'
@@ -53,6 +55,18 @@ export function QuickScanPage() {
   const { items, taken, waiting, missedAt } = useQuickScan()
   const [on, setOn] = useState(false)
   const [added, setAdded] = useState<number | null>(null)
+  // Cardoscope Business: /quick-scan?session=ID adds the cards to a shop's session.
+  const { b } = useBusinessStrings()
+  const [sessionId] = useState(() => new URLSearchParams(window.location.search).get('session'))
+  const [sessionName, setSessionName] = useState<string | null>(null)
+  const [sessionAdded, setSessionAdded] = useState<number | null>(null)
+  const [sessionError, setSessionError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!sessionId) return
+    getSession(sessionId)
+      .then((found) => setSessionName(found.name))
+      .catch(() => setSessionName(null))
+  }, [sessionId])
 
   const matched = items.filter((item) => item.status === 'matched' && item.card)
   const copies = matched.reduce((sum, item) => sum + item.quantity, 0)
@@ -67,9 +81,30 @@ export function QuickScanPage() {
     setAdded(copies)
   }
 
+  async function addAllToSession() {
+    if (!sessionId) return
+    setSessionError(null)
+    const lines = matched.filter((item) => item.quantity > 0)
+    try {
+      for (let start = 0; start < lines.length; start += 200) {
+        const batch = lines.slice(start, start + 200)
+        await addItems(sessionId, batch.map((item) => ({ card_id: item.card!.card_id, quantity: item.quantity })))
+        for (const item of batch) setItemQuantity(item.id, 0)
+      }
+      setSessionAdded(lines.length)
+    } catch {
+      setSessionError(b.errors.generic)
+    }
+  }
+
   return (
     <section className="page narrow quick">
       <ScanModes current="quick" />
+      {sessionId && sessionName && (
+        <p className="biz-session-banner" role="status">
+          {b.quickForSession(sessionName)} <a href={paths.businessSession(sessionId)}>{b.goToSession}</a>
+        </p>
+      )}
       <header>
         <h1>{t.quickTitle}</h1>
         <p className="lead">{t.quickIntro}</p>
@@ -96,6 +131,16 @@ export function QuickScanPage() {
         </div>
       )}
 
+      {sessionAdded != null && sessionId && (
+        <p className="quick-added" role="status">
+          {b.addedToSession(sessionAdded)} <a href={paths.businessSession(sessionId)}>{b.goToSession}</a>
+        </p>
+      )}
+      {sessionError && (
+        <p className="error" role="alert">
+          {sessionError}
+        </p>
+      )}
       {added != null && (
         <p className="quick-added" role="status">
           {t.quickAdded(added)} <a href={paths.collection}>{t.navCollection}</a>
@@ -116,8 +161,13 @@ export function QuickScanPage() {
               {waiting > 0 && <span className="muted"> · {t.quickReading(waiting)}</span>}
             </p>
             <div className="quick-summary-actions">
+              {copies > 0 && sessionId && sessionName && (
+                <button type="button" className="button small" onClick={() => void addAllToSession()}>
+                  {b.addToSession}
+                </button>
+              )}
               {copies > 0 && (
-                <button type="button" className="button small" onClick={addAll}>
+                <button type="button" className={sessionName ? 'button secondary small' : 'button small'} onClick={addAll}>
                   {t.quickAddAll}
                 </button>
               )}

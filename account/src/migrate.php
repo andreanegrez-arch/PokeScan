@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require __DIR__ . '/lib.php';
+require __DIR__ . '/business.php';
 
 $attempts = 0;
 while (true) {
@@ -106,5 +107,8 @@ CREATE TABLE IF NOT EXISTS acct_listing_reports (
     PRIMARY KEY (listing_id, user_id)
 )
 SQL);
+
+// Cardoscope Business: shops, staff, sessions (see business.php).
+business_migrate($db);
 
 echo "Account tables ready.\n";

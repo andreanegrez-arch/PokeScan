@@ -86,6 +86,7 @@ WHERE {NUMBER_WITHOUT_ZEROS.format("c.local_number")}
       = {NUMBER_WITHOUT_ZEROS.format("%(number)s::text")}
   AND (%(set_code)s::text IS NULL OR upper(s.abbreviation) = %(set_code)s::text)
   AND (%(total)s::int IS NULL OR s.official_count = %(total)s::int)
+  AND c.game = 'pokemon'  -- other games: Cardoscope Business, see app/games
 ORDER BY rank
 LIMIT %(limit)s
 """
@@ -107,6 +108,7 @@ FROM (
 ) m
 JOIN cards c ON c.card_id = m.card_id
 JOIN sets s ON s.set_id = c.set_id
+WHERE c.game = 'pokemon'
 ORDER BY rank
 LIMIT %(limit)s
 """

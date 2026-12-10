@@ -1,0 +1,65 @@
+"""Magic: The Gathering from Scryfall's bulk data.
+
+`default_cards` lists every printing once, in English or in its only
+language, with `cardmarket_id`. `all_cards` adds the printings in other
+languages (Italian names); it is much larger, so it is optional.
+Scryfall asks for its bulk files at most once a day.
+"""
+
+from collections.abc import Iterable
+from typing import Any
+
+from jobs.catalogs.common import Catalog, as_date
+
+GAME = "magic"
+BULK_INDEX = "https://api.scryfall.com/bulk-data"
+# Layouts that are not cards one can own (tokens are, but have no prices on
+# Cardmarket's singles list and would crowd the search).
+SKIPPED_LAYOUTS = {"art_series", "token", "double_faced_token", "emblem", "vanguard", "scheme", "planar"}
+
+
+def set_id(code: str) -> str:
+    return f"{GAME}:{code.lower()}"
+
+
+def card_id(card: dict[str, Any]) -> str:
+    return f"{GAME}:{card['set'].lower()}-{card['collector_number']}"
+
+
+def image(card: dict[str, Any]) -> str | None:
+    uris = card.get("image_uris") or ((card.get("card_faces") or [{}])[0].get("image_uris") or {})
+    return uris.get("normal") or uris.get("large")
+
+
+def build(cards: Iterable[dict[str, Any]]) -> Catalog:
+    catalog = Catalog(game=GAME)
+    for card in cards:
+        if card.get("layout") in SKIPPED_LAYOUTS or not card.get("set") or not card.get("collector_number"):
+            catalog.skipped += 1
+            continue
+        sid = set_id(card["set"])
+        lang = card.get("lang", "en")
+        if sid not in catalog.sets:
+            catalog.sets[sid] = (
+                sid, card.get("set_type"), None, card["set"].upper(), None, None,
+                card.get("set_uri"), as_date(card.get("released_at")), GAME,
+            )
+            catalog.set_translations.append((sid, "en", card.get("set_name") or card["set"].upper(), None))
+        cid = card_id(card)
+        if lang == "en" or cid not in catalog.cards:
+            catalog.cards[cid] = (
+                cid, sid, card["collector_number"], card.get("rarity"), card.get("artist"),
+                card.get("cardmarket_id"), None, GAME,
+            )
+        name = card.get("printed_name") if lang != "en" else None
+        catalog.card_translations.append((cid, "it" if lang == "it" else "en", name or card["name"], image(card)))
+    # One name per card and language: the last read wins.
+    catalog.card_translations = list({(row[0], row[1]): row for row in catalog.card_translations}.values())
+    return catalog
+
+
+def bulk_url(index: dict[str, Any], kind: str = "default_cards") -> str:
+    for item in index.get("data", []):
+        if item.get("type") == kind:
+            return item["download_uri"]
+    raise ValueError(f"Scryfall's bulk index has no {kind!r} file")

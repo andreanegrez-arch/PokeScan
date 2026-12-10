@@ -12,10 +12,12 @@
 //   GET    /scans                       scans made and ad-free scans left
 //   PUT    /scans       {scans, ad_free} saves them (the count never goes down)
 //   /listings...                         cards for sale (see src/listings.php)
+//   /business...                         Cardoscope Business (see src/business.php)
 declare(strict_types=1);
 
 require __DIR__ . '/../src/lib.php';
 require __DIR__ . '/../src/listings.php';
+require __DIR__ . '/../src/business.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
@@ -28,6 +30,7 @@ try {
         check_same_origin();
     }
     route_listings($method, $path);
+    route_business($method, $path);
     match ([$method, $path]) {
         ['GET', '/config'] => json_answer(200, [
             'turnstile_site_key' => env('TURNSTILE_SITE_KEY') ?: null,
@@ -202,6 +205,7 @@ function delete_account(): never
     $user = current_user();
     $db = db();
     $db->beginTransaction();
+    business_delete_user($user['id'], $user['email']);
     run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_listing_reports WHERE user_id = ? OR listing_id IN (SELECT id FROM acct_listings WHERE user_id = ?)', [$user['id'], $user['id']]);

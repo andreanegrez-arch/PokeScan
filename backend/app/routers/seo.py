@@ -40,7 +40,7 @@ def sitemap(conn: DbConnection) -> Response:
     """Every card page, plus the static pages (about 21,000 addresses, under the 50,000 limit)."""
     last_day = conn.execute("SELECT max(snapshot_date) FROM price_guide_runs").fetchone()
     lastmod = f"<lastmod>{last_day[0].isoformat()}</lastmod>" if last_day and last_day[0] else ""
-    card_ids = [row[0] for row in conn.execute("SELECT card_id FROM cards ORDER BY card_id")]
+    card_ids = [row[0] for row in conn.execute("SELECT card_id FROM cards WHERE game = 'pokemon' ORDER BY card_id")]
 
     base = _base()
     urls = [f"<url><loc>{escape(base + page)}</loc></url>" for page in STATIC_PAGES]

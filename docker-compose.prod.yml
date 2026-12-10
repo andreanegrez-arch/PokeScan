@@ -76,6 +76,9 @@ services:
       ADSENSE_SLOT_CARD: ${ADSENSE_SLOT_CARD:-}
       ADSENSE_SLOT_BATCH: ${ADSENSE_SLOT_BATCH:-}
       ADSENSE_SLOT_REWARDED: ${ADSENSE_SLOT_REWARDED:-}
+      # Cardoscope Business (see deploy/README.md, "Cardoscope Business")
+      BUSINESS_WEBHOOK_SECRET: ${BUSINESS_WEBHOOK_SECRET:-}
+      BUSINESS_PRO_MEMBERS: ${BUSINESS_PRO_MEMBERS:-5}
       TZ: Europe/Rome
     depends_on:
       db:

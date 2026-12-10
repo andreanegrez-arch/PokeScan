@@ -194,9 +194,19 @@ function send_login_code(string $email, string $code, string $lang): void
         . "<p style=\"font-size:32px;font-weight:bold;letter-spacing:6px;font-family:monospace\">$code</p>"
         . '<p>' . htmlspecialchars($outro, ENT_QUOTES) . '</p>';
 
+    send_email($email, $subject, $text, $html);
+}
+
+/**
+ * Sends an e-mail through Brevo (no links: Brevo rewrites them to count
+ * clicks). Without BREVO_API_KEY the text is only written to the log.
+ */
+function send_email(string $email, string $subject, string $text, ?string $html = null): void
+{
+    $html ??= '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES)) . '</p>';
     $apiKey = env('BREVO_API_KEY');
     if ($apiKey === '') {
-        error_log("[cardoscope] No BREVO_API_KEY: sign-in code for $email: $code");
+        error_log("[cardoscope] No BREVO_API_KEY: e-mail for $email: $subject / " . str_replace("\n", ' ', $text));
         return;
     }
     $curl = curl_init('https://api.brevo.com/v3/smtp/email');
