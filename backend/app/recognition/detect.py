@@ -108,6 +108,18 @@ def find_outline(image: np.ndarray, color: bool = False) -> np.ndarray | None:
     return best
 
 
+def find_card_outline(image: np.ndarray) -> np.ndarray | None:
+    """The card's corners: by brightness, else by color too.
+
+    A silver border (Scarlet & Violet, Mega Evolution) on a table as light as
+    it has no edge of brightness to find; the color search sees it. Tried
+    second only: it is slower, and the photos found by brightness stay as
+    they were.
+    """
+    corners = find_outline(image)
+    return corners if corners is not None else find_outline(image, color=True)
+
+
 def enlarge(corners: np.ndarray, factor: float = 1.12) -> np.ndarray:
     """The outline grown around its center: in case it was a frame inside the card."""
     center = corners.mean(axis=0)
@@ -128,7 +140,7 @@ def straighten(image: np.ndarray, corners: np.ndarray) -> np.ndarray:
 
 def find_card(image: np.ndarray) -> np.ndarray | None:
     """The card, straightened to CARD_SIZE; None if no card outline is found."""
-    corners = find_outline(image)
+    corners = find_card_outline(image)
     return None if corners is None else straighten(image, corners)
 
 

@@ -53,7 +53,7 @@ class _Illustration:
 
     def _card(self, turned: bool) -> np.ndarray | None:
         """The card straightened from the photo, for views that aren't (the whole photo)."""
-        corners = detect.find_outline(self.image)
+        corners = detect.find_card_outline(self.image)
         card = (detect.straighten(self.image, corners) if corners is not None
                 else detect.as_card(self.image))
         return None if card is None else detect.upside_down(card) if turned else card
@@ -162,7 +162,7 @@ def _views(image):
 
     Each is tried both ways up, until a collector code is read.
     """
-    corners = detect.find_outline(image)
+    corners = detect.find_card_outline(image)
     cards = []
     if corners is not None:
         cards.append(detect.straighten(image, corners))

@@ -540,7 +540,7 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
 def _views(photo: np.ndarray):
     """The card straightened as a scan does: from its outline, from the outline
     enlarged (an inner frame taken for it), then the photo taken as the card."""
-    corners = detect.find_outline(photo)
+    corners = detect.find_card_outline(photo)
     if corners is not None:
         yield detect.straighten(photo, corners)
         yield detect.straighten(photo, detect.enlarge(corners))

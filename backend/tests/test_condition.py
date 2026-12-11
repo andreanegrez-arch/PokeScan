@@ -473,3 +473,27 @@ def test_grade_is_the_best_that_every_measure_allows(front, back, worst_region, 
                             Centering(left_pct=back, top_pct=50), measured)
 
     assert grade == expected
+
+
+# The light gray table of the fingerprints' test photos (build_fingerprints.TABLES):
+# on it, 6 of the 7 cards the test couldn't find, all silver-bordered (11/12/2026).
+LIGHT_TABLE = (150, 160, 170)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_a_silver_card_on_a_table_as_light_is_found_for_the_scan(seed):
+    image = photo(_rounded(cut(printed_sheet())), seed, background=LIGHT_TABLE)
+
+    corners = detect.find_card_outline(image)
+
+    assert corners is not None
+    # The whole card, not a frame inside it: about the card's share of the photo.
+    card_area = cv2.contourArea(corners)
+    by_color = detect.find_outline(image, color=True)
+    assert by_color is not None
+    assert card_area >= 0.9 * cv2.contourArea(by_color)
+
+
+def test_a_photo_without_a_card_has_no_outline_by_color_either():
+    plain = np.full((1600, 1200, 3), LIGHT_TABLE, np.uint8)
+    assert detect.find_card_outline(plain) is None
