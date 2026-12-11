@@ -65,6 +65,8 @@ services:
       CORS_ORIGINS: '["https://${SITE_ADDRESS}"]'
       # Addresses in sitemap.xml and robots.txt.
       PUBLIC_URL: https://${SITE_ADDRESS}
+      # CardTrader API (prices by condition): token from the CardTrader profile settings.
+      CARDTRADER_TOKEN: ${CARDTRADER_TOKEN:-}
       TZ: Europe/Rome
     volumes:
       # Reference pictures downloaded while recognizing cards.
