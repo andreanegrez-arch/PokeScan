@@ -310,3 +310,18 @@ L'import del catalogo del lunedì scarica anche i set giapponesi (`region = 'ja'
    `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.import_catalog`
 
 Solo i nomi, senza reimportare: `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.derived_names`.
+
+
+## Impronte delle illustrazioni: automatiche per le carte nuove
+
+Ogni lunedì, dopo l'import del catalogo, il server calcola le impronte delle carte che non ce l'hanno ancora (set nuovi, promo nuove): `jobs.build_fingerprints --new`, log in `/var/log/pokescan/fingerprints.log`. Le immagini vengono da pokemontcg.io; se lì la carta non c'è, da TCGdex. Le impronte stanno nel volume `fingerprints` (riempito dall'immagine la prima volta, poi aggiornato dal server): l'app vede i file nuovi da sola.
+
+Dopo l'aggiornamento, una volta sola:
+
+1. `docker compose -f docker-compose.prod.yml up -d --build` (crea il volume `fingerprints`);
+2. `cp /opt/pokescan/deploy/pokescan.cron /etc/cron.d/pokescan` (il lunedì dopo l'import parte anche il calcolo);
+3. il primo calcolo a mano: `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.build_fingerprints --new`.
+
+Prova per serie (non scrive niente; 4 carte per set, foto simulate): `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.build_fingerprints --test-series 4 > /root/test-serie.txt 2> /root/test-serie.log`, poi `head -30 /root/test-serie.txt`.
+
+Le impronte rifatte sul PC e messe nel repository non arrivano più da sole al volume: per ripartire da quelle del repository, `docker volume rm pokescan_fingerprints` (a servizi fermi) e poi `up -d`.

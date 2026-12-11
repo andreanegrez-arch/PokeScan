@@ -29,8 +29,21 @@ later, against more editions).
 fingerprints already made; --reindex gives every file the words of the
 vocabulary. Neither downloads anything.
 
+--new: the cards of the catalog without a fingerprint yet (new editions, new
+promos), added to their edition's file; the illustrations already there are
+kept as they are, so other editions' reprints still find them. A card
+pokemontcg.io doesn't list gets TCGdex's picture of it (jobs/fingerprint_plan.py).
+The catalog import's weekly run is followed by this one (deploy/pokescan.cron).
+
+--test-series N: N cards per edition already fingerprinted, from the pictures
+their fingerprints were made from, turned into phone-like photos and
+recognized against every edition; the results per series and per edition.
+Nothing is written.
+
 Run from the backend folder, after the catalog import:
     python -m jobs.build_fingerprints base1 base2 --check 12
+    python -m jobs.build_fingerprints --new
+    python -m jobs.build_fingerprints --test-series 4
 """
 
 import argparse
@@ -56,6 +69,7 @@ import psycopg
 from app.db import CONNECTION_HINT, connect
 from app.recognition import artwork, detect
 from jobs.evaluate_scan import make_photo
+from jobs.fingerprint_plan import TCGDEX_HOST, TCGDEX_SOURCE, choose_picture, missing_cards
 
 log = logging.getLogger("build_fingerprints")
 
@@ -114,12 +128,21 @@ CLASSIC_SETS = {"cel25cc", "30th-c"}
 # fingerprints, not about finding the card on a busy background.
 TABLES = [(60, 90, 60), (40, 60, 90), (90, 90, 90), (35, 35, 45), (150, 160, 170)]
 
+# Names from TCGdex's lists only (a printing's name is never translated: not
+# those of jobs/derived_names.py). The image is TCGdex's, English first, for
+# the cards pokemontcg.io doesn't list.
 CARDS = """
 SELECT c.card_id, c.set_id, c.local_number, c.category, c.rarity, s.series_id, s.official_count,
-       s.release_date, t.lang, t.name
+       s.release_date, t.lang, t.name, image.image_url
 FROM cards c
 JOIN sets s ON s.set_id = c.set_id
-JOIN card_translations t ON t.card_id = c.card_id AND t.lang = ANY(%(langs)s)
+JOIN card_translations t
+  ON t.card_id = c.card_id AND t.lang = ANY(%(langs)s) AND t.origin = 'tcgdex'
+LEFT JOIN LATERAL (
+    SELECT i.image_url FROM card_translations i
+    WHERE i.card_id = c.card_id AND i.image_url IS NOT NULL
+    ORDER BY i.lang = 'en' DESC, i.lang LIMIT 1
+) image ON true
 WHERE c.set_id = ANY(%(sets)s)
 ORDER BY s.release_date, c.set_id, c.card_id, t.lang
 """
@@ -138,6 +161,8 @@ class Card:
     layout: str | None
     names: dict[str, str] = field(default_factory=dict)
     url: str | None = None  # the picture, from the source's list
+    image: str | None = None  # TCGdex's image base URL, for a card the source lacks
+    source: str | None = None  # where `url` is from
 
     @property
     def classic(self) -> bool:
@@ -211,11 +236,11 @@ def editions(conn: psycopg.Connection, set_ids: list[str]) -> dict[str, list[Car
     rows = conn.execute(CARDS, {"sets": set_ids, "langs": list(LANGS)}).fetchall()
     found: dict[str, dict[str, Card]] = {}
     details: dict[str, tuple] = {}
-    for card_id, set_id, number, category, rarity, series_id, official, released, lang, name \
-            in rows:
+    for card_id, set_id, number, category, rarity, series_id, official, released, lang, name, \
+            image in rows:
         cards = found.setdefault(set_id, {})
         if card_id not in cards:
-            cards[card_id] = Card(card_id, set_id, number, None, None)
+            cards[card_id] = Card(card_id, set_id, number, None, None, image=image)
             details[card_id] = (official, era_of(set_id, series_id, released), category, rarity)
         cards[card_id].names[lang] = name
     for cards in found.values():
@@ -267,8 +292,21 @@ def attach_pictures(cards: list[Card], listed: list[dict]) -> None:
 
 
 def unexpected_hosts(cards: list[Card]) -> set[str]:
-    """Servers the source's list sends to, other than PICTURE_HOSTS."""
-    return {c.url.split("/")[2] for c in cards if c.url} - PICTURE_HOSTS
+    """Servers the source's list sends to, other than PICTURE_HOSTS (and TCGdex's,
+    for the pictures taken there)."""
+    return {c.url.split("/")[2] for c in cards if c.url} - PICTURE_HOSTS - {TCGDEX_HOST}
+
+
+def tcgdex_pictures(cards: list[Card]) -> int:
+    """TCGdex's picture for the cards the source doesn't list; how many."""
+    taken = 0
+    for card in cards:
+        if card.url:
+            card.source = card.source or SOURCE
+            continue
+        card.url, card.source = choose_picture(None, card.image)
+        taken += card.url is not None
+    return taken
 
 
 def _order_key(number: str) -> tuple:
@@ -384,11 +422,20 @@ def _file_name(card_id: str) -> str:
 
 
 def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, known: Known,
-          samples: int, photos: Path, vocabulary: np.ndarray | None) -> Report:
+          samples: int, photos: Path, vocabulary: np.ndarray | None,
+          add: bool = False) -> Report:
     """Fingerprint one edition; reprints link to the illustrations in `known`
-    (which this edition's own are added to). Photos for --check go in `photos`."""
+    (which this edition's own are added to). Photos for --check go in `photos`.
+    add: `cards` are added to the edition's file, whose illustrations and
+    printings are kept as they are."""
     started = time.monotonic()
     set_id = cards[0].set_id
+    path = out / f"{set_id}.sqlite"
+    kept_meta: dict[str, str] = {}
+    artworks: list[artwork.Artwork] = []
+    printings: list[tuple[str, artwork.Printing]] = []
+    if add and path.exists():
+        kept_meta, artworks, printings = artwork.read_edition(path)
     free = shutil.disk_usage(folder).free
     if free < MIN_FREE:
         raise Stop(f"only {free / 1e9:.1f} GB left on the disk of {folder}")
@@ -410,8 +457,7 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
 
     rng = np.random.default_rng(sum(map(ord, set_id)))
     tested = set(rng.choice(len(usable), min(samples, len(usable)), replace=False).tolist())
-    artworks: list[artwork.Artwork] = []
-    printings: list[tuple[str, artwork.Printing]] = []
+    before, printed_before = len(artworks), len(printings)
     for index, (card, (file, _)) in enumerate(zip(usable, files)):
         picture = None
         if file is not None:
@@ -461,15 +507,22 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
                 listed.write(json.dumps({"card_id": card.card_id, "set_id": set_id,
                                          "total": card.total}) + "\n")
 
-    path = out / f"{set_id}.sqlite"
+    if add and len(printings) == printed_before:
+        log.info("%s: no picture came for its %d new cards, no file", set_id, len(cards))
+        return report
     official = next((c.total for c in cards if c.total and c.total.isdigit()), "")
-    meta = {"set_id": set_id, "official_count": official, "source": SOURCE,
-            "features": str(artwork.FEATURES),
-            "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
+    sources = {SOURCE} if not add else set(kept_meta.get("source", SOURCE).split(", "))
+    sources |= {c.source for c in usable if c.source and c.card_id not in report.missing}
+    now = dt.datetime.now(dt.UTC).isoformat(timespec="seconds")
+    meta = {"set_id": set_id, "official_count": kept_meta.get("official_count") or official,
+            "source": ", ".join(sorted(sources)), "features": str(artwork.FEATURES),
+            "built_at": kept_meta.get("built_at", now) if add else now}
+    if add and kept_meta:
+        meta["updated_at"] = now
     artwork.write_edition(path, meta, artworks, printings, vocabulary)
     for art in artworks:  # from now on read from the file when needed
         art.stored, art.file = None, path
-    report.kept, report.size = len(artworks), path.stat().st_size
+    report.kept, report.size = len(artworks) - before, path.stat().st_size
     report.seconds = time.monotonic() - started
     log.info("%s: %d cards, %d illustrations kept, %d reprints, %d not at the source,"
              " %d without picture; %.1f MB downloaded (deleted); %s %.0f kB", set_id,
@@ -642,6 +695,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="make the visual words' vocabulary, then --reindex")
     parser.add_argument("--reindex", action="store_true",
                         help="give every file the visual words of the vocabulary")
+    parser.add_argument("--new", action="store_true",
+                        help="add the catalog's cards without a fingerprint to their editions")
+    parser.add_argument("--test-series", type=int, default=0, metavar="N",
+                        help="test N fingerprinted cards per edition; results per series")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -651,6 +708,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.vocabulary or args.reindex:
             reindex(args.out)
             return 0
+        if args.test_series:
+            return run_series_test(args.out, args.test_series, args.sets)
         if args.check_photos:
             reports: dict[str, Report] = {}
             timings = check(args.check_photos, artwork.library(args.out), reports)
@@ -667,17 +726,29 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _build(args: argparse.Namespace) -> int:
-    if not args.sets:
-        log.error("Which editions? e.g. base1 base2")
+    if not args.sets and not args.new:
+        log.error("Which editions? e.g. base1 base2, or --new")
         return 1
     try:
         with connect() as conn:
-            found = editions(conn, args.sets)
+            if args.new:
+                todo = missing_cards(conn, args.out)
+                args.sets = list(todo)
+                wanted = {card_id for ids in todo.values() for card_id in ids}
+                found = {set_id: [c for c in cards if c.card_id in wanted]
+                         for set_id, cards in editions(conn, args.sets).items()}
+                found = {set_id: cards for set_id, cards in found.items() if cards}
+                log.info("Cards without a fingerprint: %d in %d editions",
+                         sum(map(len, found.values())), len(found))
+                if not found:
+                    return 0
+            else:
+                found = editions(conn, args.sets)
     except psycopg.OperationalError as error:
         log.error("%s\n%s", CONNECTION_HINT, error)
         return 1
     absent = [s for s in args.sets if s not in found]
-    if absent:
+    if absent and not args.new:
         log.warning("No cards in the catalog for %s (run jobs.import_catalog first)",
                     ", ".join(absent))
     if not found:
@@ -693,7 +764,9 @@ def _build(args: argparse.Namespace) -> int:
         if done:
             log.info("Already built, left as they are: %s", " ".join(done))
         found = {s: cards for s, cards in found.items() if s not in done}
-    building = set(found)
+    # Rebuilt editions' own illustrations are not reprint candidates; with
+    # --new they stay in the file, so they are.
+    building = set() if args.new else set(found)
     # Illustrations of the editions already built (not those being rebuilt),
     # read from their files only when compared.
     known: Known = {}
@@ -717,18 +790,138 @@ def _build(args: argparse.Namespace) -> int:
             source = source_set(set_id)
             listed = _listing(client, f"cards/en/{source}.json") if source in available else None
             attach_pictures(cards, listed or [])
+            if args.new and (taken := tcgdex_pictures(cards)):
+                log.info("%s: %d pictures from TCGdex (not at %s)", set_id, taken, SOURCE)
             if hosts := unexpected_hosts(cards):
                 raise Stop(f"{set_id}: pokemontcg.io's list sends to {', '.join(sorted(hosts))},"
                            " not a server agreed on")
             reports[set_id] = build(cards, args.out, client, Path(folder), known,
-                                    args.check, photos, vocabulary)
+                                    args.check, photos, vocabulary, add=args.new)
             if args.report:
                 with open(args.report, "a", encoding="utf-8") as saved:
                     saved.write(json.dumps(asdict(reports[set_id]), ensure_ascii=False) + "\n")
         if args.check and not args.photos:
             check(photos, artwork.library(args.out), reports)
     print(summary(list(reports.values())))
+    if args.new:  # cards no source has a picture of are expected: reported, not an error
+        return 0
     return 1 if any(r.missing or r.no_layout for r in reports.values()) else 0
+
+
+# ---------------------------------------------------------------------------
+# Testing every series
+# ---------------------------------------------------------------------------
+
+SERIES = "SELECT set_id, coalesce(series_name, series_id, '?') FROM sets WHERE set_id = ANY(%s)"
+
+
+def pick_test_cards(out: Path, per_edition: int, set_ids: list[str] | None = None
+               ) -> list[tuple[str, str, str | None, str]]:
+    """(set id, card id, printed total, picture URL) of up to `per_edition`
+    illustrations per edition file, drawn the same way every run."""
+    picked = []
+    for path in sorted(out.glob("*.sqlite")):
+        set_id = path.stem
+        if set_ids and set_id not in set_ids:
+            continue
+        try:
+            _, own, printings = artwork.read_edition(path)
+        except (sqlite3.Error, ValueError) as error:
+            log.warning("%s not usable: %s", path.name, error)
+            continue
+        first = {}  # illustration -> a printing of it in this edition
+        for key, p in sorted(printings, key=lambda kp: (kp[1].lang != "en", kp[1].card_id)):
+            if p.set_id == set_id:
+                first.setdefault(key, p)
+        candidates = sorted((a for a in own if a.key in first), key=lambda a: a.key)
+        rng = np.random.default_rng(sum(map(ord, set_id)))
+        for index in sorted(rng.choice(len(candidates), min(per_edition, len(candidates)),
+                                       replace=False).tolist()) if candidates else []:
+            art = candidates[index]
+            p = first[art.key]
+            picked.append((set_id, p.card_id, p.set_total, art.source_url))
+    return picked
+
+
+def series_summary(reports: dict[str, Report], series: dict[str, str]) -> str:
+    """Results per series: photos, then right / wrong / not recognized per mode."""
+    totals: dict[str, dict] = {}
+    for set_id, report in reports.items():
+        name = series.get(set_id, "?")
+        row = totals.setdefault(name, {"editions": 0, "size known": [0, 0, 0],
+                                       "anywhere": [0, 0, 0]})
+        row["editions"] += 1
+        for mode in ("size known", "anywhere"):
+            for i, n in enumerate(report.checks.get(mode, [0, 0, 0])):
+                row[mode][i] += n
+    lines = [f"{'series':28} {'editions':>8} {'photos':>6}  size known: ok/wrong/none"
+             "   anywhere: ok/wrong/none"]
+    every = {"size known": [0, 0, 0], "anywhere": [0, 0, 0]}
+    for name, row in sorted(totals.items()):
+        photos = sum(row["anywhere"])
+        lines.append(f"{name[:28]:28} {row['editions']:8} {photos:6}  "
+                     f"{'/'.join(map(str, row['size known'])):24}   "
+                     + "/".join(map(str, row["anywhere"])))
+        for mode in every:
+            every[mode] = [a + b for a, b in zip(every[mode], row[mode])]
+    photos = sum(every["anywhere"])
+    lines.append(f"{'total':28} {len(reports):8} {photos:6}  "
+                 f"{'/'.join(map(str, every['size known'])):24}   "
+                 + "/".join(map(str, every["anywhere"])))
+    return "\n".join(lines)
+
+
+def run_series_test(out: Path, per_edition: int, set_ids: list[str] | None = None) -> int:
+    """Download the pictures of `per_edition` cards per edition, make phone-like
+    photos of them and recognize them against every edition. Writes nothing."""
+    picked = pick_test_cards(out, per_edition, set_ids)
+    if not picked:
+        log.error("No fingerprinted cards in %s", out)
+        return 1
+    hosts = {url.split("/")[2] for *_, url in picked} - PICTURE_HOSTS - {TCGDEX_HOST}
+    if hosts:
+        raise Stop(f"pictures on servers not agreed on: {', '.join(sorted(hosts))}")
+    try:
+        with connect() as conn:
+            series = dict(conn.execute(SERIES, ([s for s, *_ in picked],)).fetchall())
+    except psycopg.OperationalError as error:
+        log.error("%s\n%s", CONNECTION_HINT, error)
+        return 1
+    log.info("Testing %d cards of %d editions", len(picked), len({s for s, *_ in picked}))
+    reports: dict[str, Report] = {}
+    with tempfile.TemporaryDirectory(prefix="pokescan-test-") as scratch, \
+            httpx.Client(timeout=60, follow_redirects=True,
+                         headers={"User-Agent": "PokeScan fingerprints"}) as client:
+        photos = Path(scratch)
+        folder = photos / "pictures"
+        folder.mkdir()
+        with ThreadPoolExecutor(WORKERS) as pool:
+            files = list(pool.map(lambda p: _download(client, p[3], folder), picked))
+        for (set_id, card_id, total, _), (file, _) in zip(picked, files):
+            report = reports.setdefault(set_id, Report(set_id))
+            report.cards += 1
+            picture = detect.as_card(detect.decode(file.read_bytes())) if file else None
+            if file:
+                file.unlink()
+            if picture is None:
+                report.missing.append(card_id)
+                continue
+            rng = np.random.default_rng(sum(map(ord, card_id)))
+            table = TABLES[int(rng.integers(len(TABLES)))]
+            (photos / _file_name(card_id)).write_bytes(
+                make_photo(glare(picture, rng), rng, turn=0, background=table))
+            with open(photos / "photos.jsonl", "a", encoding="utf-8") as listed:
+                listed.write(json.dumps({"card_id": card_id, "set_id": set_id,
+                                         "total": total}) + "\n")
+        timings = check(photos, artwork.library(out), reports)
+    print(series_summary(reports, series))
+    print()
+    print(summary(list(reports.values())))
+    for mode, seconds in timings.items():
+        if seconds:
+            print(f"{mode}: {np.mean(seconds) * 1000:.0f} ms per photo on average,"
+                  f" {np.percentile(seconds, 95) * 1000:.0f} ms at most for 95%")
+    return 0
 
 
 if __name__ == "__main__":

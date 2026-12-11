@@ -105,6 +105,19 @@ the edition the code points to:
   kits, McDonald's 2014, 2015, 2017 and 2018, the newest Scarlet & Violet
   and Mega Evolution promos: about 770) have none, and are still found by
   their code.
+- **New cards, every week, on the server.** After the Monday catalog import,
+  `python -m jobs.build_fingerprints --new` fingerprints the catalog's
+  international cards that have none yet (a new set, new promos) and adds
+  them to their edition's file, keeping what it had (other editions'
+  reprints link to it). A card pokemontcg.io doesn't list gets TCGdex's
+  picture of it (`jobs/fingerprint_plan.py`): trainer kits, McDonald's, the
+  newest promos. On the server the files live in the `fingerprints` volume,
+  filled from the image the first time; the app reads a changed file on its own.
+- **Testing every series**: `python -m jobs.build_fingerprints --test-series 4`
+  takes 4 fingerprinted cards per edition, from the very pictures they were
+  made from, turns them into phone-like photos and recognizes them against
+  every edition: results per series, then per edition. A test on simulated
+  photos, not on real ones; it writes nothing.
 - **The artwork box only**, a little inside its frame, measured per era
   (Wizards, e-Card, EX, Diamond & Pearl and Platinum, HeartGold &
   SoulSilver, Black & White and XY, Evolutions' old frame, Sun & Moon on) and

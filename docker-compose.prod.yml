@@ -69,6 +69,10 @@ services:
     volumes:
       # Reference pictures downloaded while recognizing cards.
       - references:/app/.cache
+      # The illustrations' fingerprints: filled from the image the first time,
+      # then kept up to date on the server (jobs.build_fingerprints --new, after
+      # the weekly catalog import). The app reads a changed file on its own.
+      - fingerprints:/app/fingerprints
     depends_on:
       db:
         condition: service_healthy
@@ -172,5 +176,6 @@ services:
 volumes:
   pgdata:
   references:
+  fingerprints:
   caddy_data:
   caddy_config:
