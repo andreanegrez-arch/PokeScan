@@ -113,6 +113,13 @@ the edition the code points to:
   picture of it (`jobs/fingerprint_plan.py`): trainer kits, McDonald's, the
   newest promos. On the server the files live in the `fingerprints` volume,
   filled from the image the first time; the app reads a changed file on its own.
+  When the picture source fails (unreachable, server errors, too many
+  requests, a download cut off) those cards are tried again, twice, 30
+  minutes apart (`--retries`, `--retry-wait`); still failing, next Monday's
+  run tries them, while a card with no picture anywhere just waits. Then a
+  confirmation: each card added must be in its edition's file and is
+  recognized on a test photo of its picture (size known, anywhere). Exit code
+  0 done, 3 cards left for the next run, 4 a card not found in its file.
 - **Testing every series**: `python -m jobs.build_fingerprints --test-series 4`
   takes 4 fingerprinted cards per edition, from the very pictures they were
   made from, turns them into phone-like photos and recognizes them against

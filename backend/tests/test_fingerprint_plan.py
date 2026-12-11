@@ -215,3 +215,132 @@ def test_series_summary_adds_up_each_series():
     assert lines[1].split() == ["Base", "1", "2", "0/0/0", "1/0/1"]
     assert lines[2].split() == ["Mega", "Evolution", "2", "8", "7/0/1", "6/1/1"]
     assert lines[3].split() == ["total", "3", "10", "7/0/1", "7/1/2"]
+
+
+# ---------------------------------------------------------------------------
+# New cards: trying again when the source fails, then confirming
+# ---------------------------------------------------------------------------
+
+import argparse
+import json
+from contextlib import nullcontext
+
+import psycopg
+
+from jobs.build_fingerprints import DONE, LEFT_FOR_LATER, NOT_SAVED, SourceUnavailable
+
+
+def new_cards_catalog(db):
+    db.execute("INSERT INTO sets (set_id, series_id, region, release_date)"
+               " VALUES ('mep', 'me', 'intl', '2025-09-26')")
+    for number in ("1", "2"):
+        db.execute("INSERT INTO cards (card_id, set_id, local_number, category)"
+                   " VALUES (%s, 'mep', %s, 'Pokemon')", (f"mep-{number}", number))
+        db.execute("INSERT INTO card_translations (card_id, lang, name, image_url)"
+                   " VALUES (%s, 'en', %s, %s)",
+                   (f"mep-{number}", f"Promo {number}", f"https://assets.tcgdex.net/en/me/mep/{number}"))
+    db.commit()
+
+
+def run_new(monkeypatch, db, tmp_path, failing, retries=2):
+    """--new with stand-ins; `failing(url, attempt)` says whether the source fails."""
+    stand_ins(monkeypatch, tmp_path)
+    calls: dict[str, int] = {}
+
+    def download(client, url, folder):
+        calls[url] = calls.get(url, 0) + 1
+        if failing(url, calls[url]):
+            return None, True
+        path = folder / (url.rsplit("/", 2)[-2] + ".png")
+        path.write_bytes(b"picture")
+        return path, False
+
+    checked = []
+
+    def check(photos, library, reports):
+        entries = [json.loads(line) for line in (photos / "photos.jsonl").read_text().splitlines()]
+        for entry in {e["card_id"]: e for e in entries}.values():
+            checked.append(entry["card_id"])
+            reports[entry["set_id"]].checks.setdefault("anywhere", [0, 0, 0])[0] += 1
+        return {}
+
+    monkeypatch.setattr(builder, "_download", download)
+    monkeypatch.setattr(builder, "check", check)
+    monkeypatch.setattr(builder, "make_photo", lambda *a, **k: b"photo")
+    monkeypatch.setattr(builder, "glare", lambda picture, rng: picture)
+    monkeypatch.setattr(builder, "_listing", lambda client, path: [])  # not at pokemontcg.io
+    monkeypatch.setattr(builder, "_client", lambda: nullcontext(None))
+    monkeypatch.setattr(builder, "connect", lambda **k: psycopg.Connection(db.info.dbname if hasattr(db, "info") else db.dbname, True))
+    args = argparse.Namespace(new=True, out=tmp_path, retries=retries, retry_wait=0)
+    return builder._build_new(args), calls, checked
+
+
+def test_cards_whose_source_failed_are_tried_again_then_confirmed(db, tmp_path, monkeypatch, capsys):
+    new_cards_catalog(db)
+    # The second card's picture fails the first time only.
+    code, calls, checked = run_new(monkeypatch, db, tmp_path,
+                                   lambda url, n: url.endswith("/2/high.png") and n == 1)
+
+    assert code == DONE
+    assert calls["https://assets.tcgdex.net/en/me/mep/2/high.png"] == 2
+    assert fingerprinted(tmp_path / "mep.sqlite", "mep") == {"mep-1", "mep-2"}
+    assert sorted(checked) == ["mep-1", "mep-2"]  # each card added has its test photo
+    out = capsys.readouterr().out
+    assert "fingerprinted and saved: 2 of 2" in out
+    assert "source failing after every attempt, tried again next run: 0" in out
+
+
+def test_a_source_failing_every_time_leaves_the_cards_for_the_next_run(db, tmp_path, monkeypatch, capsys):
+    new_cards_catalog(db)
+    code, calls, checked = run_new(monkeypatch, db, tmp_path,
+                                   lambda url, n: url.endswith("/2/high.png"), retries=1)
+
+    assert code == LEFT_FOR_LATER
+    assert calls["https://assets.tcgdex.net/en/me/mep/2/high.png"] == 2  # first try + 1 retry
+    assert calls["https://assets.tcgdex.net/en/me/mep/1/high.png"] == 1  # done: not asked again
+    assert fingerprinted(tmp_path / "mep.sqlite", "mep") == {"mep-1"}
+    out = capsys.readouterr().out
+    assert "left for the next run: mep-2" in out
+    assert missing_cards(db, tmp_path) == {"mep": ["mep-2"]}  # the next run finds it
+
+
+def test_an_unreachable_source_list_retries_every_edition(db, tmp_path, monkeypatch):
+    new_cards_catalog(db)
+    asked = []
+
+    def listing(client, path):
+        asked.append(path)
+        if len(asked) == 1:
+            raise SourceUnavailable("pokemontcg.io's list sets/en.json unreadable: timeout")
+        return []
+
+    code, _, _ = run_new(monkeypatch, db, tmp_path, lambda url, n: False)
+    assert code == DONE  # with the stand-in listing: nothing failed
+    monkeypatch.setattr(builder, "_listing", listing)
+    (tmp_path / "mep.sqlite").unlink()
+    assert builder._build_new(argparse.Namespace(new=True, out=tmp_path, retries=2, retry_wait=0)) == DONE
+    assert asked.count("sets/en.json") == 2
+    assert fingerprinted(tmp_path / "mep.sqlite", "mep") == {"mep-1", "mep-2"}
+
+
+def test_a_card_fingerprinted_but_missing_from_its_file_is_reported(db, tmp_path, monkeypatch, capsys):
+    new_cards_catalog(db)
+    write_file(tmp_path, "mep", [])
+    monkeypatch.setattr(builder.artwork, "write_edition", lambda *a, **k: None)  # nothing saved
+
+    code, _, _ = run_new(monkeypatch, db, tmp_path, lambda url, n: False)
+
+    assert code == NOT_SAVED
+    assert "NOT SAVED although fingerprinted: mep-1, mep-2" in capsys.readouterr().out
+
+
+def test_a_refused_picture_is_for_later_an_absent_one_is_not(monkeypatch, tmp_path):
+    stand_ins(monkeypatch, tmp_path)
+    monkeypatch.setattr(builder, "_download",
+                        lambda client, url, folder: (None, url.endswith("refused")))
+    cards = [Card("mep-1", "mep", "1", None, LAYOUT, {"en": "A"}, url="https://images.scrydex.com/refused"),
+             Card("mep-2", "mep", "2", None, LAYOUT, {"en": "B"}, url="https://images.scrydex.com/none")]
+
+    report = build(cards, tmp_path, None, tmp_path, {}, 0, tmp_path, None, add=True)
+
+    assert report.failed == ["mep-1"] and report.missing == ["mep-2"]

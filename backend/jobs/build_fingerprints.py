@@ -33,6 +33,13 @@ vocabulary. Neither downloads anything.
 promos), added to their edition's file; the illustrations already there are
 kept as they are, so other editions' reprints still find them. A card
 pokemontcg.io doesn't list gets TCGdex's picture of it (jobs/fingerprint_plan.py).
+When the source fails (unreachable, server errors, too many requests), those
+cards are tried again: --retries times, --retry-wait seconds apart (2 times,
+30 minutes, by default); still failing, the next run tries them. Then a
+confirmation: each card added must be in its edition's file and is
+recognized on a test photo of its picture. Exit code 0: done; 3: cards left
+for the next run (the source failed); 4: a card fingerprinted but not found
+in its file afterwards.
 The catalog import's weekly run is followed by this one (deploy/pokescan.cron).
 
 --test-series N: N cards per edition already fingerprinted, from the pictures
@@ -152,6 +159,11 @@ class Stop(Exception):
     """The build can't go on (disk full, the source refusing): tell the user."""
 
 
+class SourceUnavailable(Stop):
+    """The source failed or refused (unreachable, server errors, too many
+    requests): a cause outside the build, worth trying again later."""
+
+
 @dataclass
 class Card:
     card_id: str
@@ -177,6 +189,8 @@ class Report:
     linked: dict[str, list[str]] = field(default_factory=dict)  # edition -> card ids
     absent: list[str] = field(default_factory=list)  # not in the source's list
     missing: list[str] = field(default_factory=list)  # listed, but no picture came
+    failed: list[str] = field(default_factory=list)  # the source failed: try again later
+    added: list[str] = field(default_factory=list)  # cards given a printing in the file
     no_layout: list[str] = field(default_factory=list)
     classic: dict[str, str] = field(default_factory=dict)  # card id -> what it reprints
     names: dict[str, int] = field(default_factory=dict)  # lang -> printings
@@ -324,7 +338,7 @@ def _listing(client: httpx.Client, path: str) -> list[dict] | None:
             return response.json()
         except (httpx.HTTPError, ValueError) as error:
             if attempt == RETRIES:
-                raise Stop(f"pokemontcg.io's list {path} unreadable: {error}") from error
+                raise SourceUnavailable(f"pokemontcg.io's list {path} unreadable: {error}") from error
             time.sleep(RETRY_WAIT * attempt)
     return None
 
@@ -453,12 +467,12 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
         for file, _ in files:
             if file is not None:
                 file.unlink(missing_ok=True)
-        raise Stop(f"{set_id}: {failed} of {len(usable)} pictures refused by the source")
+        raise SourceUnavailable(f"{set_id}: {failed} of {len(usable)} pictures refused by the source")
 
     rng = np.random.default_rng(sum(map(ord, set_id)))
     tested = set(rng.choice(len(usable), min(samples, len(usable)), replace=False).tolist())
     before, printed_before = len(artworks), len(printings)
-    for index, (card, (file, _)) in enumerate(zip(usable, files)):
+    for index, (card, (file, refused)) in enumerate(zip(usable, files)):
         picture = None
         if file is not None:
             report.downloaded += file.stat().st_size
@@ -467,7 +481,7 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
             picture = detect.as_card(detect.decode(file.read_bytes()))
             file.unlink()
         if picture is None:
-            report.missing.append(card.card_id)
+            (report.failed if refused else report.missing).append(card.card_id)
             continue
         if card.classic:
             layout, fingerprint, first, inliers = _classic(card, picture, known)
@@ -499,6 +513,7 @@ def build(cards: list[Card], out: Path, client: httpx.Client, folder: Path, know
             printings.append((key, printing))
             first.printings.append(printing)
             report.names[lang] = report.names.get(lang, 0) + 1
+        report.added.append(card.card_id)
         if index in tested:
             table = TABLES[int(rng.integers(len(TABLES)))]
             (photos / _file_name(card.card_id)).write_bytes(
@@ -604,6 +619,8 @@ def summary(reports: list[Report]) -> str:
             lines.append(f"{r.set_id}: not at {SOURCE}: " + ", ".join(r.absent))
         if r.missing:
             lines.append(f"{r.set_id}: no picture for " + ", ".join(r.missing))
+        if r.failed:
+            lines.append(f"{r.set_id}: source failing for " + ", ".join(r.failed))
         if r.no_layout:
             lines.append(f"{r.set_id}: no layout for " + ", ".join(r.no_layout))
         for card_id, what in r.classic.items():
@@ -697,6 +714,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="give every file the visual words of the vocabulary")
     parser.add_argument("--new", action="store_true",
                         help="add the catalog's cards without a fingerprint to their editions")
+    parser.add_argument("--retries", type=int, default=2, metavar="N",
+                        help="--new: try again N times the cards whose source failed")
+    parser.add_argument("--retry-wait", type=int, default=1800, metavar="SECONDS",
+                        help="--new: wait between attempts (default 1800)")
     parser.add_argument("--test-series", type=int, default=0, metavar="N",
                         help="test N fingerprinted cards per edition; results per series")
     args = parser.parse_args(argv)
@@ -725,30 +746,39 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
 
+def _known(out: Path, building: set[str]) -> Known:
+    """Illustrations of the editions already built (not those being rebuilt),
+    by English name, read from their files only when compared."""
+    known: Known = {}
+    for art in artwork.library(out):
+        if art.key.split("/")[0] in building:
+            continue
+        copy = artwork.Artwork(art.key, art.layout, art.source_url, None, list(art.printings),
+                               file=art.file)
+        for name in {p.name.casefold() for p in art.printings if p.lang == "en"}:
+            known.setdefault(name, []).append(copy)
+    return known
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(timeout=60, follow_redirects=True,
+                        headers={"User-Agent": "PokeScan fingerprints"})
+
+
 def _build(args: argparse.Namespace) -> int:
-    if not args.sets and not args.new:
+    if args.new:
+        return _build_new(args)
+    if not args.sets:
         log.error("Which editions? e.g. base1 base2, or --new")
         return 1
     try:
         with connect() as conn:
-            if args.new:
-                todo = missing_cards(conn, args.out)
-                args.sets = list(todo)
-                wanted = {card_id for ids in todo.values() for card_id in ids}
-                found = {set_id: [c for c in cards if c.card_id in wanted]
-                         for set_id, cards in editions(conn, args.sets).items()}
-                found = {set_id: cards for set_id, cards in found.items() if cards}
-                log.info("Cards without a fingerprint: %d in %d editions",
-                         sum(map(len, found.values())), len(found))
-                if not found:
-                    return 0
-            else:
-                found = editions(conn, args.sets)
+            found = editions(conn, args.sets)
     except psycopg.OperationalError as error:
         log.error("%s\n%s", CONNECTION_HINT, error)
         return 1
     absent = [s for s in args.sets if s not in found]
-    if absent and not args.new:
+    if absent:
         log.warning("No cards in the catalog for %s (run jobs.import_catalog first)",
                     ", ".join(absent))
     if not found:
@@ -764,25 +794,12 @@ def _build(args: argparse.Namespace) -> int:
         if done:
             log.info("Already built, left as they are: %s", " ".join(done))
         found = {s: cards for s, cards in found.items() if s not in done}
-    # Rebuilt editions' own illustrations are not reprint candidates; with
-    # --new they stay in the file, so they are.
-    building = set() if args.new else set(found)
-    # Illustrations of the editions already built (not those being rebuilt),
-    # read from their files only when compared.
-    known: Known = {}
-    for art in artwork.library(args.out):
-        if art.key.split("/")[0] in building:
-            continue
-        copy = artwork.Artwork(art.key, art.layout, art.source_url, None, list(art.printings),
-                               file=art.file)
-        for name in {p.name.casefold() for p in art.printings if p.lang == "en"}:
-            known.setdefault(name, []).append(copy)
+    known = _known(args.out, set(found))
     reports: dict[str, Report] = {}
     # The pictures live only in this folder, deleted with it at the end.
     with tempfile.TemporaryDirectory(prefix="pokescan-pictures-") as folder, \
             tempfile.TemporaryDirectory(prefix="pokescan-photos-") as scratch, \
-            httpx.Client(timeout=60, follow_redirects=True,
-                         headers={"User-Agent": "PokeScan fingerprints"}) as client:
+            _client() as client:
         photos = args.photos or Path(scratch)
         photos.mkdir(parents=True, exist_ok=True)
         available = {s["id"] for s in _listing(client, "sets/en.json") or []}
@@ -790,22 +807,158 @@ def _build(args: argparse.Namespace) -> int:
             source = source_set(set_id)
             listed = _listing(client, f"cards/en/{source}.json") if source in available else None
             attach_pictures(cards, listed or [])
-            if args.new and (taken := tcgdex_pictures(cards)):
-                log.info("%s: %d pictures from TCGdex (not at %s)", set_id, taken, SOURCE)
             if hosts := unexpected_hosts(cards):
                 raise Stop(f"{set_id}: pokemontcg.io's list sends to {', '.join(sorted(hosts))},"
                            " not a server agreed on")
             reports[set_id] = build(cards, args.out, client, Path(folder), known,
-                                    args.check, photos, vocabulary, add=args.new)
+                                    args.check, photos, vocabulary)
             if args.report:
                 with open(args.report, "a", encoding="utf-8") as saved:
                     saved.write(json.dumps(asdict(reports[set_id]), ensure_ascii=False) + "\n")
         if args.check and not args.photos:
             check(photos, artwork.library(args.out), reports)
     print(summary(list(reports.values())))
-    if args.new:  # cards no source has a picture of are expected: reported, not an error
-        return 0
     return 1 if any(r.missing or r.no_layout for r in reports.values()) else 0
+
+
+# ---------------------------------------------------------------------------
+# New cards, every week: tries again, then confirms
+# ---------------------------------------------------------------------------
+
+# Exit codes of --new, for the log and the scheduler.
+DONE, LEFT_FOR_LATER, NOT_SAVED = 0, 3, 4
+
+
+def _merge(old: Report | None, new: Report) -> Report:
+    """One report per edition over the attempts: what each attempt added,
+    what the last one left."""
+    if old is None:
+        return new
+    new.kept += old.kept
+    new.downloaded += old.downloaded
+    new.seconds += old.seconds
+    for source, ids in old.linked.items():
+        new.linked.setdefault(source, [])[:0] = ids
+    for lang, count in old.names.items():
+        new.names[lang] = new.names.get(lang, 0) + count
+    new.cards = max(new.cards, old.cards)
+    new.added[:0] = old.added
+    return new
+
+
+def _attempt(found: dict[str, list[Card]], args: argparse.Namespace, client: httpx.Client,
+             folder: Path, photos: Path, vocabulary: np.ndarray | None,
+             reports: dict[str, Report]) -> set[str]:
+    """One pass over these cards; the ids to try again (the source failed)."""
+    again: set[str] = set()
+    try:
+        available = {s["id"] for s in _listing(client, "sets/en.json") or []}
+    except SourceUnavailable as error:
+        log.warning("%s: every edition tried again later", error)
+        return {c.card_id for cards in found.values() for c in cards}
+    known = _known(args.out, set())  # the editions' own illustrations stay: reprint candidates
+    for set_id, cards in found.items():
+        try:
+            source = source_set(set_id)
+            listed = (_listing(client, f"cards/en/{source}.json") if source in available
+                      else None)
+            attach_pictures(cards, listed or [])
+            if taken := tcgdex_pictures(cards):
+                log.info("%s: %d pictures from TCGdex (not at %s)", set_id, taken, SOURCE)
+            if hosts := unexpected_hosts(cards):
+                raise Stop(f"{set_id}: pokemontcg.io's list sends to "
+                           f"{', '.join(sorted(hosts))}, not a server agreed on")
+            # Every new card gets a test photo: the confirmation at the end.
+            report = build(cards, args.out, client, folder, known, len(cards), photos,
+                           vocabulary, add=True)
+        except SourceUnavailable as error:
+            log.warning("%s: tried again later", error)
+            again |= {c.card_id for c in cards}
+            continue
+        reports[set_id] = _merge(reports.get(set_id), report)
+        again |= set(report.failed)
+    return again
+
+
+def confirmation(reports: dict[str, Report], not_saved: list[str], left: set[str]) -> str:
+    """The run's outcome: saved, recognized on a test photo, waiting, failed."""
+    added = sum(len(r.added) for r in reports.values())
+    counts = {mode: [sum(r.checks.get(mode, [0, 0, 0])[i] for r in reports.values())
+                     for i in range(3)] for mode in ("size known", "anywhere")}
+    lines = [
+        "Confirmation:",
+        f"  fingerprinted and saved: {added - len(not_saved)} of {added}",
+        "  recognized on a test photo, size known: {}/{}/{} (ok/wrong/none)".format(
+            *counts["size known"]),
+        "  recognized on a test photo, anywhere:   {}/{}/{} (ok/wrong/none)".format(
+            *counts["anywhere"]),
+        f"  waiting for a picture (no source has one): "
+        f"{sum(len(r.absent) for r in reports.values())}",
+        f"  picture unreadable: {sum(len(r.missing) for r in reports.values())}",
+        f"  source failing after every attempt, tried again next run: {len(left)}",
+    ]
+    if not_saved:
+        lines.append("  NOT SAVED although fingerprinted: " + ", ".join(sorted(not_saved)))
+    if left:
+        lines.append("  left for the next run: " + ", ".join(sorted(left)))
+    return "\n".join(lines)
+
+
+def _build_new(args: argparse.Namespace) -> int:
+    """--new: the catalog's cards without a fingerprint. Cards whose source
+    failed are tried again (--retries, --retry-wait seconds apart); then each
+    card added is checked: in its edition's file, and recognized on a test
+    photo of its picture."""
+    args.out.mkdir(parents=True, exist_ok=True)
+    vocabulary = artwork.read_vocabulary(args.out)
+    if vocabulary is None:
+        log.warning("No %s in %s: files without visual words (see --vocabulary)",
+                    artwork.VOCABULARY, args.out)
+    reports: dict[str, Report] = {}
+    wanted: set[str] | None = None  # None: every card without a fingerprint
+    left: set[str] = set()
+    try:
+        with tempfile.TemporaryDirectory(prefix="pokescan-pictures-") as folder, \
+                tempfile.TemporaryDirectory(prefix="pokescan-photos-") as scratch, \
+                _client() as client:
+            photos = Path(scratch)
+            for attempt in range(args.retries + 1):
+                with connect() as conn:
+                    todo = missing_cards(conn, args.out)
+                    ids = {c for cards in todo.values() for c in cards}
+                    if wanted is not None:
+                        ids &= wanted
+                    found = {set_id: [c for c in cards if c.card_id in ids]
+                             for set_id, cards in editions(conn, list(todo)).items()}
+                found = {set_id: cards for set_id, cards in found.items() if cards}
+                if not found:
+                    left = set()
+                    break
+                log.info("Attempt %d: %d cards without a fingerprint in %d editions",
+                         attempt + 1, sum(map(len, found.values())), len(found))
+                left = _attempt(found, args, client, Path(folder), photos, vocabulary, reports)
+                if not left:
+                    break
+                wanted = left
+                if attempt < args.retries:
+                    log.warning("The source failed for %d cards: trying them again in %d s",
+                                len(left), args.retry_wait)
+                    time.sleep(args.retry_wait)
+            # Confirmation: saved in the file, and recognized on a test photo.
+            with connect() as conn:
+                still = {c for cards in missing_cards(conn, args.out).values() for c in cards}
+            fingerprinted_now = {c for r in reports.values() for c in r.added}
+            not_saved = sorted(fingerprinted_now & still)
+            if fingerprinted_now:
+                check(photos, artwork.library(args.out), reports)
+    except psycopg.OperationalError as error:
+        log.error("%s\n%s", CONNECTION_HINT, error)
+        return 1
+    print(summary(list(reports.values())))
+    print(confirmation(reports, not_saved, left))
+    if not_saved:
+        return NOT_SAVED
+    return LEFT_FOR_LATER if left else DONE
 
 
 # ---------------------------------------------------------------------------

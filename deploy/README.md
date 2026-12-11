@@ -316,6 +316,8 @@ Solo i nomi, senza reimportare: `docker compose -f docker-compose.prod.yml run -
 
 Ogni lunedì, dopo l'import del catalogo, il server calcola le impronte delle carte che non ce l'hanno ancora (set nuovi, promo nuove): `jobs.build_fingerprints --new`, log in `/var/log/pokescan/fingerprints.log`. Le immagini vengono da pokemontcg.io; se lì la carta non c'è, da TCGdex. Le impronte stanno nel volume `fingerprints` (riempito dall'immagine la prima volta, poi aggiornato dal server): l'app vede i file nuovi da sola.
 
+Se la fonte delle immagini non risponde (server irraggiungibile, errori, troppe richieste, download interrotto) quelle carte vengono riprovate 2 volte a 30 minuti di distanza (`--retries`, `--retry-wait`); se falliscono ancora le riprova il lunedì dopo. Le carte che un'immagine non ce l'hanno da nessuna parte restano in attesa, senza contare come errore. Alla fine c'è la conferma: ogni carta aggiunta deve risultare nel file della sua edizione e viene riconosciuta su una foto di prova della sua immagine. Il riepilogo `Confirmation:` sta in fondo al log. Codice d'uscita: 0 tutto fatto, 3 carte rimandate alla prossima volta (fonte in errore), 4 una carta calcolata ma non trovata nel file (da guardare).
+
 Dopo l'aggiornamento, una volta sola:
 
 1. `docker compose -f docker-compose.prod.yml up -d --build` (crea il volume `fingerprints`);
