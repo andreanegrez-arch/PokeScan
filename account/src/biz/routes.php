@@ -1,0 +1,483 @@
+<?php
+// Cardoscope Business: the API of stock, sales, orders, channels, the
+// management database, the social studio and Help. Mounted by
+// route_business() in business.php (paths below are under /business).
+//
+// Profile      GET|PUT  /company                       company data (ragione sociale, P.IVA, regime IVA)
+// Stock        GET      /products?q=&stock=1&aging=60  products with quantities and value
+//              PATCH    /products/{id}                 {price, location}
+//              POST     /products/{id}/adjust          {qty, note}         counted again, lost, damaged
+//              GET      /products/{id}/moves           its ledger
+//              GET      /purchases                     purchases (which sessions are already in stock)
+//              POST     /sessions/{id}/purchase        {total, seller_name, seller_kind, ...} session -> stock
+// Sales        GET      /orders?status=&channel=&q=
+//              POST     /orders                        counter sale or a manual order
+//              GET      /orders/{id}
+//              POST     /orders/{id}/status            {status}
+//              POST     /orders/{id}/ship              {carrier, tracking_number}
+//              POST     /orders/{id}/refund            {amount, reason, restock}     (owner)
+//              GET      /report?from=&to=
+// Channels     GET      /channels
+//              POST     /channels/{platform}           {mode:"simulazione"} | {webhook_url} | {seller_name}   (owner)
+//              GET      /channels/{platform}/connect   -> {url} of the platform's sign-in                    (owner)
+//              GET      /channels/{platform}/callback  the platform sends the user back here
+//              DELETE   /channels/{platform}                                                               (owner)
+//              POST     /channels/ebay/sync            orders and disputes now
+//              POST     /channels/cardmarket/import    {csv}
+//              POST     /tracking/hook                 a new secret URL for a tracking service               (owner)
+//              PUT      /tracking/links                {carrier: "https://...{n}"}                          (owner)
+// Gestionale   GET      /connector
+//              POST     /connector                     {kind, host, port, dbname, username, password, sslmode} (owner)
+//              PUT      /connector/{id}/mapping        {mapping}  checks it and turns the sync on              (owner)
+//              POST     /connector/{id}/retry          stopped events back in the queue                       (owner)
+//              GET      /connector/{id}/reconcile      stock differences between the two sides
+//              DELETE   /connector/{id}                                                                      (owner)
+// Social       GET      /social/options
+//              POST     /social/posts                  {goal, style, platforms, product_ids, ...} -> drafts
+//              GET      /social/posts?batch=
+//              PATCH    /social/posts/{id}             {title, text, cta}
+//              POST     /social/posts/{id}/publish
+//              POST     /social/refresh
+//              GET      /social/report?days=30
+//              GET      /social/plan
+// Help         GET      /help/kinds
+//              GET|POST /tickets
+//              GET|POST /disputes                      list (?status=) | open
+//              GET      /disputes/{id}
+//              POST     /disputes/{id}/action          {action, note, outcome, amount, restock}
+// Public       GET      /media/{id}.png                images for Instagram and Discord (unguessable address)
+//              POST     /hooks/tracking/{token}        events from a tracking service
+//              GET|POST /hooks/ebay-deletion           eBay's account deletion notifications
+declare(strict_types=1);
+
+require __DIR__ . '/store.php';
+require __DIR__ . '/connector.php';
+require __DIR__ . '/channels.php';
+require __DIR__ . '/social.php';
+require __DIR__ . '/support.php';
+
+function bx_ops_migrate(PDO $db): void
+{
+    bx_migrate($db);
+    bx_connector_migrate($db);
+    bx_channels_migrate($db);
+    bx_social_migrate($db);
+    bx_support_migrate($db);
+}
+
+/** What each plan unlocks besides the limits in business_plans(). */
+function bx_plan_features(string $plan): array
+{
+    $free = ['magazzino', 'vendite', 'ordini', 'help', 'social_bozze', 'simulazione'];
+    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'social_pubblica', 'piano_comunicazione']) : $free;
+}
+
+function bx_require(array $shop, string $feature): void
+{
+    if (!in_array($feature, bx_plan_features(business_plan($shop)), true)) {
+        throw new HttpError(402, 'Questa funzione è inclusa in Business Pro.', ['field' => 'plan', 'feature' => $feature]);
+    }
+}
+
+/** Answers, after trying to deliver the queued changes to the gestionale (bounded time). */
+function bx_answer(int $status, mixed $body, ?string $shopId = null): never
+{
+    if ($shopId !== null) {
+        try {
+            bx_deliver($shopId, 1500);
+        } catch (Throwable $e) {
+            error_log('[cardoscope] delivery: ' . $e->getMessage());  // the worker retries
+        }
+    }
+    json_answer($status, $body);
+}
+
+function bx_query_int(string $name, int $default, int $min, int $max): int
+{
+    return max($min, min($max, (int) ($_GET[$name] ?? $default)));
+}
+
+// ---------------------------------------------------------------------------
+
+function route_business_ops(string $method, string $path): bool
+{
+    $id = '([0-9a-f]{24})';
+    $p = substr($path, strlen('/business'));
+    $m = [];
+    $is = function (string $verb, string $pattern) use ($method, $p, &$m): bool {
+        return $method === $verb && (bool) preg_match("~^$pattern$~", $p, $m);
+    };
+
+    // Public: no session.
+    if ($is('GET', '/media/([0-9a-f]{32})\.png')) {
+        $media = row('SELECT mime, data FROM biz_media WHERE id = ?', [$m[1]]) ?? throw new HttpError(404, 'Not found.');
+        http_response_code(200);
+        header('Content-Type: ' . $media['mime']);
+        header('Cache-Control: public, max-age=604800, immutable');
+        echo base64_decode($media['data']);
+        exit;
+    }
+    if ($is('POST', '/hooks/tracking/([A-Za-z0-9_-]{20,64})')) {
+        json_answer(200, ['events' => bx_tracking_webhook($m[1], json_body())]);
+    }
+    if ($is('GET', '/hooks/ebay-deletion')) {
+        json_answer(200, ['challengeResponse' => bx_ebay_deletion_challenge((string) ($_GET['challenge_code'] ?? ''))]);
+    }
+    if ($is('POST', '/hooks/ebay-deletion')) {
+        bx_ebay_deletion(json_body());
+        json_answer(204);
+    }
+    if ($is('GET', '/channels/(ebay|instagram|facebook|twitch|youtube)/callback')) {
+        $error = null;
+        try {
+            bx_oauth_finish($m[1], (string) ($_GET['state'] ?? ''), (string) ($_GET['code'] ?? ''));
+        } catch (Throwable $e) {
+            $error = $e instanceof HttpError ? $e->getMessage() : 'Collegamento non riuscito.';
+        }
+        header('Location: ' . site_url() . '/business/profilo?' . http_build_query($error === null ? ['collegato' => $m[1]] : ['errore' => $error]), true, 302);
+        exit;
+    }
+
+    // Company profile
+    if ($is('GET', '/company')) {
+        [, $shop] = business_member();
+        json_answer(200, bx_company($shop['id']) + ['features' => bx_plan_features(business_plan($shop))]);
+    }
+    if ($is('PUT', '/company')) {
+        [, $shop] = business_member(true);
+        json_answer(200, bx_save_company($shop['id'], json_body()));
+    }
+
+    // Stock
+    if ($is('GET', '/products')) {
+        [, $shop] = business_member();
+        $where = ['shop_id = ?'];
+        $params = [$shop['id']];
+        if (($q = trim((string) ($_GET['q'] ?? ''))) !== '') {
+            $where[] = '(name ILIKE ? OR sku ILIKE ? OR set_code ILIKE ?)';
+            array_push($params, "%$q%", "%$q%", "%$q%");
+        }
+        if (($_GET['stock'] ?? '') === '1') {
+            $where[] = 'qty_on_hand > 0';
+        }
+        if (isset($_GET['aging'])) {
+            $where[] = 'qty_on_hand > 0 AND first_in_at < ?';
+            $params[] = time() - bx_query_int('aging', 60, 1, 3650) * 86400;
+        }
+        $limit = bx_query_int('limit', 100, 1, 500);
+        $offset = bx_query_int('offset', 0, 0, 1_000_000);
+        $sql = 'FROM biz_products WHERE ' . implode(' AND ', $where);
+        $total = (int) row("SELECT COUNT(*) AS n $sql", $params)['n'];
+        $list = rows("SELECT * $sql ORDER BY updated_at DESC LIMIT $limit OFFSET $offset", $params);
+        $value = row('SELECT COALESCE(SUM(qty_on_hand * cost_cents), 0) AS c, COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
+                      FROM biz_products WHERE shop_id = ?', [$shop['id']]);
+        json_answer(200, ['total' => $total, 'products' => array_map('bx_product_out', $list),
+            'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])]]);
+    }
+    if ($is('PATCH', "/products/$id")) {
+        [, $shop] = business_member();
+        $body = json_body();
+        if (array_key_exists('price', $body)) {
+            bx_set_price($shop['id'], $m[1], bx_cents($body['price'], 'price'));
+        }
+        if (array_key_exists('location', $body)) {
+            run('UPDATE biz_products SET location = ?, updated_at = ? WHERE id = ? AND shop_id = ?', [mb_substr(trim((string) $body['location']), 0, 60) ?: null, time(), $m[1], $shop['id']]);
+        }
+        $product = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Product not found.');
+        bx_answer(200, bx_product_out($product), $shop['id']);
+    }
+    if ($is('POST', "/products/$id/adjust")) {
+        [$user, $shop] = business_member();
+        $body = json_body();
+        $qty = (int) ($body['qty'] ?? 0);
+        $note = business_text($body, 'note', 200);
+        [$move] = bx_move($shop['id'], $m[1], 'rettifica', $qty, ['note' => $note, 'user_id' => $user['id'], 'doc_type' => 'rettifica', 'channel' => 'banco',
+            'idem' => (string) ($body['idem'] ?? bx_id())]);
+        bx_answer(201, bx_move_out($move), $shop['id']);
+    }
+    if ($is('GET', "/products/$id/moves")) {
+        [, $shop] = business_member();
+        $product = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Product not found.');
+        json_answer(200, ['product' => bx_product_out($product),
+            'moves' => array_map(fn ($mv) => bx_move_out($mv, $product), rows('SELECT * FROM biz_moves WHERE product_id = ? ORDER BY created_at DESC LIMIT 200', [$m[1]])),
+            'prices' => array_map(fn ($h) => ['price' => bx_eur($h['price_cents']), 'from' => (int) $h['valid_from']],
+                rows('SELECT * FROM biz_price_history WHERE product_id = ? ORDER BY valid_from DESC LIMIT 50', [$m[1]]))]);
+    }
+    if ($is('GET', '/purchases')) {
+        [, $shop] = business_member();
+        json_answer(200, ['purchases' => array_map(fn ($p) => ['id' => $p['id'], 'number' => $p['number'], 'session_id' => $p['session_id'],
+            'seller_name' => $p['seller_name'], 'total' => bx_eur($p['total_cents']), 'at' => (int) $p['created_at']],
+            rows('SELECT * FROM biz_purchases WHERE shop_id = ? ORDER BY created_at DESC LIMIT 200', [$shop['id']]))]);
+    }
+    if ($is('POST', "/sessions/$id/purchase")) {
+        [$user, $shop] = business_member();
+        $result = bx_purchase_from_session($shop, $user, $m[1], json_body());
+        bx_answer(201, $result, $shop['id']);
+    }
+
+    // Sales and orders
+    if ($is('GET', '/orders')) {
+        [, $shop] = business_member();
+        $where = ['shop_id = ?'];
+        $params = [$shop['id']];
+        if (in_array($_GET['status'] ?? '', BX_ORDER_STATUSES, true)) {
+            $where[] = 'status = ?';
+            $params[] = $_GET['status'];
+        }
+        if (($_GET['status'] ?? '') === 'da_spedire') {
+            $where[] = "status = 'pagato' AND channel <> 'banco'";
+        }
+        if (in_array($_GET['channel'] ?? '', BX_CHANNELS, true)) {
+            $where[] = 'channel = ?';
+            $params[] = $_GET['channel'];
+        }
+        if (($q = trim((string) ($_GET['q'] ?? ''))) !== '') {
+            $where[] = '(number ILIKE ? OR external_id ILIKE ? OR buyer_name ILIKE ? OR tracking_number ILIKE ?)';
+            array_push($params, "%$q%", "%$q%", "%$q%", "%$q%");
+        }
+        $limit = bx_query_int('limit', 100, 1, 500);
+        $counts = [];
+        foreach (rows("SELECT status, COUNT(*) AS n FROM biz_orders WHERE shop_id = ? GROUP BY status", [$shop['id']]) as $c) {
+            $counts[$c['status']] = (int) $c['n'];
+        }
+        $counts['da_spedire'] = (int) row("SELECT COUNT(*) AS n FROM biz_orders WHERE shop_id = ? AND status = 'pagato' AND channel <> 'banco'", [$shop['id']])['n'];
+        json_answer(200, ['counts' => $counts, 'orders' => array_map('bx_order_out',
+            rows('SELECT * FROM biz_orders WHERE ' . implode(' AND ', $where) . " ORDER BY placed_at DESC LIMIT $limit", $params))]);
+    }
+    if ($is('POST', '/orders')) {
+        [$user, $shop] = business_member();
+        $body = json_body();
+        if (($body['channel'] ?? 'banco') !== 'banco') {
+            $body['status'] ??= 'pagato';
+        }
+        $order = bx_record_order($shop, $user, $body);
+        bx_answer(201, bx_order_out($order, true), $shop['id']);
+    }
+    if ($is('GET', "/orders/$id")) {
+        [, $shop] = business_member();
+        $order = row('SELECT * FROM biz_orders WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Order not found.');
+        $disputes = array_map('bx_dispute_out', rows('SELECT * FROM biz_disputes WHERE order_id = ? ORDER BY created_at DESC', [$m[1]]));
+        json_answer(200, bx_order_out($order, true) + ['disputes' => $disputes]);
+    }
+    if ($is('POST', "/orders/$id/status")) {
+        [$user, $shop] = business_member();
+        $status = (string) (json_body()['status'] ?? '');
+        if (!in_array($status, BX_ORDER_STATUSES, true) || $status === 'spedito' || $status === 'rimborsato') {
+            throw new HttpError(422, 'Use /ship to ship and /refund to refund.', ['field' => 'status']);
+        }
+        $order = bx_set_order_status($shop['id'], $m[1], $status, $user['id']);
+        bx_answer(200, bx_order_out($order, true), $shop['id']);
+    }
+    if ($is('POST', "/orders/$id/ship")) {
+        [$user, $shop] = business_member();
+        $body = json_body();
+        $order = bx_ship_order($shop, $user, $m[1], (string) ($body['carrier'] ?? ''), (string) ($body['tracking_number'] ?? ''));
+        bx_answer(200, bx_order_out($order, true), $shop['id']);
+    }
+    if ($is('POST', "/orders/$id/refund")) {
+        [$user, $shop] = business_member(true);
+        $body = json_body();
+        bx_refund($shop['id'], $m[1], bx_cents($body['amount'] ?? null, 'amount'), business_text($body, 'reason', 120), null, !empty($body['restock']), $user['id']);
+        bx_answer(200, bx_order_out(row('SELECT * FROM biz_orders WHERE id = ?', [$m[1]]), true), $shop['id']);
+    }
+    if ($is('GET', '/report')) {
+        [, $shop] = business_member();
+        $to = isset($_GET['to']) ? (int) strtotime((string) $_GET['to'] . ' 23:59:59') : time();
+        $from = isset($_GET['from']) ? (int) strtotime((string) $_GET['from']) : strtotime('first day of this month 00:00');
+        json_answer(200, bx_report($shop['id'], $from, $to) + ['aging' => bx_aging_stock($shop['id'], 60, 10)]);
+    }
+
+    // Channels
+    if ($is('GET', '/channels')) {
+        [, $shop] = business_member();
+        $connected = [];
+        foreach (rows('SELECT * FROM biz_channels WHERE shop_id = ?', [$shop['id']]) as $c) {
+            $connected[$c['platform']] = bx_channel_out($c);
+        }
+        $list = [];
+        foreach (bx_platform_info() as $platform => $info) {
+            $config = in_array($info['connect'], ['oauth'], true) ? bx_oauth_config($platform) : null;
+            $list[] = ['platform' => $platform] + $info + ['connected' => $connected[$platform] ?? null,
+                'live_available' => $config === null || ($config['client_id'] !== '' && $config['client_secret'] !== '')];
+        }
+        json_answer(200, ['channels' => $list]);
+    }
+    if ($is('POST', '/channels/(ebay|cardmarket|instagram|facebook|discord|twitch|youtube)')) {
+        [, $shop] = business_member(true);
+        $body = json_body();
+        if (($body['mode'] ?? '') !== 'simulazione') {
+            bx_require($shop, in_array($m[1], ['ebay', 'cardmarket'], true) ? $m[1] : 'social_pubblica');
+        }
+        json_answer(201, bx_channel_out(bx_connect_simple($shop['id'], $m[1], $body)));
+    }
+    if ($is('GET', '/channels/(ebay|instagram|facebook|twitch|youtube)/connect')) {
+        [, $shop] = business_member(true);
+        bx_require($shop, $m[1] === 'ebay' ? 'ebay' : 'social_pubblica');
+        json_answer(200, ['url' => bx_oauth_start($shop['id'], $m[1])]);
+    }
+    if ($is('DELETE', '/channels/(ebay|cardmarket|instagram|facebook|discord|twitch|youtube)')) {
+        [, $shop] = business_member(true);
+        run('DELETE FROM biz_channels WHERE shop_id = ? AND platform = ?', [$shop['id'], $m[1]]);
+        json_answer(204);
+    }
+    if ($is('POST', '/channels/ebay/sync')) {
+        [, $shop] = business_member();
+        $channel = bx_channel($shop['id'], 'ebay') ?? throw new HttpError(409, 'Connect eBay first.');
+        try {
+            $orders = bx_ebay_sync_orders($shop, $channel);
+            $disputes = bx_ebay_sync_disputes($shop, bx_channel($shop['id'], 'ebay'));
+        } catch (BxPlatformError $e) {
+            run('UPDATE biz_channels SET last_error = ? WHERE id = ?', [$e->getMessage(), $channel['id']]);
+            throw new HttpError(502, 'eBay answered with an error: ' . $e->getMessage());
+        }
+        bx_answer(200, ['orders' => $orders, 'disputes' => $disputes], $shop['id']);
+    }
+    if ($is('POST', '/channels/cardmarket/import')) {
+        [$user, $shop] = business_member();
+        $csv = (string) (json_body()['csv'] ?? '');
+        if ($csv === '' || strlen($csv) > 2_000_000) {
+            throw new HttpError(422, 'Send the CSV file (max 2 MB).', ['field' => 'csv']);
+        }
+        bx_answer(200, bx_cardmarket_import($shop, $user, $csv), $shop['id']);
+    }
+    if ($is('POST', '/tracking/hook')) {
+        [, $shop] = business_member(true);
+        json_answer(201, ['url' => bx_new_hook($shop['id'], 'tracking'),
+            'format' => ['tracking_number' => 'string', 'status' => implode('|', BX_TRACKING_STATUSES), 'description' => 'string', 'at' => 'ISO 8601', 'location' => 'string']]);
+    }
+    if ($is('PUT', '/tracking/links')) {
+        [, $shop] = business_member(true);
+        $links = [];
+        foreach ((array) json_body() as $carrier => $pattern) {
+            if (is_string($pattern) && preg_match('~^https://[^\s]+\{n\}[^\s]*$~', $pattern) && strlen($pattern) < 300) {
+                $links[strtolower(mb_substr((string) $carrier, 0, 40))] = $pattern;
+            }
+        }
+        bx_set_setting($shop['id'], 'tracking_links', $links);
+        json_answer(200, $links);
+    }
+
+    // The shop's management database
+    if ($is('GET', '/connector')) {
+        [, $shop] = business_member();
+        json_answer(200, ['connectors' => array_map('bx_connector_out', rows('SELECT * FROM biz_connectors WHERE shop_id = ?', [$shop['id']])),
+            'model' => array_map(fn ($e) => ['required' => $e['required'], 'fields' => array_keys($e['fields'])], bx_mapping_model())]);
+    }
+    if ($is('POST', '/connector')) {
+        [, $shop] = business_member(true);
+        bx_require($shop, 'gestionale');
+        $body = json_body();
+        $existing = isset($body['id']) ? row('SELECT * FROM biz_connectors WHERE id = ? AND shop_id = ?', [(string) $body['id'], $shop['id']]) : null;
+        json_answer(201, bx_save_connector($shop['id'], $body, $existing));
+    }
+    if ($is('PUT', "/connector/$id/mapping")) {
+        [, $shop] = business_member(true);
+        bx_require($shop, 'gestionale');
+        json_answer(200, bx_activate_connector($shop['id'], $m[1], (array) (json_body()['mapping'] ?? [])));
+    }
+    if ($is('POST', "/connector/$id/retry")) {
+        [, $shop] = business_member(true);
+        $count = bx_outbox_retry($shop['id'], $m[1]);
+        bx_answer(200, ['requeued' => $count], $shop['id']);
+    }
+    if ($is('GET', "/connector/$id/reconcile")) {
+        [, $shop] = business_member();
+        $connector = row('SELECT * FROM biz_connectors WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Connector not found.');
+        try {
+            json_answer(200, ['differences' => bx_reconcile($shop['id'], $connector)]);
+        } catch (PDOException $e) {
+            throw new HttpError(502, 'The gestionale did not answer: ' . bx_safe_error($e->getMessage()));
+        }
+    }
+    if ($is('DELETE', "/connector/$id")) {
+        [, $shop] = business_member(true);
+        run('DELETE FROM biz_connectors WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]);
+        json_answer(204);
+    }
+
+    // Social studio
+    if ($is('GET', '/social/options')) {
+        [, $shop] = business_member();
+        json_answer(200, ['styles' => BX_STYLES, 'goals' => BX_GOALS, 'formats' => BX_SOCIAL_FORMATS,
+            'connected' => array_column(rows('SELECT platform, mode FROM biz_channels WHERE shop_id = ?', [$shop['id']]), 'mode', 'platform'),
+            'ai' => env('SOCIAL_AI_KEY') !== ''] );
+    }
+    if ($is('POST', '/social/posts')) {
+        [$user, $shop] = business_member();
+        json_answer(201, bx_social_create($shop, $user, json_body()));
+    }
+    if ($is('GET', '/social/posts')) {
+        [, $shop] = business_member();
+        $batch = (string) ($_GET['batch'] ?? '');
+        $list = $batch !== ''
+            ? rows('SELECT * FROM biz_social_posts WHERE shop_id = ? AND batch_id = ? ORDER BY platform', [$shop['id'], $batch])
+            : rows('SELECT * FROM biz_social_posts WHERE shop_id = ? ORDER BY created_at DESC LIMIT 100', [$shop['id']]);
+        json_answer(200, ['posts' => array_map('bx_post_out', $list)]);
+    }
+    if ($is('PATCH', "/social/posts/$id")) {
+        [, $shop] = business_member();
+        json_answer(200, bx_social_edit($shop, $m[1], json_body()));
+    }
+    if ($is('POST', "/social/posts/$id/publish")) {
+        [$user, $shop] = business_member();
+        $post = bx_post($shop['id'], $m[1]);
+        $channel = bx_channel($shop['id'], $post['platform']);
+        if ($channel === null || $channel['mode'] !== 'simulazione') {
+            bx_require($shop, 'social_pubblica');
+        }
+        json_answer(200, bx_social_publish($shop, $user, $m[1]));
+    }
+    if ($is('POST', '/social/refresh')) {
+        [, $shop] = business_member();
+        json_answer(200, ['updated' => bx_social_refresh($shop['id'], true)]);
+    }
+    if ($is('GET', '/social/report')) {
+        [, $shop] = business_member();
+        json_answer(200, bx_social_report($shop['id'], bx_query_int('days', 30, 1, 365)));
+    }
+    if ($is('GET', '/social/plan')) {
+        [, $shop] = business_member();
+        bx_require($shop, 'piano_comunicazione');
+        json_answer(200, bx_social_plan($shop['id']));
+    }
+
+    // Help
+    if ($is('GET', '/help/kinds')) {
+        business_member();
+        json_answer(200, ['disputes' => bx_dispute_kinds(), 'tickets' => BX_TICKET_CATEGORIES, 'outcomes' => BX_DISPUTE_OUTCOMES]);
+    }
+    if ($is('GET', '/tickets')) {
+        [, $shop] = business_member();
+        json_answer(200, ['tickets' => array_map('bx_ticket_out', rows('SELECT * FROM biz_tickets WHERE shop_id = ? ORDER BY created_at DESC LIMIT 100', [$shop['id']]))]);
+    }
+    if ($is('POST', '/tickets')) {
+        [$user, $shop] = business_member();
+        json_answer(201, bx_open_ticket($shop, $user, json_body()));
+    }
+    if ($is('GET', '/disputes')) {
+        [, $shop] = business_member();
+        $status = (string) ($_GET['status'] ?? '');
+        $list = $status === 'aperte'
+            ? rows("SELECT * FROM biz_disputes WHERE shop_id = ? AND status NOT IN ('risolta', 'chiusa') ORDER BY due_at NULLS LAST", [$shop['id']])
+            : rows('SELECT * FROM biz_disputes WHERE shop_id = ? ORDER BY created_at DESC LIMIT 200', [$shop['id']]);
+        json_answer(200, ['disputes' => array_map('bx_dispute_out', $list)]);
+    }
+    if ($is('POST', '/disputes')) {
+        [$user, $shop] = business_member();
+        bx_answer(201, bx_open_dispute($shop, $user, json_body()), $shop['id']);
+    }
+    if ($is('GET', "/disputes/$id")) {
+        [, $shop] = business_member();
+        $d = row('SELECT * FROM biz_disputes WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Dispute not found.');
+        json_answer(200, bx_dispute_out($d, true));
+    }
+    if ($is('POST', "/disputes/$id/action")) {
+        [$user, $shop] = business_member();
+        $body = json_body();
+        if (($body['action'] ?? '') === 'risolvi' && in_array($body['outcome'] ?? '', ['rimborso_totale', 'rimborso_parziale', 'reso'], true)) {
+            business_member(true);  // money goes back: the owner decides
+        }
+        bx_answer(200, bx_dispute_action($shop, $user, $m[1], $body), $shop['id']);
+    }
+    return false;
+}

@@ -9,6 +9,12 @@ import { LangContext, STRINGS, useLang } from './i18n'
 import { useBusinessStrings } from './businessStrings'
 import { BusinessPage } from './pages/BusinessPage'
 import { BusinessSessionPage } from './pages/BusinessSessionPage'
+import { BizHelpPage } from './pages/BizHelpPage'
+import { BizInventoryPage } from './pages/BizInventoryPage'
+import { BizOrdersPage } from './pages/BizOrdersPage'
+import { BizProfilePage } from './pages/BizProfilePage'
+import { BizSalesPage } from './pages/BizSalesPage'
+import { BizSocialPage } from './pages/BizSocialPage'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
 import { LegalPage } from './pages/LegalPage'
@@ -60,6 +66,11 @@ export default function App() {
 
   if (route.page === 'search' && route.q !== lastQuery) setLastQuery(route.q)
 
+  // On a phone, the business pages have their own bottom menu instead of the app's.
+  useEffect(() => {
+    document.body.dataset.section = route.page.startsWith('biz') ? 'business' : ''
+  }, [route.page])
+
   let page
   switch (route.page) {
     case 'scan':
@@ -86,6 +97,24 @@ export default function App() {
       break
     case 'businessSession':
       page = <BusinessSessionPage sessionId={route.id} />
+      break
+    case 'bizProfile':
+      page = <BizProfilePage />
+      break
+    case 'bizSales':
+      page = <BizSalesPage />
+      break
+    case 'bizSocial':
+      page = <BizSocialPage />
+      break
+    case 'bizInventory':
+      page = <BizInventoryPage />
+      break
+    case 'bizOrders':
+      page = <BizOrdersPage orderId={route.id} />
+      break
+    case 'bizHelp':
+      page = <BizHelpPage tab={route.tab} order={route.order} />
       break
     case 'missing':
       page = <Missing />
@@ -118,7 +147,7 @@ export default function App() {
             >
               {t.navCollection}
             </a>
-            <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession'} />
+            <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')} />
           </nav>
           <Segmented
             label={t.language}

@@ -1,0 +1,82 @@
+// The fixed menu of Cardoscope Business: Profilo, Vendite, Inventario,
+// Ordini, Help. On a wide screen a column on the left, on a phone a bar at
+// the bottom. Every business page sits inside it.
+import type { ReactNode } from 'react'
+import { useBusiness } from '../business'
+import { paths } from '../router'
+
+export type BizSection = 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'help'
+
+const ITEMS: { id: BizSection; label: string; href: string; icon: ReactNode }[] = [
+  { id: 'profilo', label: 'Profilo', href: paths.bizProfile, icon: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" /> },
+  { id: 'vendite', label: 'Vendite', href: paths.bizSales, icon: <path d="M4 19V9m6 10V5m6 14v-7m4 7H2" /> },
+  { id: 'inventario', label: 'Inventario', href: paths.bizInventory, icon: <path d="M4 7l8-4 8 4v10l-8 4-8-4V7Zm0 0l8 4 8-4m-8 4v10" /> },
+  { id: 'ordini', label: 'Ordini', href: paths.bizOrders(), icon: <path d="M3 7h11v9H3V7Zm11 3h4l3 3v3h-7m-9 3a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1" /> },
+  { id: 'help', label: 'Help', href: paths.bizHelp(), icon: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7m0 3h.01" /> },
+]
+
+export function BizShell({ section, title, actions, children }: { section: BizSection; title: string; actions?: ReactNode; children: ReactNode }) {
+  const business = useBusiness()
+  return (
+    <div className="bx-shell">
+      <nav className="bx-menu" aria-label="Cardoscope Business">
+        <p className="bx-menu-shop">{business.status === 'member' ? business.shop.name : 'Cardoscope Business'}</p>
+        {ITEMS.map((item) => (
+          <a key={item.id} href={item.href} aria-current={item.id === section ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {item.icon}
+            </svg>
+            <span>{item.label}</span>
+          </a>
+        ))}
+        {business.status === 'member' && <p className="bx-menu-plan">Piano {business.shop.plan === 'pro' ? 'Pro' : 'Free'}</p>}
+      </nav>
+      <section className="bx-content">
+        <header className="bx-head">
+          <h1>{title}</h1>
+          {actions && <div className="bx-head-actions">{actions}</div>}
+        </header>
+        {business.status === 'checking' ? null : business.status !== 'member' ? (
+          <p className="bx-empty">
+            Per usare questa sezione entra nel tuo negozio. <a href={paths.business}>Vai a Cardoscope Business</a>
+          </p>
+        ) : (
+          children
+        )}
+      </section>
+    </div>
+  )
+}
+
+/** One number with its label. */
+export function Kpi({ label, value, tone }: { label: string; value: string; tone?: 'gold' | 'good' | 'bad' }) {
+  return (
+    <div className="bx-kpi">
+      <span className={tone ? `bx-kpi-value ${tone}` : 'bx-kpi-value'}>{value}</span>
+      <span className="bx-kpi-label">{label}</span>
+    </div>
+  )
+}
+
+/** A message after an action: what happened, or what went wrong and how to fix it. */
+export function Notice({ text, tone = 'info', onClose }: { text: string; tone?: 'info' | 'ok' | 'error'; onClose?: () => void }) {
+  return (
+    <div className={`bx-notice ${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
+      <span>{text}</span>
+      {onClose && (
+        <button type="button" className="text-button" onClick={onClose} aria-label="Chiudi il messaggio">
+          ×
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** The error of a call, in words for the shop. */
+export function errorText(error: unknown): string {
+  const e = error as { status?: number; message?: string }
+  if (e?.status === 0) return 'Il servizio non risponde: controlla la connessione e riprova.'
+  if (e?.status === 402) return e.message || 'Questa funzione è inclusa in Business Pro.'
+  if (e?.status === 403) return 'Solo il titolare del negozio può farlo.'
+  return e?.message || 'Qualcosa non ha funzionato. Riprova.'
+}

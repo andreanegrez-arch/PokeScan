@@ -274,3 +274,27 @@ systemctl reload ssh
 ```
 
 Tieni una seconda sessione SSH aperta mentre lo fai: se qualcosa va storto, hai ancora accesso. In emergenza c'è la console VNC nel pannello Contabo.
+
+### Vendite, gestionale e social (sempre ramo `business`)
+
+Novità per il server: un secondo contenitore, `account-worker` (coda verso i
+gestionali, eBay ogni 5 minuti, numeri dei social), e l'immagine `account`
+con le estensioni MySQL e immagini (il primo build è più lungo).
+
+1. Una chiave per cifrare password e token, da creare **una volta sola** e
+   non cambiare più. Sul server genera e scrivila nel file `.env` tu:
+
+```
+root@vmi3813282:/opt/pokescan# openssl rand -base64 32
+```
+
+   poi in `.env`: `BUSINESS_SECRET_KEY=` seguito dal valore.
+2. Facoltative, quando ci sono: chiavi delle app eBay, Meta, Twitch, Google,
+   `SOCIAL_AI_KEY` (vedi `production.env.example`). Senza, tutto funziona in
+   simulazione e i post si scrivono con i modelli fissi.
+3. Schema e build come per il ramo `business` (sopra); le tabelle nuove si
+   creano da sole all'avvio dell'account service.
+4. Prova: `docker compose -f docker-compose.prod.yml logs -f account-worker`.
+
+Simulazione completa su un database di prova (non quello di produzione): vedi
+`docs/business/vendite-gestionale-social.md`, sezione "Prove".

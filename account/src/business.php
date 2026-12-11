@@ -20,10 +20,14 @@
 //   DELETE /business/items/{id}
 //   GET    /business/sessions/{id}/export?format=csv|cardmarket|cardtrader
 //   POST   /business/subscription/webhook       RevenueCat (stores) and, later, Stripe
+//   ...and stock, sales, orders, channels, gestionale, social, Help: see biz/routes.php
 //
 // A user belongs to at most one shop. Everything a member does is on the
 // shop's data; only the owner manages members, the shop and deletions.
 declare(strict_types=1);
+
+// Stock, sales, orders, channels, the management database, social studio, Help.
+require __DIR__ . '/biz/routes.php';
 
 const BIZ_INVITE_HOURS = 72;
 const BIZ_INVITE_ATTEMPTS = 5;
@@ -121,6 +125,7 @@ function business_migrate(PDO $db): void
     )
     SQL);
     $db->exec('CREATE INDEX IF NOT EXISTS biz_items_session ON biz_items (session_id, created_at)');
+    bx_ops_migrate($db);
 }
 
 /** The signed-in user's membership: [user, shop, role], or a 403 if none. */
@@ -750,7 +755,7 @@ function route_business(string $method, string $path): bool
         $method === 'PATCH' && (bool) preg_match("~^/business/items/$id$~", $path, $m) => business_update_item($m[1]),
         $method === 'DELETE' && (bool) preg_match("~^/business/items/$id$~", $path, $m) => business_delete_item($m[1]),
         $method === 'POST' && $path === '/business/subscription/webhook' => business_subscription_webhook(),
-        default => throw new HttpError(404, 'Not found.'),
+        default => route_business_ops($method, $path) ?: throw new HttpError(404, 'Not found.'),
     };
     return true;
 }

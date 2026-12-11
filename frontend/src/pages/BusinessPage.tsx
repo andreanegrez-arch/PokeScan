@@ -54,6 +54,16 @@ export function BusinessPage() {
         <p className="biz-kicker">{b.title}</p>
         <h1>{business.status === 'member' ? business.shop.name : b.title}</h1>
         {business.status !== 'member' && <p className="lead">{b.intro}</p>}
+        {business.status === 'member' && (
+          <nav className="bx-quick" aria-label="Gestione del negozio">
+            <a href={paths.bizSales}>Vendite</a>
+            <a href={paths.bizInventory}>Inventario</a>
+            <a href={paths.bizOrders()}>Ordini</a>
+            <a href={paths.bizSocial}>Social</a>
+            <a href={paths.bizProfile}>Profilo e collegamenti</a>
+            <a href={paths.bizHelp()}>Help</a>
+          </nav>
+        )}
       </header>
 
       {business.status === 'checking' || account.status === 'checking' ? null : business.status === 'unavailable' ? (

@@ -13,6 +13,9 @@ Stato: dicembre 2026. Codice pronto sul ramo `business`, non ancora in produzion
 Server, database, riconoscimento delle carte, prezzi, account e catalogo sono gli stessi: cambia la "pelle" (frontend) e le funzioni in più.
 
 ## Cosa c'è nel ramo
+### Vendite, gestionale e social (account/src/biz)
+Menù fisso Profilo · Vendite · Inventario · Ordini · Help; magazzino con registro movimenti; acquisti di collezioni; vendite al banco, eBay e Cardmarket; spedizioni e tracking; contestazioni; collegamento in tempo reale al gestionale del negozio; studio social con controllo delle regole. Tutto in `vendite-gestionale-social.md`.
+
 ### Multi-gioco (backend/app/games)
 Un modello unico per ogni gioco (vedi `multi-gioco.md`): Pokémon (attivo), Magic e Yu-Gi-Oh! (pronti), One Piece e Dragon Ball Fusion World (descritti, fonte del catalogo da scegliere). Endpoint `GET /api/games`.
 

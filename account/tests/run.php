@@ -1,0 +1,437 @@
+<?php
+// Tests of Cardoscope Business (stock, sales, channels, gestionale, social, Help).
+// They need two PostgreSQL databases: Cardoscope's (with db/schema.sql and the
+// account tables) and a shop's management database (docs/business/gestionale-esempio.sql).
+//
+//   TEST_DB_DSN='pgsql:host=localhost;dbname=cs_test' TEST_DB_USER=pokescan TEST_DB_PASSWORD=test \
+//   TEST_GESTIONALE='localhost:5432/gestionale_demo' php account/tests/run.php
+declare(strict_types=1);
+
+putenv('DB_DSN=' . (getenv('TEST_DB_DSN') ?: 'pgsql:host=localhost;dbname=cs_test'));
+putenv('DB_USER=' . (getenv('TEST_DB_USER') ?: 'pokescan'));
+putenv('DB_PASSWORD=' . (getenv('TEST_DB_PASSWORD') ?: 'test'));
+putenv('BUSINESS_SECRET_KEY=' . base64_encode(str_repeat("\x07", 32)));
+putenv('BUSINESS_CONNECTOR_ALLOW_PRIVATE=1');
+putenv('SITE_URL=https://app.esempio.test');
+putenv('EBAY_DELETION_TOKEN=token-di-verifica-ebay-lungo-almeno-trentadue');
+
+require __DIR__ . '/../src/lib.php';
+require __DIR__ . '/../src/business.php';
+
+// ---------------------------------------------------------------- harness
+$passed = 0;
+$failed = [];
+function test(string $name, callable $fn): void
+{
+    global $passed, $failed;
+    try {
+        $fn();
+        $passed++;
+        echo "  ok  $name\n";
+    } catch (Throwable $e) {
+        $failed[] = $name;
+        echo "  FAIL $name\n       " . get_class($e) . ': ' . $e->getMessage() . ' @ ' . basename($e->getFile()) . ':' . $e->getLine() . "\n";
+    }
+}
+function eq(mixed $expected, mixed $actual, string $what = ''): void
+{
+    if ($expected !== $actual) {
+        throw new RuntimeException("$what: expected " . var_export($expected, true) . ', got ' . var_export($actual, true));
+    }
+}
+function ok(bool $condition, string $what): void
+{
+    if (!$condition) {
+        throw new RuntimeException("not true: $what");
+    }
+}
+function fails(int $status, callable $fn, string $what = ''): HttpError
+{
+    try {
+        $fn();
+    } catch (HttpError $e) {
+        eq($status, $e->status, "status of $what ({$e->getMessage()})");
+        return $e;
+    }
+    throw new RuntimeException("expected HTTP $status: $what");
+}
+
+// ---------------------------------------------------------------- fixtures
+foreach (['biz_shops', 'acct_users'] as $t) {
+    db()->exec("DELETE FROM $t WHERE id LIKE 'test%'");
+}
+db()->exec("DELETE FROM card_translations WHERE card_id LIKE 'tst-%'");
+db()->exec("DELETE FROM cards WHERE card_id LIKE 'tst-%'");
+db()->exec("DELETE FROM set_translations WHERE set_id = 'tst'");
+db()->exec("DELETE FROM sets WHERE set_id = 'tst'");
+db()->exec("INSERT INTO sets (set_id, abbreviation, game) VALUES ('tst', 'OBF', 'pokemon')");
+db()->exec("INSERT INTO set_translations (set_id, lang, name) VALUES ('tst', 'en', 'Obsidian Flames')");
+$cards = [['tst-125', '125', 'Charizard ex'], ['tst-057', '057', 'Pikachu ex'], ['tst-086', '086', 'Gardevoir ex'], ['tst-013', '013', 'Sprigatito']];
+foreach ($cards as [$id, $n, $name]) {
+    run("INSERT INTO cards (card_id, set_id, local_number, game) VALUES (?, 'tst', ?, 'pokemon')", [$id, $n]);
+    run("INSERT INTO card_translations (card_id, lang, name) VALUES (?, 'en', ?)", [$id, $name]);
+}
+
+function make_shop(string $suffix, string $plan = 'pro'): array
+{
+    $userId = 'test' . $suffix . str_repeat('0', 28 - strlen($suffix));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$userId, "$suffix@esempio.test", 'it', time()]);
+    $shopId = 'test' . substr(bin2hex(random_bytes(10)), 0, 20);
+    run('INSERT INTO biz_shops (id, name, plan, created_at) VALUES (?, ?, ?, ?)', [$shopId, 'La Tana del Drago', $plan, time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shopId, $userId, 'owner', time()]);
+    return [row('SELECT * FROM biz_shops WHERE id = ?', [$shopId]), row('SELECT * FROM acct_users WHERE id = ?', [$userId])];
+}
+
+/** A closed scanning session with cards: Charizard x1 (40 €), Pikachu x2 (8 €), Sprigatito x6 (0,50 €). */
+function make_session(array $shop, array $user): string
+{
+    $id = bx_id();
+    run('INSERT INTO biz_sessions (id, shop_id, name, game, created_by, created_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [$id, $shop['id'], 'Collezione Rossi', 'pokemon', $user['id'], time() - 100, time() - 10]);
+    foreach ([['tst-125', 1, 4000, 'excellent'], ['tst-057', 2, 800, 'near_mint'], ['tst-013', 6, 50, 'near_mint']] as $i => [$card, $qty, $price, $cond]) {
+        run('INSERT INTO biz_items (id, session_id, card_id, variant, lang, card_condition, quantity, price_cents, scanned_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [bx_id(), $id, $card, 'normal', 'it', $cond, $qty, $price, $user['id'], time() - 50 + $i]);
+    }
+    return $id;
+}
+
+function sim(): BxSim
+{
+    $GLOBALS['bx_sim'] = bx_sim_defaults(new BxSim());
+    return $GLOBALS['bx_sim'];
+}
+
+echo "Cardoscope Business\n";
+
+// ---------------------------------------------------------------- pure functions
+test('allocate: parts add up to the cent and follow the weights', function () {
+    $parts = bx_allocate(6000, [4000, 1600, 300]);
+    eq(6000, array_sum($parts), 'sum');
+    eq([4068, 1627, 305], $parts, 'parts');
+    eq([334, 333, 333], bx_allocate(1000, [0, 0, 0]), 'equal split without weights');
+});
+test('partita IVA check digit', function () {
+    ok(bx_valid_partita_iva('01234567897'), 'valid');
+    ok(bx_valid_partita_iva('IT 01234567897'), 'with prefix');
+    ok(!bx_valid_partita_iva('01234567890'), 'wrong digit');
+});
+test('SKU is readable and stable', function () {
+    eq('POKEMON-OBF-125-IT-EX-N', bx_sku(['game' => 'pokemon', 'set_code' => 'OBF', 'number' => '125/197', 'lang' => 'it', 'card_condition' => 'excellent', 'variant' => 'normal']), 'sku');
+});
+test('invented numbers are caught, known ones pass', function () {
+    $facts = ['products' => [['name' => 'Charizard ex', 'set' => 'OBF', 'number' => '125', 'price' => 45.0]], 'event' => ['date' => '14/12']];
+    eq([], bx_invented_numbers('Charizard ex OBF 125 a 45,00 € il 14/12', $facts), 'known');
+    eq(['39', '50'], bx_invented_numbers('Solo 39 euro, -50%!', $facts), 'invented');
+});
+
+// ---------------------------------------------------------------- stock and purchases
+[$shop, $user] = make_shop('owner1');
+$sessionId = make_session($shop, $user);
+
+test('purchase: session becomes stock, cost spread by value, numbered document', function () use ($shop, $user, $sessionId) {
+    $result = bx_purchase_from_session($shop, $user, $sessionId, ['total' => 60, 'seller_name' => 'Mario Rossi', 'seller_document' => 'CI AB1234567']);
+    eq('A-' . date('Y') . '-000001', $result['number'], 'number');
+    $charizard = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125'", [$shop['id']]);
+    eq(1, (int) $charizard['qty_on_hand'], 'charizard qty');
+    eq(4068, (int) $charizard['cost_cents'], 'charizard cost');
+    eq('POKEMON-OBF-125-IT-EX-N', $charizard['sku'], 'sku from catalog');
+    eq('Charizard ex', $charizard['name'], 'name from catalog');
+    $total = row('SELECT SUM(qty * unit_cost_cents) AS s FROM biz_moves WHERE shop_id = ?', [$shop['id']])['s'];
+    eq(6000, (int) $total, 'ledger total equals the price paid');
+    $private = row('SELECT seller_private FROM biz_purchases WHERE id = ?', [$result['id']])['seller_private'];
+    ok(str_starts_with($private, 'v1:') && bx_decrypt($private) === 'CI AB1234567', 'seller document encrypted');
+    fails(409, fn () => bx_purchase_from_session($shop, $user, $sessionId, ['total' => 60, 'seller_name' => 'Mario Rossi']), 'loading twice');
+});
+
+test('moves: weighted average cost, idempotent key, no negative stock', function () use ($shop, $user) {
+    $p = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$shop['id']]);
+    [$m1, $new1] = bx_move($shop['id'], $p['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 700, 'idem' => 'k1']);
+    [$m2, $new2] = bx_move($shop['id'], $p['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 700, 'idem' => 'k1']);
+    ok($new1 && !$new2 && $m1['id'] === $m2['id'], 'same key, one move');
+    $after = row('SELECT * FROM biz_products WHERE id = ?', [$p['id']]);
+    eq(4, (int) $after['qty_on_hand'], 'qty');
+    eq((int) round((2 * (int) $p['cost_cents'] + 2 * 700) / 4), (int) $after['cost_cents'], 'average cost');
+    fails(409, fn () => bx_move($shop['id'], $p['id'], 'rettifica', -99, []), 'negative stock');
+});
+
+test('lowest price of the last 30 days (Omnibus)', function () use ($shop) {
+    $p = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125'", [$shop['id']]);
+    run('DELETE FROM biz_price_history WHERE product_id = ?', [$p['id']]);
+    $now = time();
+    run('INSERT INTO biz_price_history (product_id, price_cents, valid_from) VALUES (?, 5000, ?), (?, 4000, ?), (?, 4500, ?)',
+        [$p['id'], $now - 40 * 86400, $p['id'], $now - 20 * 86400, $p['id'], $now - 5 * 86400]);
+    $low = bx_lowest_price($p['id'], $now);
+    eq(4000, $low['lowest_cents'], 'lowest');
+    eq(30, $low['days_known'], 'days');
+    run('DELETE FROM biz_price_history WHERE product_id = ?', [$p['id']]);
+    run('INSERT INTO biz_price_history (product_id, price_cents, valid_from) VALUES (?, 4500, ?)', [$p['id'], $now - 10 * 86400]);
+    eq(['lowest_cents' => 4500, 'days_known' => 10], bx_lowest_price($p['id'], $now), 'short history');
+    run('UPDATE biz_products SET price_cents = 4500 WHERE id = ?', [$p['id']]);
+});
+
+// ---------------------------------------------------------------- sales
+test('counter sale: stock checked, sold, delivered at once; report margin', function () use ($shop, $user) {
+    $pika = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$shop['id']]);
+    fails(409, fn () => bx_record_order($shop, $user, ['channel' => 'banco', 'lines' => [['sku' => $pika['sku'], 'qty' => 50, 'unit_price' => 9]]]), 'not enough');
+    $order = bx_record_order($shop, $user, ['channel' => 'banco', 'lines' => [['sku' => $pika['sku'], 'qty' => 2, 'unit_price' => 9.5]]]);
+    eq('consegnato', $order['status'], 'status');
+    eq(2, (int) row('SELECT qty_on_hand FROM biz_products WHERE id = ?', [$pika['id']])['qty_on_hand'], 'stock left');
+    $report = bx_report($shop['id'], time() - 3600, time() + 60);
+    eq(19.0, $report['totals']['revenue'], 'revenue');
+    ok($report['totals']['margin'] > 0, 'margin positive');
+});
+
+test('eBay: orders in (fees from eBay), oversold flagged, idempotent, paid later', function () use ($shop) {
+    $channel = bx_save_channel($shop['id'], 'ebay', 'simulazione', ['token' => 'sim'], ['marketplace' => 'EBAY_IT', 'sync_qty' => true]);
+    $charizard = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125'", [$shop['id']]);
+    $orders = [
+        ['orderId' => '12-34567-89012', 'creationDate' => gmdate('Y-m-d\TH:i:s.000\Z'), 'orderPaymentStatus' => 'PAID', 'buyer' => ['username' => 'collezionista_bg'],
+         'pricingSummary' => ['deliveryCost' => ['value' => '2.50']], 'totalMarketplaceFee' => ['value' => '6.12'],
+         'fulfillmentStartInstructions' => [['shippingStep' => ['shipTo' => ['contactAddress' => ['countryCode' => 'IT']]]]],
+         'lineItems' => [['lineItemId' => '10001', 'sku' => $charizard['sku'], 'title' => 'Charizard ex 125/197', 'quantity' => 1, 'lineItemCost' => ['value' => '48.00']]]],
+        ['orderId' => '12-99999-00001', 'creationDate' => gmdate('Y-m-d\TH:i:s.000\Z'), 'orderPaymentStatus' => 'PENDING', 'buyer' => ['username' => 'altro'],
+         'lineItems' => [['lineItemId' => '10002', 'sku' => 'NON-IN-MAGAZZINO', 'title' => 'Mew ex', 'quantity' => 1, 'lineItemCost' => ['value' => '5.00']]]],
+    ];
+    $sim = sim();
+    $sim->on('GET', '~sell/fulfillment/v1/order\?~', function () use (&$orders) { return [200, ['total' => count($orders), 'orders' => $orders]]; });
+    eq(['new' => 2, 'paid' => 1], bx_ebay_sync_orders($shop, $channel), 'first sync');
+    eq(['new' => 0, 'paid' => 0], bx_ebay_sync_orders($shop, $channel), 'second sync changes nothing');
+    $o = row("SELECT * FROM biz_orders WHERE external_id = '12-34567-89012'");
+    eq(['pagato', 612, 250, 4800], [$o['status'], (int) $o['fees_cents'], (int) $o['shipping_cents'], (int) $o['goods_cents']], 'eBay order');
+    eq(0, (int) row('SELECT qty_on_hand FROM biz_products WHERE id = ?', [$charizard['id']])['qty_on_hand'], 'charizard sold');
+    eq(1, (int) row("SELECT oversold FROM biz_orders WHERE external_id = '12-99999-00001'")['oversold'], 'unknown sku flagged');
+    $orders[1]['orderPaymentStatus'] = 'PAID';
+    eq(['new' => 0, 'paid' => 1], bx_ebay_sync_orders($shop, $channel), 'paid later');
+    eq(1, bx_run_channel_jobs() > 0 ? 1 : 0, 'quantities pushed to eBay');
+    $push = array_values(array_filter($sim->calls, fn ($c) => str_contains($c['url'], 'bulk_update_price_quantity')));
+    ok($push !== [] && str_contains($push[0]['body'], $charizard['sku']), 'charizard quantity sent');
+});
+
+test('shipping: tracking to eBay, tracking events, delivered closes the order', function () use ($shop, $user) {
+    $o = row("SELECT * FROM biz_orders WHERE external_id = '12-34567-89012'");
+    $sim = $GLOBALS['bx_sim'];
+    $before = count($sim->calls);
+    $shipped = bx_ship_order($shop, $user, $o['id'], 'poste', 'RR 1234 5678 9IT');
+    eq('spedito', $shipped['status'], 'status');
+    eq('https://t.17track.net/it#nums=RR123456789IT', $shipped['tracking_url'], 'link');
+    $call = $sim->calls[$before];
+    ok(str_contains($call['url'], '/order/12-34567-89012/shipping_fulfillment'), 'eBay called');
+    eq(['lineItemId' => '10001', 'quantity' => 1], json_decode($call['body'], true)['lineItems'][0], 'line items to eBay');
+    $hook = bx_new_hook($shop['id'], 'tracking');
+    $token = substr($hook, strrpos($hook, '/') + 1);
+    eq(2, bx_tracking_webhook($token, ['events' => [
+        ['tracking_number' => 'RR123456789IT', 'status' => 'in_transito', 'description' => 'In lavorazione', 'at' => '2026-12-11T09:00:00+01:00'],
+        ['tracking_number' => 'RR123456789IT', 'status' => 'consegnato', 'description' => 'Consegnato', 'at' => '2026-12-12T11:30:00+01:00'],
+    ]]), 'events');
+    eq('consegnato', row('SELECT status FROM biz_orders WHERE id = ?', [$o['id']])['status'], 'delivered');
+    fails(401, fn () => bx_tracking_webhook('sbagliato-sbagliato-sbagliato', []), 'wrong token');
+});
+
+test('refunds and disputes: partial refund, restock on return, rules on withdrawal', function () use ($shop, $user) {
+    $o = row("SELECT * FROM biz_orders WHERE external_id = '12-34567-89012'");
+    $d = bx_open_dispute($shop, $user, ['kind' => 'condizione', 'order_id' => $o['id'], 'description' => 'Il cliente dice che è LP, non EX.']);
+    eq('ebay', $d['channel'], 'channel from order');
+    ok($d['guide']['platform_name'] !== null, 'eBay name of the case');
+    $d = bx_dispute_action($shop, $user, $d['id'], ['action' => 'attesa_cliente', 'note' => 'Chieste foto']);
+    eq('attesa_cliente', $d['status'], 'waiting');
+    $d = bx_dispute_action($shop, $user, $d['id'], ['action' => 'risolvi', 'outcome' => 'rimborso_parziale', 'amount' => 8]);
+    eq(['risolta', 8.0], [$d['status'], $d['amount']], 'partial refund');
+    eq(800, (int) row('SELECT refunded_cents FROM biz_orders WHERE id = ?', [$o['id']])['refunded_cents'], 'refunded');
+    fails(422, fn () => bx_refund($shop['id'], $o['id'], 99999, 'troppo', null, false, $user['id']), 'refund over paid');
+    $banco = row("SELECT * FROM biz_orders WHERE shop_id = ? AND channel = 'banco' LIMIT 1", [$shop['id']]);
+    fails(422, fn () => bx_open_dispute($shop, $user, ['kind' => 'reso_ripensamento', 'order_id' => $banco['id']]), 'withdrawal at the counter');
+    $r = bx_open_dispute($shop, $user, ['kind' => 'non_conforme', 'order_id' => $banco['id']]);
+    $pika = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$shop['id']]);
+    $before = (int) $pika['qty_on_hand'];
+    bx_dispute_action($shop, $user, $r['id'], ['action' => 'risolvi', 'outcome' => 'reso', 'restock' => true]);
+    eq($before + 2, (int) row('SELECT qty_on_hand FROM biz_products WHERE id = ?', [$pika['id']])['qty_on_hand'], 'cards back in stock');
+    eq('rimborsato', row('SELECT status FROM biz_orders WHERE id = ?', [$banco['id']])['status'], 'fully refunded');
+});
+
+test('Cardmarket: orders from a CSV file, grouped by order, idempotent', function () use ($shop, $user) {
+    $spr = row("SELECT sku FROM biz_products WHERE shop_id = ? AND card_id = 'tst-013'", [$shop['id']])['sku'];
+    $csv = "OrderID;Username;Country;Comments;Product;Amount;Price;Commission;Shipping costs;Date of purchase\n"
+        . "1200001;trainer_mi;IT;$spr;Sprigatito;2;0,60;0,06;1,15;2026-12-09\n"
+        . "1200001;trainer_mi;IT;;Busta extra;1;1,00;0,05;1,15;2026-12-09\n"
+        . "1200002;deck_de;DE;$spr;Sprigatito;1;0,60;0,03;1,90;2026-12-10\n";
+    eq(['orders' => 2, 'new' => 2], bx_cardmarket_import($shop, $user, $csv), 'import');
+    eq(['orders' => 2, 'new' => 0], bx_cardmarket_import($shop, $user, $csv), 'again');
+    $o = row("SELECT * FROM biz_orders WHERE channel = 'cardmarket' AND external_id = '1200001'");
+    eq([220, 11, 115, 1], [(int) $o['goods_cents'], (int) $o['fees_cents'], (int) $o['shipping_cents'], (int) $o['oversold']], 'grouped order');
+});
+
+// ---------------------------------------------------------------- the shop's database
+$gest = getenv('TEST_GESTIONALE') ?: 'localhost:5432/gestionale_demo';
+[$hostPort, $gestDb] = explode('/', $gest);
+[$gestHost, $gestPort] = explode(':', $hostPort);
+$gpdo = new PDO("pgsql:host=$gestHost;port=$gestPort;dbname=$gestDb", 'pokescan', 'test', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$gpdo->exec("DELETE FROM righe_documento; DELETE FROM documenti; DELETE FROM movimenti_magazzino; DELETE FROM articoli WHERE codice LIKE 'POKEMON-%'");
+
+[$shop2, $user2] = make_shop('owner2');
+$connector = null;
+test('gestionale: private addresses refused unless allowed', function () {
+    putenv('BUSINESS_CONNECTOR_ALLOW_PRIVATE=0');
+    fails(422, fn () => bx_resolve_public_host('127.0.0.1'), 'loopback');
+    fails(422, fn () => bx_resolve_public_host('10.1.2.3'), 'private');
+    fails(422, fn () => bx_resolve_public_host('db;drop'), 'bad name');
+    putenv('BUSINESS_CONNECTOR_ALLOW_PRIVATE=1');
+});
+test('gestionale: connect, read structure, propose the mapping', function () use ($shop2, $gestHost, $gestPort, $gestDb, &$connector) {
+    fails(422, fn () => bx_save_connector($shop2['id'], ['kind' => 'pgsql', 'host' => $gestHost, 'port' => $gestPort, 'dbname' => $gestDb, 'username' => 'pokescan', 'password' => 'sbagliata']), 'wrong password');
+    $saved = bx_save_connector($shop2['id'], ['kind' => 'pgsql', 'host' => $gestHost, 'port' => $gestPort, 'dbname' => $gestDb, 'username' => 'pokescan', 'password' => 'test']);
+    $p = $saved['proposal'];
+    eq([], $p['missing'], 'nothing missing');
+    eq('articoli', $p['mapping']['articoli']['table'], 'articles table');
+    eq(['sku' => 'codice', 'descrizione' => 'descrizione', 'prezzo' => 'prezzo_vendita', 'costo' => 'costo_medio', 'giacenza' => 'giacenza', 'categoria' => 'categoria'],
+        $p['mapping']['articoli']['columns'], 'articles columns');
+    eq('movimenti_magazzino', $p['mapping']['movimenti']['table'], 'moves table');
+    eq('rif_esterno', $p['mapping']['movimenti']['columns']['rif_esterno'], 'external ref');
+    eq(['righe_documento', 'id'], [$p['mapping']['righe']['table'], $p['mapping']['righe']['link']], 'lines by document id');
+    eq('lascia', $p['mapping']['articoli']['giacenza'], 'stock computed by their triggers');
+    eq('impostata', $saved['connector']['password'], 'password not given back');
+    ok(!str_contains(json_encode($saved), 'test"'), 'no password in the answer');
+    fails(422, fn () => bx_activate_connector($shop2['id'], $saved['connector']['id'], ['articoli' => ['table' => 'articoli; drop table x', 'columns' => []]]), 'unknown table');
+    $mapping = $p['mapping'];
+    $mapping['causali']['carico_acquisto'] = 'CAR-ACQ';
+    $connector = bx_activate_connector($shop2['id'], $saved['connector']['id'], $mapping);
+    ok($connector['active'], 'active');
+});
+test('gestionale: purchase and sales written at once, in order, idempotent', function () use ($shop2, $user2, $gpdo, &$connector) {
+    $sessionId = make_session($shop2, $user2);
+    bx_purchase_from_session($shop2, $user2, $sessionId, ['total' => 60, 'seller_name' => 'Mario Rossi']);
+    $sent = bx_deliver($shop2['id'], 10000);
+    eq(0, $sent['failed'], 'no failures');
+    ok($sent['sent'] >= 4, 'events sent: ' . $sent['sent']);
+    $art = $gpdo->query("SELECT codice, giacenza, descrizione FROM articoli WHERE codice = 'POKEMON-OBF-057-IT-NM-N'")->fetch(PDO::FETCH_ASSOC);
+    eq(2, (int) $art['giacenza'], 'their trigger computed the stock');
+    ok(str_contains($art['descrizione'], 'Pikachu ex'), 'article description');
+    eq('CAR-ACQ', $gpdo->query("SELECT causale FROM movimenti_magazzino LIMIT 1")->fetchColumn(), 'their reason code');
+    $pika = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$shop2['id']]);
+    $order = bx_record_order($shop2, $user2, ['channel' => 'banco', 'lines' => [['product_id' => $pika['id'], 'qty' => 1, 'unit_price' => 9]]]);
+    bx_deliver($shop2['id'], 10000);
+    eq(1, (int) $gpdo->query("SELECT giacenza FROM articoli WHERE codice = 'POKEMON-OBF-057-IT-NM-N'")->fetchColumn(), 'sale reached their stock');
+    $doc = $gpdo->query("SELECT * FROM documenti WHERE tipo = 'vendita'")->fetch(PDO::FETCH_ASSOC);
+    eq([$order['number'], '9.00', 'banco', 'margine'], [$doc['numero'], $doc['totale'], $doc['canale'], $doc['regime_iva']], 'sale document');
+    eq(1, (int) $gpdo->query("SELECT COUNT(*) FROM righe_documento WHERE documento_id = {$doc['id']}")->fetchColumn(), 'document line');
+    $moves = (int) $gpdo->query('SELECT COUNT(*) FROM movimenti_magazzino')->fetchColumn();
+    run("UPDATE biz_outbox SET status = 'pending', next_try_at = 0 WHERE shop_id = ?", [$shop2['id']]);  // as if the answers were lost
+    bx_deliver($shop2['id'], 10000);
+    eq($moves, (int) $gpdo->query('SELECT COUNT(*) FROM movimenti_magazzino')->fetchColumn(), 'retry writes nothing twice');
+    eq([], bx_reconcile($shop2['id'], row('SELECT * FROM biz_connectors WHERE id = ?', [$connector['id']])), 'both sides agree');
+    $out = bx_connector_out(row('SELECT * FROM biz_connectors WHERE id = ?', [$connector['id']]));
+    ok($out['queue']['avg_latency_ms'] !== null && $out['queue']['avg_latency_ms'] < 5000, 'latency measured: ' . $out['queue']['avg_latency_ms'] . ' ms');
+});
+test('gestionale: database down -> queue waits in order, then catches up', function () use ($shop2, $user2, $gpdo, &$connector) {
+    run('UPDATE biz_connectors SET port = 1 WHERE id = ?', [$connector['id']]);
+    $spr = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-013'", [$shop2['id']]);
+    bx_record_order($shop2, $user2, ['channel' => 'banco', 'lines' => [['product_id' => $spr['id'], 'qty' => 2, 'unit_price' => 0.6]]]);
+    $r = bx_deliver($shop2['id'], 5000);
+    eq(['sent' => 0, 'failed' => 1], $r, 'failure');
+    $pending = rows("SELECT * FROM biz_outbox WHERE shop_id = ? AND status = 'pending' ORDER BY seq", [$shop2['id']]);
+    ok(count($pending) >= 2 && (int) $pending[0]['next_try_at'] > time(), 'retry scheduled, the rest waits');
+    ok(!str_contains((string) $pending[0]['last_error'], 'password=test'), 'no password in errors');
+    run('UPDATE biz_connectors SET port = 5432 WHERE id = ?', [$connector['id']]);
+    eq(0, bx_deliver($shop2['id'], 5000)['sent'], 'not before its time');
+    $r = bx_deliver($shop2['id'], 10000, time() + 120);
+    ok($r['sent'] >= 2 && $r['failed'] === 0, 'caught up');
+    eq(4, (int) $gpdo->query("SELECT giacenza FROM articoli WHERE codice = 'POKEMON-OBF-013-IT-NM-N'")->fetchColumn(), 'their stock right');
+});
+
+// ---------------------------------------------------------------- social
+test('rules: discount without history blocked; with history, previous price added', function () use ($shop) {
+    $p = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-086'", [$shop['id']]) ?? bx_product_for($shop['id'], ['card_id' => 'tst-086', 'name' => 'Gardevoir ex', 'set_code' => 'OBF', 'number' => '086']);
+    run('DELETE FROM biz_price_history WHERE product_id = ?', [$p['id']]);
+    $facts = bx_social_facts($shop, ['goal' => 'offerta', 'product_ids' => [$p['id']], 'new_prices' => [$p['id'] => 3]]);
+    $check = bx_check_compliance($facts, ['title' => 'Offerta', 'text' => 'Gardevoir a 3 € (-40%)', 'cta' => 'Vieni'], 'instagram', 'post');
+    ok(!$check['ok'], 'blocked without history');
+    run('INSERT INTO biz_price_history (product_id, price_cents, valid_from) VALUES (?, 500, ?)', [$p['id'], time() - 45 * 86400]);
+    $facts = bx_social_facts($shop, ['goal' => 'offerta', 'product_ids' => [$p['id']], 'new_prices' => [$p['id'] => 3]]);
+    $check = bx_check_compliance($facts, ['title' => 'Offerta', 'text' => 'Gardevoir a 3 € (-40%)', 'cta' => 'Vieni'], 'instagram', 'post');
+    ok($check['ok'], 'ok with history');
+    ok(str_contains($check['footnotes'][0], "prezzo più basso negli ultimi 30 giorni 5,00\u{00A0}€") && str_contains($check['footnotes'][0], '-40%'), 'footnote: ' . $check['footnotes'][0]);
+    ok(!str_contains($check['text'], '%'), 'percent removed from the text');
+    $facts = bx_social_facts($shop, ['goal' => 'offerta', 'product_ids' => [$p['id']], 'new_prices' => [$p['id'] => 6]]);
+    ok(!bx_check_compliance($facts, ['title' => 'x', 'text' => 'y', 'cta' => 'z'], 'instagram', 'post')['ok'], 'higher price is not a discount');
+});
+test('rules: contests, lotteries, children, sponsored, personal data, platform limits', function () use ($shop) {
+    $base = bx_social_facts($shop, ['goal' => 'ringraziamento']);
+    $levels = fn (array $c) => array_column($c['issues'], 'level', 'rule');
+    $c = bx_check_compliance($base, ['title' => 'Giveaway!', 'text' => 'Vinci un booster box', 'cta' => 'Partecipa'], 'instagram', 'post');
+    eq('block', $levels($c)['concorso_senza_comunicazione'] ?? null, 'contest without the Ministry');
+    $contest = bx_social_facts($shop, ['goal' => 'giveaway', 'contest' => ['prize' => 'Un booster box', 'starts' => '01/01/2027', 'ends' => '31/01/2027', 'prema_ref' => 'CO/1 n. 123', 'rules_url' => 'https://esempio.test/regolamento']]);
+    $c = bx_check_compliance($contest, ['title' => 'Concorso', 'text' => 'In palio un booster box', 'cta' => 'Leggi'], 'instagram', 'post');
+    ok($c['ok'] && str_contains(implode(' ', $c['footnotes']), 'Regolamento: https://esempio.test/regolamento'), 'contest with rules');
+    ok(!bx_check_compliance($base, ['title' => 'Riffa di Natale', 'text' => 'Biglietti a 2 €', 'cta' => 'x'], 'discord', 'messaggio')['ok'], 'raffle');
+    ok(!bx_check_compliance($base, ['title' => 'Novità', 'text' => 'Chiedi ai tuoi genitori di regalartela!', 'cta' => 'x'], 'instagram', 'post')['ok'], 'ask your parents');
+    eq('warn', $levels(bx_check_compliance($base, ['title' => 'x', 'text' => 'Compralo subito!', 'cta' => 'x'], 'instagram', 'post'))['esortazione_diretta'] ?? null, 'buy now');
+    $sponsored = bx_social_facts($shop, ['goal' => 'ringraziamento', 'sponsored' => true, 'sponsor' => 'Marchio']);
+    ok(str_starts_with(bx_check_compliance($sponsored, ['title' => 'x', 'text' => 'Grazie', 'cta' => 'x'], 'instagram', 'post')['text'], '#adv'), '#adv added');
+    ok(!bx_check_compliance($base, ['title' => 'x', 'text' => 'Scrivi a mario.rossi@email.it', 'cta' => 'x'], 'discord', 'messaggio')['ok'], 'email in text');
+    eq('warn', $levels(bx_check_compliance($base, ['title' => 'x', 'text' => 'I prezzi più bassi della città', 'cta' => 'x'], 'facebook', 'post'))['affermazione_da_provare'] ?? null, 'claim');
+    $long = bx_check_compliance($base, ['title' => 'x', 'text' => str_repeat('carte ', 150), 'cta' => 'x'], 'twitch', 'annuncio');
+    ok(mb_strlen($long['text']) <= 500, 'Twitch 500 characters');
+});
+test('social: drafts per platform, story image, publish (simulation), metrics, report, plan', function () use ($shop, $user) {
+    sim();
+    foreach (['instagram', 'discord', 'twitch', 'youtube'] as $platform) {
+        bx_connect_simple($shop['id'], $platform, ['mode' => 'simulazione']);
+    }
+    $ids = array_column(rows('SELECT id FROM biz_products WHERE shop_id = ? AND qty_on_hand > 0 LIMIT 3', [$shop['id']]), 'id');
+    $made = bx_social_create($shop, $user, ['goal' => 'nuovi_arrivi', 'style' => 'energico', 'platforms' => ['instagram', 'discord', 'twitch', 'youtube'],
+        'product_ids' => $ids, 'hashtags' => ['pokemontcg', 'gallarate'], 'kind' => ['instagram' => 'storia']]);
+    eq('modello', $made['source'], 'templates without a model key');
+    eq(4, count($made['posts']), 'one post per platform');
+    $story = array_values(array_filter($made['posts'], fn ($p) => $p['platform'] === 'instagram'))[0];
+    eq('storia', $story['kind'], 'story');
+    $media = row('SELECT data FROM biz_media WHERE id = ?', [substr(basename($story['content']['image_url']), 0, 32)]);
+    $size = getimagesizefromstring(base64_decode($media['data']));
+    eq([1080, 1920], [$size[0], $size[1]], 'story image size');
+    file_put_contents(sys_get_temp_dir() . '/cardoscope-storia.png', base64_decode($media['data']));
+    $published = bx_social_publish($shop, $user, $story['id']);
+    eq('pubblicato', $published['status'], 'published');
+    $calls = $GLOBALS['bx_sim']->calls;
+    ok(str_contains($calls[0]['body'], '"media_type":"STORIES"'), 'story container');
+    $yt = array_values(array_filter($made['posts'], fn ($p) => $p['platform'] === 'youtube'))[0];
+    eq('pubblicato', bx_social_publish($shop, $user, $yt['id'])['status'], 'YouTube in simulation');
+    eq(1, bx_social_refresh($shop['id'], true) >= 1 ? 1 : 0, 'metrics fetched');
+    $m = bx_post_out(bx_post($shop['id'], $story['id']))['metrics'];
+    ok(isset($m['reach'], $m['views'], $m['interactions']) && $m['reach'] > 0, 'normalized metrics');
+    $report = bx_social_report($shop['id']);
+    ok(isset($report['by_platform']['instagram']['avg_reach']), 'report by platform');
+    $plan = bx_social_plan($shop['id']);
+    ok(count($plan['plan']) >= 2 && $plan['plan'][0]['reason'] !== '', 'plan with reasons');
+    $blocked = bx_social_create($shop, $user, ['goal' => 'giveaway', 'style' => 'amichevole', 'platforms' => ['instagram'], 'contest' => ['prize' => 'Booster']]);
+    fails(409, fn () => bx_social_publish($shop, $user, $blocked['posts'][0]['id']), 'blocked post not published');
+});
+test('social: a model draft that invents a price is thrown away', function () use ($shop) {
+    putenv('SOCIAL_AI_KEY=chiave-di-prova');
+    $GLOBALS['bx_live_transport'] = (new BxSim())->on('POST', '~chat/completions~', fn () => [200, ['choices' => [['message' => ['content' => json_encode(
+        ['discord' => ['title' => 'Arrivi', 'text' => 'Charizard a soli 19 €!', 'cta' => 'Corri']])]]]]]);
+    $ids = array_column(rows('SELECT id FROM biz_products WHERE shop_id = ? AND qty_on_hand > 0 LIMIT 1', [$shop['id']]), 'id');
+    $draft = bx_social_draft(bx_social_facts($shop, ['goal' => 'nuovi_arrivi', 'product_ids' => $ids]), 'amichevole', ['discord']);
+    eq('modello', $draft['source'], 'fell back to the template');
+    $GLOBALS['bx_live_transport'] = (new BxSim())->on('POST', '~chat/completions~', fn () => [200, ['choices' => [['message' => ['content' => json_encode(
+        ['discord' => ['title' => 'Arrivi', 'text' => 'Nuove carte in negozio, passate a vederle!', 'cta' => 'Ti aspettiamo']])]]]]]);
+    eq('ia', bx_social_draft(bx_social_facts($shop, ['goal' => 'nuovi_arrivi', 'product_ids' => $ids]), 'amichevole', ['discord'])['source'], 'model draft kept');
+    putenv('SOCIAL_AI_KEY=');
+    unset($GLOBALS['bx_live_transport']);
+});
+
+// ---------------------------------------------------------------- Help and platforms' duties
+test('tickets: numbered, sent to support', function () use ($shop, $user) {
+    $t = bx_open_ticket($shop, $user, ['category' => 'scansione', 'subject' => 'Carta letta male', 'body' => 'Il codice OBF 125 diventa 126.', 'context' => ['screen' => 'quick-scan', 'secret' => 'x']]);
+    eq('T-' . date('Y') . '-000001', $t['number'], 'number');
+    eq(['screen' => 'quick-scan'], $t['context'], 'only known context');
+});
+test('eBay account deletion: challenge answer and data removed', function () use ($shop) {
+    eq(hash('sha256', 'abc' . 'token-di-verifica-ebay-lungo-almeno-trentadue' . 'https://app.esempio.test/account/business/hooks/ebay-deletion'),
+        bx_ebay_deletion_challenge('abc'), 'challenge');
+    eq(1, bx_ebay_deletion(['notification' => ['data' => ['username' => 'collezionista_bg']]]), 'buyer name removed');
+});
+test('migrations run twice', function () {
+    business_migrate(db());
+    business_migrate(db());
+});
+
+echo "\n$passed passed, " . count($failed) . " failed\n";
+exit($failed === [] ? 0 : 1);

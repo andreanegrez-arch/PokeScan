@@ -2,10 +2,14 @@
 # collection. PHP 8.3 + Apache; Caddy forwards /account/* here.
 FROM php:8.3-apache
 
+# pdo_pgsql: Cardoscope's database and PostgreSQL gestionali; pdo_mysql: MySQL
+# and MariaDB gestionali; gd + DejaVu fonts: the images of social stories.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libpq-dev \
- && docker-php-ext-install pdo_pgsql \
- && apt-get purge -y --auto-remove \
+ && apt-get install -y --no-install-recommends libpq-dev libpng-dev libjpeg62-turbo-dev libfreetype6-dev fonts-dejavu-core \
+ && docker-php-ext-configure gd --with-freetype --with-jpeg \
+ && docker-php-ext-install pdo_pgsql pdo_mysql gd \
+ && apt-get purge -y --auto-remove libpng-dev libjpeg62-turbo-dev libfreetype6-dev \
+ && apt-get install -y --no-install-recommends libpng16-16 libjpeg62-turbo libfreetype6 libpq5 \
  && rm -rf /var/lib/apt/lists/*
 
 # Every path goes to index.php; no server version in the answers; no access
@@ -18,6 +22,7 @@ RUN { echo 'FallbackResource /index.php'; echo 'ServerTokens Prod'; echo 'Server
  && echo 'post_max_size = 8M' >> /usr/local/etc/php/conf.d/cardoscope.ini
 
 COPY src/ /var/www/src/
+COPY bin/ /var/www/bin/
 COPY public/ /var/www/html/
 
 # Creates the tables (if missing), then starts Apache.

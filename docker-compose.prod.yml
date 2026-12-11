@@ -12,6 +12,28 @@ x-logging: &logging
     max-size: "10m"
     max-file: "3"
 
+# Cardoscope Business: keys of the platforms and of the encryption (see
+# deploy/README.md, "Vendite, gestionale e social"). Empty = that part is off
+# (or, for the platforms, only the simulation works).
+x-business-env: &business_env
+  BUSINESS_SECRET_KEY: ${BUSINESS_SECRET_KEY:-}
+  SUPPORT_EMAIL: ${SUPPORT_EMAIL:-info@cardoscope.app}
+  EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
+  EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
+  EBAY_RUNAME: ${EBAY_RUNAME:-}
+  EBAY_DELETION_TOKEN: ${EBAY_DELETION_TOKEN:-}
+  META_APP_ID: ${META_APP_ID:-}
+  META_APP_SECRET: ${META_APP_SECRET:-}
+  TWITCH_CLIENT_ID: ${TWITCH_CLIENT_ID:-}
+  TWITCH_CLIENT_SECRET: ${TWITCH_CLIENT_SECRET:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  YOUTUBE_POSTS_API: ${YOUTUBE_POSTS_API:-0}
+  SOCIAL_AI_URL: ${SOCIAL_AI_URL:-https://api.mistral.ai/v1/chat/completions}
+  SOCIAL_AI_MODEL: ${SOCIAL_AI_MODEL:-mistral-small-latest}
+  SOCIAL_AI_KEY: ${SOCIAL_AI_KEY:-}
+  BUSINESS_LEGAL_REVIEW: ${BUSINESS_LEGAL_REVIEW:-0}
+
 services:
   db:
     image: postgres:18
@@ -79,10 +101,32 @@ services:
       # Cardoscope Business (see deploy/README.md, "Cardoscope Business")
       BUSINESS_WEBHOOK_SECRET: ${BUSINESS_WEBHOOK_SECRET:-}
       BUSINESS_PRO_MEMBERS: ${BUSINESS_PRO_MEMBERS:-5}
+      <<: *business_env
       TZ: Europe/Rome
     depends_on:
       db:
         condition: service_healthy
+
+  # Cardoscope Business in the background: changes to the shops' gestionali
+  # (retries), quantities to eBay, new eBay orders and cases, social numbers.
+  account-worker:
+    build: ./account
+    logging: *logging
+    restart: unless-stopped
+    command: ["php", "/var/www/bin/worker.php"]
+    environment:
+      DB_DSN: pgsql:host=db;dbname=pokescan
+      DB_USER: pokescan
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SITE_URL: https://${SITE_ADDRESS}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@cardoscope.app}
+      BUSINESS_PRO_MEMBERS: ${BUSINESS_PRO_MEMBERS:-5}
+      <<: *business_env
+      TZ: Europe/Rome
+    depends_on:
+      account:
+        condition: service_started
 
   # Visit statistics (Umami, no cookies): dashboard on ${STATS_ADDRESS}.
   # Its own database, "umami", in the same PostgreSQL (create it once:

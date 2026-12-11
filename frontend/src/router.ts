@@ -8,6 +8,8 @@
 //   /privacy, /terms   the privacy policy and the terms of use
 //   /business          Cardoscope Business: the shop (sessions, staff, plan)
 //   /business/session/ID   one scanning session of the shop
+//   /business/profilo, /vendite, /social, /inventario, /ordini?id=, /help?tab=
+//                      the shop's fixed menu (stock, sales, orders, channels, Help)
 // The server answers index.html for any of these (Caddy: try_files), and the
 // app picks the page from the address. Old links with # (#/card/...) are
 // turned into the new form at start.
@@ -23,6 +25,12 @@ export type Route =
   | { page: 'terms' }
   | { page: 'business' }
   | { page: 'businessSession'; id: string }
+  | { page: 'bizProfile' }
+  | { page: 'bizSales' }
+  | { page: 'bizSocial' }
+  | { page: 'bizInventory' }
+  | { page: 'bizOrders'; id: string | null }
+  | { page: 'bizHelp'; tab: string; order: string | null }
   | { page: 'missing' }
 
 export const paths = {
@@ -35,6 +43,18 @@ export const paths = {
   terms: '/terms',
   business: '/business',
   businessSession: (id: string) => `/business/session/${encodeURIComponent(id)}`,
+  bizProfile: '/business/profilo',
+  bizSales: '/business/vendite',
+  bizSocial: '/business/social',
+  bizInventory: '/business/inventario',
+  bizOrders: (id?: string) => (id ? `/business/ordini?${new URLSearchParams({ id })}` : '/business/ordini'),
+  bizHelp: (tab?: string, order?: string) => {
+    const query = new URLSearchParams()
+    if (tab) query.set('tab', tab)
+    if (order) query.set('ordine', order)
+    const text = query.toString()
+    return text ? `/business/help?${text}` : '/business/help'
+  },
 }
 
 /** Paths served by something else than the app: never handled here. */
@@ -53,6 +73,23 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
   if (parts[0] === 'business' && parts.length === 1) return { page: 'business' }
+  if (parts[0] === 'business' && parts.length === 2) {
+    const params = new URLSearchParams(query)
+    switch (parts[1]) {
+      case 'profilo':
+        return { page: 'bizProfile' }
+      case 'vendite':
+        return { page: 'bizSales' }
+      case 'social':
+        return { page: 'bizSocial' }
+      case 'inventario':
+        return { page: 'bizInventory' }
+      case 'ordini':
+        return { page: 'bizOrders', id: params.get('id') }
+      case 'help':
+        return { page: 'bizHelp', tab: params.get('tab') ?? 'segnala', order: params.get('ordine') }
+    }
+  }
   if (parts[0] === 'business' && parts[1] === 'session' && parts.length === 3) {
     return { page: 'businessSession', id: parts[2] }
   }
@@ -163,7 +200,8 @@ export function useTitle(title: string | undefined, description?: string) {
       route.page !== 'search' &&
       route.page !== 'missing' &&
       route.page !== 'collection' &&
-      route.page !== 'businessSession'
+      route.page !== 'businessSession' &&
+      !route.page.startsWith('biz')
     setMeta(
       'link[rel="canonical"]',
       () => Object.assign(document.createElement('link'), { rel: 'canonical' }),

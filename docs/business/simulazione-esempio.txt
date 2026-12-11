@@ -1,0 +1,60 @@
+
+[ 0.05s] 1. Collegamento al gestionale
+         Tabelle lette: 6. Mappatura proposta e attivata:
+         articoli → articoli (giacenza calcolata dal gestionale: Cardoscope non la sovrascrive)
+         movimenti → movimenti_magazzino, documenti → documenti, righe → righe_documento (per id documento)
+         Password cifrata nel database di Cardoscope; nelle risposte compare solo "impostata".
+
+[ 0.10s] 2. Acquisto di una collezione da un privato
+         6 carte diverse, 15 pezzi scansionati in serie; valore di listino 91,30 €.
+         Pagati 55,00 €: documento A-2026-000001, costo ripartito sulle carte in proporzione al valore (somma al centesimo).
+         gestionale: 8 scritture in 22 ms
+         nel gestionale: POKEMON-DEMO-125-IT-EX-N  giacenza 1  costo medio 27.11 €
+         nel gestionale: POKEMON-DEMO-151-IT-NM-N  giacenza 1  costo medio 6.63 €
+         nel gestionale: POKEMON-DEMO-057-IT-NM-N  giacenza 2  costo medio 5.42 €
+
+[ 0.12s] 3. Prezzi di vendita
+         Charizard ex: 48,00 € (40 giorni fa), poi 46,00 € (12 giorni fa): lo storico serve per gli sconti.
+         gestionale: 2 scritture in 11 ms
+
+[ 0.14s] 4. Vendita al banco
+         Scontrino V-2026-000001: 1 Pikachu ex a 9,50 € e 4 Sprigatito a 0,50 €. Magazzino scalato subito.
+         gestionale: 4 scritture in 15 ms
+
+[ 0.17s] 5. Ordine da eBay
+         Letto con la Fulfillment API: 1 nuovo, pagato. Ordine V-2026-000002: Charizard ex 46,00 € + spedizione 3,90 €, commissioni eBay 6,43 € (dati di eBay).
+         Quantità aggiornate su eBay per 1 articoli (bulk_update_price_quantity).
+         gestionale: 2 scritture in 12 ms
+
+[ 0.17s] 6. Spedizione e tracking
+         Numero RR123456789IT inviato a eBay (createShippingFulfillment). Link per il cliente: https://t.17track.net/it#nums=RR123456789IT
+         Il servizio di tracking ha mandato 3 eventi all'indirizzo segreto del negozio: stato ordine "consegnato".
+
+[ 0.20s] 7. Ordini Cardmarket da file
+         Importati 2 ordini dal file scaricato da Cardmarket (niente API: Cardmarket non la concede a software di terzi).
+         gestionale: 6 scritture in 16 ms
+
+[ 0.22s] 8. Contestazione
+         C-2026-000001 "Condizione peggiore di quella indicata" sull'ordine eBay: foto chieste, accordo per un rimborso parziale di 8,00 €.
+         Nota di credito scritta nel gestionale; la carta resta al cliente (nessun movimento di magazzino).
+         gestionale: 1 scritture in 9 ms
+
+[ 0.24s] 9. Il gestionale non risponde
+         Vendita di Mew ex al banco mentre il gestionale è spento: gestionale: 0 scritture in 1 ms, 1 rimandate; 3 eventi in coda, nell'ordine.
+         Il gestionale torna: al tentativo successivo la coda si svuota (3 scritture), senza doppioni.
+
+[ 0.30s] 10. Storia Instagram "Nuovi arrivi", stile Energico
+         Controllo regole: nessun blocco; immagine 1080x1920 disegnata da Cardoscope.
+         Pubblicata (simulazione): stato pubblicato. Dopo 20 ore (numeri simulati, non previsioni):
+         visualizzazioni 500, copertura 400, risposte 5, condivisioni 8, interazioni 13
+
+[ 0.31s] 11. Report del giorno
+         ebay        ordini 1  incasso 46,00 €  costo 27,11 €  commissioni 6,43 €  rimborsi 8,00 €  margine 4,46 €
+         banco       ordini 2  incasso 22,50 €  costo 13,01 €  commissioni 0,00 €  rimborsi 0,00 €  margine 9,49 €
+         cardmarket  ordini 2  incasso 7,70 €  costo 4,39 €  commissioni 0,39 €  rimborsi 0,00 €  margine 2,92 €
+         TOTALE      ordini 5  incasso 76,20 €  margine dopo commissioni e rimborsi 16,87 €
+         Base del regime del margine (vendite nette - costo d'acquisto, senza commissioni): 23,69 €, da passare al commercialista
+         Magazzino: 5 carte, valore a costo 10,48 €, a prezzo di vendita 17,40 €
+         Gestionale: 7 documenti e 13 movimenti scritti; differenze di giacenza: 0; ritardo medio di scrittura 18 ms.
+
+Negozio di prova cancellato (--keep per tenerlo). I dati scritti nel gestionale di esempio restano lì da guardare.
