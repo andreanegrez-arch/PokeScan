@@ -428,6 +428,51 @@ test('eBay account deletion: challenge answer and data removed', function () use
         bx_ebay_deletion_challenge('abc'), 'challenge');
     eq(1, bx_ebay_deletion(['notification' => ['data' => ['username' => 'collezionista_bg']]]), 'buyer name removed');
 });
+test('market prices: trend and low per variant, latest guide row, other games, delisted', function () use ($shop, $user) {
+    db()->exec("DELETE FROM cardmarket_prices WHERE id_product BETWEEN 990001 AND 990009");
+    db()->exec("DELETE FROM game_prices WHERE id_product BETWEEN 990001 AND 990009");
+    db()->exec("DELETE FROM cards WHERE card_id LIKE 'tst-mk%'");
+    $add = [['tst-mk1', 990001, 'pokemon'], ['tst-mk2', 990002, 'pokemon'], ['tst-mk3', 990003, 'pokemon'], ['tst-mk4', 990004, 'magic']];
+    foreach ($add as [$id, $product, $game]) {
+        run("INSERT INTO cards (card_id, set_id, local_number, game, cardmarket_id) VALUES (?, 'tst', ?, ?, ?)", [$id, 'M' . $product, $game, $product]);
+    }
+    // an old row and a newer one: the newer wins
+    run("INSERT INTO cardmarket_prices (id_product, snapshot_date, trend, low, trend_holo, low_holo) VALUES (990001, '2026-12-01', 40.00, 30.00, 60.00, 50.00)");
+    run("INSERT INTO cardmarket_prices (id_product, snapshot_date, trend, low, trend_holo, low_holo) VALUES (990001, '2026-12-10', 46.00, 38.50, 61.20, 52.00)");
+    run("INSERT INTO cardmarket_prices (id_product, snapshot_date, trend_holo, low_holo) VALUES (990002, '2026-12-10', 12.30, 9.99)");  // holo only
+    run("INSERT INTO cardmarket_prices (id_product, snapshot_date, trend, low, listed) VALUES (990003, '2026-12-10', 5.00, 4.00, false)");  // no longer listed
+    run("INSERT INTO game_prices (game, id_product, snapshot_date, trend, low) VALUES ('magic', 990004, '2026-12-10', 3.20, 2.75)");
+    eq(['trend' => 4600, 'low' => 3850], business_market_price('tst-mk1', 'normal'), 'normal');
+    eq(['trend' => 6120, 'low' => 5200], business_market_price('tst-mk1', 'reverse'), 'reverse');
+    eq(['trend' => 1230, 'low' => 999], business_market_price('tst-mk2', 'normal'), 'holo only');
+    eq(['trend' => null, 'low' => null], business_market_price('tst-mk3', 'normal'), 'delisted');
+    eq(['trend' => 320, 'low' => 275], business_market_price('tst-mk4', 'normal'), 'other game');
+    eq(['trend' => null, 'low' => null], business_market_price('tst-nope', 'normal'), 'unknown card');
+    eq(4600, business_proposed_price(['trend' => 4600, 'low' => 3850], 'trend'), 'rule trend');
+    eq(3850, business_proposed_price(['trend' => 4600, 'low' => 3850], 'low'), 'rule low');
+    eq(null, business_proposed_price(['trend' => 4600, 'low' => 3850], 'none'), 'rule none');
+    eq('trend', business_price_rule($shop), 'default rule');
+    bx_set_setting($shop['id'], 'price_rule', 'low');
+    eq('low', business_price_rule($shop), 'saved rule');
+    bx_set_setting($shop['id'], 'price_rule', 'trend');
+
+    $sid = 'test' . substr(bin2hex(random_bytes(10)), 0, 20);
+    run("INSERT INTO biz_sessions (id, shop_id, name, game, created_at) VALUES (?, ?, 'Prezzi', 'pokemon', ?)", [$sid, $shop['id'], time()]);
+    run("INSERT INTO biz_items (id, session_id, card_id, variant, quantity, price_cents, created_at) VALUES ('testi1', ?, 'tst-mk1', 'reverse', 2, NULL, 1)", [$sid]);
+    run("INSERT INTO biz_items (id, session_id, card_id, variant, quantity, price_cents, created_at) VALUES ('testi2', ?, 'tst-mk4', 'normal', 1, 350, 2)", [$sid]);
+    $rows = business_export_rows($sid);
+    $out = array_map('business_item_out', $rows);
+    eq([61.2, 52.0], [$out[0]['trend'], $out[0]['low']], 'line 1 market');
+    eq([3.2, 2.75, 3.5], [$out[1]['trend'], $out[1]['low'], $out[1]['price']], 'line 2 market and own price');
+    [$header, $lines] = business_export_table($rows, 'csv');
+    $at = array_flip($header);
+    eq(['', '61.20', '52.00'], [$lines[0][$at['price_eur']], $lines[0][$at['trend_eur']], $lines[0][$at['low_eur']]], 'csv line 1');
+    eq('3.50', $lines[1][$at['price_eur']], 'csv line 2 price');
+    [$cmHeader] = business_export_table($rows, 'cardmarket');
+    ok(!in_array('trend_eur', $cmHeader, true), 'Cardmarket upload format unchanged');
+    run('DELETE FROM biz_sessions WHERE id = ?', [$sid]);
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

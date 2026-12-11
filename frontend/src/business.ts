@@ -54,6 +54,9 @@ export type BizItem = {
   condition: Condition | null
   quantity: number
   price: number | null
+  /** Today's Cardmarket trend and low of the line's variant, in EUR. */
+  trend: number | null
+  low: number | null
   created_at: number
   name: string | null
   set_name: string | null
@@ -178,8 +181,21 @@ export function openSession(name: string, game: string) {
   return request<BizSession>('POST', '/business/sessions', { name, game })
 }
 
+export type PriceRule = 'trend' | 'low' | 'none'
+
 export function getSession(id: string) {
-  return request<BizSession & { items: BizItem[] }>('GET', `/business/sessions/${id}`)
+  return request<BizSession & { items: BizItem[]; price_rule: PriceRule; prices_date: string | null }>(
+    'GET',
+    `/business/sessions/${id}`,
+  )
+}
+
+export function setPriceRule(rule: PriceRule) {
+  return request<{ price_rule: PriceRule }>('PUT', '/business/price-rule', { rule })
+}
+
+export function fillPrices(sessionId: string, rule: 'trend' | 'low') {
+  return request<{ filled: number; session: BizSession }>('POST', `/business/sessions/${sessionId}/fill-prices`, { rule })
 }
 
 export function addItems(sessionId: string, items: NewItem[]) {

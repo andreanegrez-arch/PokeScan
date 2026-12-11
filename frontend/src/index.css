@@ -2761,3 +2761,26 @@ nav a[aria-current='page'] {
 @media (max-width: 720px) {
   body[data-section='business'] .topbar nav { display: none; }
 }
+
+/* Market prices in a session: read-only, right-aligned next to the shop's price */
+.biz-table td.biz-market {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.biz-prices select {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+
+.quick-side .small {
+  display: block;
+  color: var(--muted);
+}

@@ -28,9 +28,13 @@ Un modello unico per ogni gioco (vedi `multi-gioco.md`): Pokémon (attivo), Magi
 - "Scansiona in serie" apre la scansione in serie con `?session=ID`: le carte riconosciute si aggiungono alla sessione con un pulsante.
 - Ogni riga: carta, quantità, lingua, versione (normale, reverse, foil), condizione (scala Cardmarket), prezzo. Modificabile finché la sessione è aperta.
 - Chiusa = in sola lettura; si può riaprire. Solo il titolare la elimina.
+- **Prezzi di mercato per riga**: trend e minimo Cardmarket della versione della riga (reverse e foil leggono le colonne holo), presi dall'ultimo listino salvato (`cardmarket_prices` per Pokémon, `game_prices` per gli altri giochi). Un prodotto non più nel listino non ha prezzo. Il minimo è l'offerta più bassa su tutte le lingue e condizioni: è un riferimento, non il prezzo di una carta NM italiana.
+- **Prezzo proposto**: il titolare sceglie trend, minimo o nessuno (`PUT /business/price-rule`, salvato in `biz_settings`, predefinito trend). Le carte nuove senza prezzo prendono quel valore; "Metti il trend/minimo dove manca il prezzo" (`POST /business/sessions/{id}/fill-prices`) completa le righe già presenti. Il prezzo resta modificabile.
+- La scansione in serie mostra trend e minimo di ogni carta riconosciuta.
+- Nel carico in magazzino di una collezione, una riga senza prezzo pesa con il trend del giorno.
 
 ### Esportazioni
-- **CSV** completo (sempre): carta, set, numero, codice stampato, versione, lingua, condizione, quantità, prezzo, idProduct Cardmarket.
+- **CSV** completo (sempre): carta, set, numero, codice stampato, versione, lingua, condizione, quantità, prezzo, trend e minimo Cardmarket (`trend_eur`, `low_eur`), idProduct Cardmarket.
 - **Cardmarket** (Pro): `idProduct, Count, Language, Condition, isFoil, isSigned, isPlayset, isAltered, Price, Comments`.
 - **CardTrader** (Pro): `Quantity, Name, Expansion code, Collector number, Language, Condition, Foil, Price`.
 - I due formati seguono le pagine di caricamento dei siti ma vanno **provati con un caricamento piccolo** prima di prometterli ai negozi.

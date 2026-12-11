@@ -21,6 +21,7 @@ import {
   guideBox,
   look,
   setItemQuantity,
+  lowOf,
   trendOf,
   useQuickScan,
   type QuickItem,
@@ -451,7 +452,12 @@ function QuickRow({ item }: { item: QuickItem }) {
       <div className="quick-side">
         {item.status === 'matched' && card && (
           <>
-            <b>{trendOf(card) != null ? formatEuro(t, trendOf(card)!) : '—'}</b>
+            <b title={t.trend}>{trendOf(card) != null ? formatEuro(t, trendOf(card)!) : '—'}</b>
+            {lowOf(card) != null && (
+              <span className="small">
+                {t.low} {formatEuro(t, lowOf(card)!)}
+              </span>
+            )}
             <div className="quick-quantity">
               <button
                 type="button"

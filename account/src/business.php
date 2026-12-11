@@ -19,6 +19,8 @@
 //   PATCH  /business/items/{id}   {quantity, condition, price, variant, lang}
 //   DELETE /business/items/{id}
 //   GET    /business/sessions/{id}/export?format=csv|cardmarket|cardtrader
+//   POST   /business/sessions/{id}/fill-prices {rule}  proposed price on lines without one
+//   PUT    /business/price-rule   {rule}        trend | low | none, for new cards (owner)
 //   POST   /business/subscription/webhook       RevenueCat (stores) and, later, Stripe
 //   ...and stock, sales, orders, channels, gestionale, social, Help: see biz/routes.php
 //
@@ -35,6 +37,73 @@ const BIZ_ITEMS_PER_REQUEST = 200;
 const BIZ_GAMES = ['pokemon', 'magic', 'yugioh', 'onepiece', 'dragonball'];
 const BIZ_LANGS = ['it', 'en', 'de', 'fr', 'es', 'pt', 'ja', 'ko', 'zh'];
 const BIZ_CONDITIONS = ['mint', 'near_mint', 'excellent', 'good', 'light_played', 'played', 'poor'];
+/** Which market price becomes the proposed price of a new line: Cardmarket trend, Cardmarket low, or none. */
+const BIZ_PRICE_RULES = ['trend', 'low', 'none'];
+
+/**
+ * The latest Cardmarket price guide row of a card (alias c), from the
+ * Pokémon table or the other games' table. A product the guide no longer
+ * lists has no market price. {v} is the SQL expression of the line's variant:
+ * reverse and foil read the *_holo columns; normal falls back to them when
+ * the guide has only those (a card printed only as holo).
+ */
+const BIZ_MARKET_JOIN = <<<SQL
+    LEFT JOIN LATERAL (
+        SELECT p.trend, p.low, p.trend_holo, p.low_holo, p.listed FROM cardmarket_prices p
+        WHERE c.game = 'pokemon' AND p.id_product = c.cardmarket_id
+        ORDER BY p.snapshot_date DESC LIMIT 1
+    ) pk ON true
+    LEFT JOIN LATERAL (
+        SELECT p.trend, p.low, p.trend_holo, p.low_holo, p.listed FROM game_prices p
+        WHERE c.game <> 'pokemon' AND p.game = c.game AND p.id_product = c.cardmarket_id
+        ORDER BY p.snapshot_date DESC LIMIT 1
+    ) gp ON true
+    SQL;
+
+function business_market_columns(string $variant): string
+{
+    $pick = fn (string $col) => "CASE WHEN COALESCE(pk.listed, gp.listed) THEN round(100 * (CASE WHEN $variant IN ('reverse', 'foil')
+        THEN COALESCE(pk.{$col}_holo, gp.{$col}_holo)
+        ELSE COALESCE(pk.$col, gp.$col, pk.{$col}_holo, gp.{$col}_holo) END))::int END";
+    return $pick('trend') . ' AS market_trend_cents, ' . $pick('low') . ' AS market_low_cents';
+}
+
+/** Trend and low of one card and variant in cents, null when the guide has none. */
+function business_market_price(string $cardId, string $variant): array
+{
+    $found = row(
+        'SELECT ' . business_market_columns('x.v') . ' FROM (SELECT CAST(? AS TEXT) AS v) x CROSS JOIN cards c '
+            . BIZ_MARKET_JOIN . ' WHERE c.card_id = ?',
+        [$variant, $cardId],
+    );
+    return [
+        'trend' => isset($found['market_trend_cents']) ? (int) $found['market_trend_cents'] : null,
+        'low' => isset($found['market_low_cents']) ? (int) $found['market_low_cents'] : null,
+    ];
+}
+
+/** The proposed price in cents for a rule, or null. */
+function business_proposed_price(array $market, string $rule): ?int
+{
+    return match ($rule) {
+        'trend' => $market['trend'],
+        'low' => $market['low'],
+        default => null,
+    };
+}
+
+function business_price_rule(array $shop): string
+{
+    $rule = bx_setting($shop['id'], 'price_rule', 'trend');
+    return in_array($rule, BIZ_PRICE_RULES, true) ? $rule : 'trend';
+}
+
+/** Day of the latest saved price guide (Pokémon), shown as "prices of". */
+function business_prices_date(): ?string
+{
+    $found = row('SELECT max(snapshot_date)::text AS day FROM price_guide_runs');
+    return $found['day'] ?? null;
+}
 
 /**
  * Plans and their limits, in one place. null = no limit. The scan limit of
@@ -402,6 +471,8 @@ function business_item_out(array $item): array
         'condition' => $item['card_condition'],
         'quantity' => (int) $item['quantity'],
         'price' => $item['price_cents'] === null ? null : ((int) $item['price_cents']) / 100,
+        'trend' => isset($item['market_trend_cents']) ? bx_eur((int) $item['market_trend_cents']) : null,
+        'low' => isset($item['market_low_cents']) ? bx_eur((int) $item['market_low_cents']) : null,
         'created_at' => (int) $item['created_at'],
         'name' => $item['name'] ?? null,
         'set_name' => $item['set_name'] ?? null,
@@ -442,8 +513,12 @@ function business_get_session(string $id): never
 {
     [, $shop] = business_member();
     $session = business_session($shop, $id);
-    $items = array_reverse(business_export_rows($id));  // newest first, with the catalog's names
-    json_answer(200, business_session_out($session) + ['items' => array_map('business_item_out', $items)]);
+    $items = array_reverse(business_export_rows($id));  // newest first, with the catalog's names and prices
+    json_answer(200, business_session_out($session) + [
+        'items' => array_map('business_item_out', $items),
+        'price_rule' => business_price_rule($shop),
+        'prices_date' => business_prices_date(),
+    ]);
 }
 
 /** Validates one card line of a request; returns its column values. */
@@ -511,6 +586,12 @@ function business_add_items(string $id): never
     $count = (int) row('SELECT COUNT(*) AS n FROM biz_items WHERE session_id = ?', [$id])['n'];
     if ($limit !== null && $count + count($rows) > $limit) {
         throw new HttpError(402, 'Your plan allows fewer cards per session.', ['field' => 'plan']);
+    }
+    $rule = business_price_rule($shop);
+    foreach ($rows as $i => $values) {
+        if ($values['price_cents'] === null && $rule !== 'none') {
+            $rows[$i]['price_cents'] = business_proposed_price(business_market_price($values['card_id'], $values['variant']), $rule);
+        }
     }
     $now = time();
     $db = db();
@@ -609,11 +690,11 @@ const LANG_NAMES = ['it' => 'Italian', 'en' => 'English', 'de' => 'German', 'fr'
 function business_export_rows(string $sessionId): array
 {
     $statement = db()->prepare(
-        "SELECT i.*, c.cardmarket_id, c.local_number, c.printed_code, c.set_id,
+        "SELECT i.*, c.cardmarket_id, c.local_number, c.printed_code, c.set_id, " . business_market_columns('i.variant') . ",
                 (SELECT t.name FROM card_translations t WHERE t.card_id = i.card_id ORDER BY t.lang = 'en' DESC LIMIT 1) AS name,
                 (SELECT t.name FROM set_translations t WHERE t.set_id = c.set_id ORDER BY t.lang = 'en' DESC LIMIT 1) AS set_name,
                 (SELECT s.abbreviation FROM sets s WHERE s.set_id = c.set_id) AS set_code
-         FROM biz_items i LEFT JOIN cards c ON c.card_id = i.card_id
+         FROM biz_items i LEFT JOIN cards c ON c.card_id = i.card_id " . BIZ_MARKET_JOIN . "
          WHERE i.session_id = ? ORDER BY i.created_at, i.id"
     );
     $statement->execute([$sessionId]);
@@ -623,7 +704,8 @@ function business_export_rows(string $sessionId): array
 /** @return array{0: list<string>, 1: list<list<mixed>>} header and lines */
 function business_export_table(array $rows, string $format): array
 {
-    $price = fn ($r) => $r['price_cents'] === null ? '' : number_format(((int) $r['price_cents']) / 100, 2, '.', '');
+    $cents = fn ($v) => $v === null ? '' : number_format(((int) $v) / 100, 2, '.', '');
+    $price = fn ($r) => $cents($r['price_cents']);
     return match ($format) {
         'cardmarket' => [
             ['idProduct', 'Count', 'Language', 'Condition', 'isFoil', 'isSigned', 'isPlayset', 'isAltered', 'Price', 'Comments'],
@@ -645,14 +727,49 @@ function business_export_table(array $rows, string $format): array
         ],
         default => [
             ['card_id', 'name', 'set', 'set_code', 'number', 'printed_code', 'variant', 'language', 'condition',
-             'quantity', 'price_eur', 'cardmarket_id'],
+             'quantity', 'price_eur', 'trend_eur', 'low_eur', 'cardmarket_id'],
             array_map(fn ($r) => [
                 $r['card_id'], $r['name'] ?? '', $r['set_name'] ?? '', $r['set_code'] ?? '', $r['local_number'] ?? '',
                 $r['printed_code'] ?? '', $r['variant'], $r['lang'], $r['card_condition'] ?? '',
-                (int) $r['quantity'], $price($r), $r['cardmarket_id'] ?? '',
+                (int) $r['quantity'], $price($r), $cents($r['market_trend_cents'] ?? null), $cents($r['market_low_cents'] ?? null),
+                $r['cardmarket_id'] ?? '',
             ], $rows),
         ],
     };
+}
+
+/** Puts the proposed price on the open session's lines that have none. */
+function business_fill_prices(string $id): never
+{
+    [, $shop] = business_member();
+    $session = business_session($shop, $id);
+    if ($session['closed_at'] !== null) {
+        throw new HttpError(409, 'The session is closed.');
+    }
+    $rule = (string) (json_body()['rule'] ?? business_price_rule($shop));
+    if (!in_array($rule, ['trend', 'low'], true)) {
+        throw new HttpError(422, 'Choose trend or low.', ['field' => 'rule']);
+    }
+    $filled = 0;
+    foreach (business_export_rows($id) as $line) {
+        $cents = $line['price_cents'] === null ? ($rule === 'trend' ? $line['market_trend_cents'] : $line['market_low_cents']) : null;
+        if ($cents !== null) {
+            run('UPDATE biz_items SET price_cents = ? WHERE id = ? AND price_cents IS NULL', [(int) $cents, $line['id']]);
+            $filled++;
+        }
+    }
+    json_answer(200, ['filled' => $filled, 'session' => business_session_out($session)]);
+}
+
+function business_set_price_rule(): never
+{
+    [, $shop] = business_member(true);
+    $rule = (string) (json_body()['rule'] ?? '');
+    if (!in_array($rule, BIZ_PRICE_RULES, true)) {
+        throw new HttpError(422, 'Choose trend, low or none.', ['field' => 'rule']);
+    }
+    bx_set_setting($shop['id'], 'price_rule', $rule);
+    json_answer(200, ['price_rule' => $rule]);
 }
 
 function business_export(string $id): never
@@ -752,6 +869,8 @@ function route_business(string $method, string $path): bool
         $method === 'POST' && (bool) preg_match("~^/business/sessions/$id/items$~", $path, $m) => business_add_items($m[1]),
         $method === 'POST' && (bool) preg_match("~^/business/sessions/$id/(close|reopen)$~", $path, $m) => business_change_session($m[1], $m[2]),
         $method === 'GET' && (bool) preg_match("~^/business/sessions/$id/export$~", $path, $m) => business_export($m[1]),
+        $method === 'POST' && (bool) preg_match("~^/business/sessions/$id/fill-prices$~", $path, $m) => business_fill_prices($m[1]),
+        $method === 'PUT' && $path === '/business/price-rule' => business_set_price_rule(),
         $method === 'PATCH' && (bool) preg_match("~^/business/items/$id$~", $path, $m) => business_update_item($m[1]),
         $method === 'DELETE' && (bool) preg_match("~^/business/items/$id$~", $path, $m) => business_delete_item($m[1]),
         $method === 'POST' && $path === '/business/subscription/webhook' => business_subscription_webhook(),

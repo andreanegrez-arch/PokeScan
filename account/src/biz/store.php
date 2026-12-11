@@ -597,7 +597,8 @@ function bx_purchase_from_session(array $shop, array $user, string $sessionId, a
     if ($lines === []) {
         throw new HttpError(422, 'The session has no cards.');
     }
-    $weights = array_map(fn ($l) => (int) ($l['price_cents'] ?? 0) * (int) $l['quantity'], $lines);
+    // Weight of each line: the shop's price, else today's Cardmarket trend.
+    $weights = array_map(fn ($l) => (int) ($l['price_cents'] ?? $l['market_trend_cents'] ?? 0) * (int) $l['quantity'], $lines);
     $lineTotals = bx_allocate($total, $weights);
 
     return bx_tx(function () use ($shop, $user, $sessionId, $session, $total, $sellerKind, $sellerName, $private, $regime, $lines, $lineTotals, $body) {

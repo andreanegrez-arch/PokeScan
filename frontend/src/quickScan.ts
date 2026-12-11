@@ -154,6 +154,11 @@ export function trendOf(card: CardDetail): number | null {
   return card.prices?.normal?.trend ?? card.prices?.reverse?.trend ?? null
 }
 
+/** Cardmarket low (cheapest offer) of the same version trendOf reads. */
+export function lowOf(card: CardDetail): number | null {
+  return card.prices?.normal?.trend != null ? card.prices.normal.low ?? null : card.prices?.reverse?.low ?? null
+}
+
 // --- Watching the camera ----------------------------------------------------
 //
 // The page looks at the video a few times a second, small and in gray, and

@@ -8,25 +8,31 @@ import {
   deleteItem,
   deleteSession,
   exportUrl,
+  fillPrices,
   getSession,
+  setPriceRule,
   updateItem,
   useBusiness,
   type BizItem,
   type BizSession,
   type BizVariant,
+  type PriceRule,
 } from '../business'
 import { LANG_LABELS, useBusinessStrings } from '../businessStrings'
 import { CONDITION_SCALE } from '../i18n'
 import { navigate, paths, useTitle } from '../router'
 import { businessError } from './BusinessPage'
 
-type Loaded = BizSession & { items: BizItem[] }
+type Loaded = BizSession & { items: BizItem[]; price_rule: PriceRule; prices_date: string | null }
+
+const euro = (value: number | null) => (value == null ? '—' : value.toFixed(2).replace('.', ',') + ' €')
 
 export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
   const { b } = useBusinessStrings()
   const business = useBusiness()
   const [session, setSession] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   useTitle(session?.name ?? b.title)
 
   const load = useCallback(async () => {
@@ -53,6 +59,7 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
 
   async function act(action: () => Promise<unknown>) {
     setError(null)
+    setNotice(null)
     try {
       await action()
       await load()
@@ -122,6 +129,44 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
             <p className="small">{b.exportNote}</p>
           </section>
 
+          <section className="panel biz-card biz-prices" aria-labelledby="biz-prices-title">
+            <h2 id="biz-prices-title">{b.priceRule}</h2>
+            <div className="biz-actions">
+              <select
+                aria-label={b.priceRule}
+                value={session.price_rule}
+                disabled={shop.role !== 'owner'}
+                onChange={(event) => {
+                  const rule = event.target.value as PriceRule
+                  void act(() => setPriceRule(rule))
+                }}
+              >
+                {(Object.keys(b.priceRules) as PriceRule[]).map((rule) => (
+                  <option key={rule} value={rule}>
+                    {b.priceRules[rule]}
+                  </option>
+                ))}
+              </select>
+              {!closed && session.price_rule !== 'none' && session.items.some((item) => item.price == null) && (
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={() => {
+                    const rule = session.price_rule as 'trend' | 'low'
+                    void act(async () => {
+                      const { filled } = await fillPrices(session.id, rule)
+                      setNotice(b.filled(filled))
+                    })
+                  }}
+                >
+                  {b.fillPrices(b.priceRules[session.price_rule])}
+                </button>
+              )}
+            </div>
+            {shop.role !== 'owner' && <p className="small">{b.ownerOnlyRule}</p>}
+            <p className="small">{b.marketNote(session.prices_date)}</p>
+          </section>
+
           {closed && <p className="muted">{b.closedNote}</p>}
           {session.items.length === 0 ? (
             <p className="muted">{b.itemsEmpty}</p>
@@ -135,6 +180,8 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
                     <th scope="col">{b.language}</th>
                     <th scope="col">{b.version}</th>
                     <th scope="col">{b.condition}</th>
+                    <th scope="col">{b.trend}</th>
+                    <th scope="col">{b.low}</th>
                     <th scope="col">{b.price}</th>
                     <th scope="col">
                       <span className="visually-hidden">{b.removeLine}</span>
@@ -156,6 +203,11 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
             </div>
           )}
         </>
+      )}
+      {notice && (
+        <p className="muted" role="status">
+          {notice}
+        </p>
       )}
       {error && (
         <p className="error" role="alert">
@@ -181,6 +233,7 @@ function ItemRow({
 }) {
   const { b } = useBusinessStrings()
   const [price, setPrice] = useState(item.price == null ? '' : String(item.price))
+  useEffect(() => setPrice(item.price == null ? '' : String(item.price)), [item.price])
   const label = item.name ?? item.card_id
 
   function savePrice() {
@@ -260,10 +313,13 @@ function ItemRow({
           ))}
         </select>
       </td>
+      <td className="biz-market">{euro(item.trend)}</td>
+      <td className="biz-market">{euro(item.low)}</td>
       <td>
         <input
           inputMode="decimal"
           aria-label={`${b.price}: ${label}`}
+          placeholder={item.trend == null ? undefined : String(item.trend)}
           value={price}
           disabled={disabled}
           onChange={(event) => setPrice(event.target.value)}

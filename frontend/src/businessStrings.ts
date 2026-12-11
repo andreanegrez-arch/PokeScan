@@ -1,6 +1,6 @@
 // Texts of Cardoscope Business (shop, staff, sessions, exports), in Italian and English.
 // Kept apart from i18n.ts so that the consumer app's strings stay as they are.
-import type { ExportFormat, Plan } from './business'
+import type { ExportFormat, Plan, PriceRule } from './business'
 import { useLang } from './i18n'
 
 const it = {
@@ -71,6 +71,15 @@ const it = {
   condition: 'Condizione',
   conditionNone: '—',
   price: 'Prezzo €',
+  trend: 'Trend',
+  low: 'Minimo',
+  marketNote: (date: string | null) =>
+    `Trend e minimo dal listino pubblico di Cardmarket${date ? ` del ${date}` : ''}. Il minimo è l’offerta più bassa su tutte le lingue e condizioni: usalo come riferimento.`,
+  priceRule: 'Prezzo proposto per le carte nuove',
+  priceRules: { trend: 'Trend', low: 'Minimo', none: 'Nessuno' } as Record<PriceRule, string>,
+  fillPrices: (rule: string) => `Metti il ${rule.toLowerCase()} dove manca il prezzo`,
+  filled: (n: number) => (n === 1 ? '1 prezzo aggiunto.' : `${n} prezzi aggiunti.`),
+  ownerOnlyRule: 'Solo il titolare cambia il prezzo proposto.',
   removeLine: 'Togli la riga',
   closedNote: 'Sessione chiusa: riaprila per modificarla.',
   quickForSession: (name: string) => `Stai scansionando per la sessione “${name}”.`,
@@ -158,6 +167,15 @@ const en: BusinessStrings = {
   condition: 'Condition',
   conditionNone: '—',
   price: 'Price €',
+  trend: 'Trend',
+  low: 'Low',
+  marketNote: (date: string | null) =>
+    `Trend and low from Cardmarket’s public price guide${date ? ` of ${date}` : ''}. Low is the cheapest offer across all languages and conditions: use it as a reference.`,
+  priceRule: 'Proposed price for new cards',
+  priceRules: { trend: 'Trend', low: 'Low', none: 'None' },
+  fillPrices: (rule: string) => `Use the ${rule.toLowerCase()} where the price is missing`,
+  filled: (n: number) => (n === 1 ? '1 price added.' : `${n} prices added.`),
+  ownerOnlyRule: 'Only the owner changes the proposed price.',
   removeLine: 'Remove the line',
   closedNote: 'Session closed: reopen it to make changes.',
   quickForSession: (name: string) => `You are scanning for the session “${name}”.`,
