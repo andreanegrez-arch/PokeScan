@@ -298,3 +298,15 @@ root@vmi3813282:/opt/pokescan# openssl rand -base64 32
 
 Simulazione completa su un database di prova (non quello di produzione): vedi
 `docs/business/vendite-gestionale-social.md`, sezione "Prove".
+
+
+## Set giapponesi e nomi italiani EX–HGSS
+
+L'import del catalogo del lunedì scarica anche i set giapponesi (`region = 'ja'`, id con `ja:`) e alla fine ricava i nomi mancanti (`jobs/derived_names.py`). Dopo l'aggiornamento, una volta sola:
+
+1. rileggere lo schema (colonne `sets.region` e `card_translations.origin`; si può rifare, non tocca i dati):
+   `docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan < db/schema.sql`
+2. lanciare l'import a mano invece di aspettare lunedì (la prima volta legge circa 13.000 pagine di carte giapponesi: 10–20 minuti):
+   `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.import_catalog`
+
+Solo i nomi, senza reimportare: `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.derived_names`.

@@ -36,8 +36,10 @@ CROSS JOIN LATERAL (
     SELECT t.name FROM card_translations t WHERE t.card_id = c.card_id
     ORDER BY t.lang = %(lang)s DESC, t.lang = 'en' DESC LIMIT 1
 ) card_name
+-- Japanese sets have a Japanese name only: marked (JP) so the two are not confused.
 CROSS JOIN LATERAL (
-    SELECT t.name FROM set_translations t WHERE t.set_id = c.set_id
+    SELECT t.name || CASE WHEN s.region = 'ja' THEN ' (JP)' ELSE '' END AS name
+    FROM set_translations t WHERE t.set_id = c.set_id
     ORDER BY t.lang = %(lang)s DESC, t.lang = 'en' DESC LIMIT 1
 ) set_name
 LEFT JOIN LATERAL (
@@ -77,9 +79,13 @@ JOIN sets s ON s.set_id = c.set_id
 ORDER BY found.rank
 """
 
+# International sets first, then the Japanese ones (left out for the scan:
+# their numbers would be taken for an international card's).
 FIND_BY_CODE = f"""
 SELECT c.card_id,
-       row_number() OVER (ORDER BY s.release_date DESC NULLS LAST, c.card_id) AS rank
+       row_number() OVER (
+           ORDER BY s.region = 'intl' DESC, s.release_date DESC NULLS LAST, c.card_id
+       ) AS rank
 FROM cards c
 JOIN sets s ON s.set_id = c.set_id
 WHERE {NUMBER_WITHOUT_ZEROS.format("c.local_number")}
@@ -87,6 +93,7 @@ WHERE {NUMBER_WITHOUT_ZEROS.format("c.local_number")}
   AND (%(set_code)s::text IS NULL OR upper(s.abbreviation) = %(set_code)s::text)
   AND (%(total)s::int IS NULL OR s.official_count = %(total)s::int)
   AND c.game = 'pokemon'  -- other games: Cardoscope Business, see app/games
+  AND (s.region = 'intl' OR NOT %(intl_only)s)
 ORDER BY rank
 LIMIT %(limit)s
 """
@@ -96,7 +103,8 @@ LIMIT %(limit)s
 FIND_BY_NAME = """
 SELECT m.card_id,
        row_number() OVER (
-           ORDER BY m.exact DESC, m.starts DESC, s.release_date DESC NULLS LAST, m.card_id
+           ORDER BY m.exact DESC, m.starts DESC, s.region = 'intl' DESC,
+                    s.release_date DESC NULLS LAST, m.card_id
        ) AS rank
 FROM (
     SELECT t.card_id,
@@ -168,10 +176,12 @@ def _summaries(
 
 
 def search_by_code(
-    conn: psycopg.Connection, code: CollectorCode, lang: Lang, limit: int
+    conn: psycopg.Connection, code: CollectorCode, lang: Lang, limit: int,
+    intl_only: bool = False,
 ) -> list[CardSummary]:
     """Cards with this code. 'SVI025' is read as typed first (a promo number),
-    and only if no card has it, as set SVI + number 025."""
+    and only if no card has it, as set SVI + number 025. The scan asks for
+    international sets only (intl_only)."""
     for variant in code_variants(code):
         params = {
             "number": variant.number,
@@ -179,6 +189,7 @@ def search_by_code(
             "total": total_count(variant),
             "lang": lang,
             "limit": limit,
+            "intl_only": intl_only,
         }
         if results := _summaries(conn, FIND_BY_CODE, params):
             return results

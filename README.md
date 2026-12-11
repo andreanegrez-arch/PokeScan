@@ -474,7 +474,29 @@ the backend. After changing `backend/app/schemas.py`, start the backend and run
 ### Catalog import
 
 Imports every Pokémon TCG set and card from [TCGdex](https://tcgdex.dev), in
-English and Italian. Pokémon TCG Pocket (digital only) is left out.
+English and Italian, and the Japanese sets in Japanese. Pokémon TCG Pocket
+(digital only) is left out.
+
+- **Japanese sets** (218 sets, about 13,200 cards, 83% linked to Cardmarket)
+  have `region = 'ja'` and ids prefixed `ja:` (`ja:SV1S`, `ja:SV1S-001`):
+  TCGdex reuses a few international ids for them (`neo1`). TCGdex has most
+  Japanese sets from Scarlet & Violet, Sword & Shield, Sun & Moon and Mega
+  Evolution, a part of the older ones, almost none of Diamond & Pearl to
+  Black & White. They are found by name and by code, after the international
+  sets, with "(JP)" after the set name. The scan's code lookup reads the
+  international sets only: their numbers would be taken for an international
+  card's.
+- **Names worked out** (`python -m jobs.derived_names`, also run at the end of
+  the import; `origin = 'derived'`, a name from TCGdex always replaces it):
+  Italian names of the Pokémon cards of the EX, Diamond & Pearl, Platinum,
+  HeartGold & SoulSilver and Call of Legends series, which TCGdex has none
+  of (about 2,900 of 3,700 cards), as Italian keeps the Pokémon's English
+  names: only a Pokémon's plain name, alone or with ex, δ or ☆. Trainers,
+  Energies, "Team Aqua's" cards, forms and LEGEND halves are left out: their
+  Italian wording changed over the years ("Psychic Energy" was "Energia
+  Psiche" and "Energia Psico"). And English names of Japanese Pokémon cards
+  (about 7,900), so 'Pikachu ex' finds them: the Pokémon's Japanese name,
+  alone or with ex, GX, V, VMAX, VSTAR, δ, or Mega.
 
 | Table | Content |
 |---|---|

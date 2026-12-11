@@ -175,3 +175,18 @@ CREATE TABLE IF NOT EXISTS game_prices (
     PRIMARY KEY (game, id_product, snapshot_date)
 );
 CREATE INDEX IF NOT EXISTS game_prices_date_idx ON game_prices (game, snapshot_date);
+
+-- ---------------------------------------------------------------------------
+-- Japanese sets and names worked out from the catalog (jobs/derived_names.py)
+-- ---------------------------------------------------------------------------
+
+-- 'intl' for the international sets, 'ja' for the Japanese ones (ids
+-- prefixed 'ja:', as TCGdex reuses some international ids, e.g. 'neo1').
+-- The scan's code lookup reads international sets only.
+ALTER TABLE sets ADD COLUMN IF NOT EXISTS region TEXT NOT NULL DEFAULT 'intl';
+
+-- 'tcgdex' for names read from TCGdex; 'derived' for names worked out by
+-- jobs/derived_names.py (Italian names of Pokémon of the EX to HeartGold &
+-- SoulSilver series, English names of Japanese Pokémon cards). A name from
+-- TCGdex always replaces a derived one.
+ALTER TABLE card_translations ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'tcgdex';

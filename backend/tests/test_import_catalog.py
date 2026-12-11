@@ -102,6 +102,30 @@ def test_catalog_skips_pocket_sets_missing_pages_and_duplicate_numbers():
     assert catalog.duplicates == {"sv01-001b"}
 
 
+def test_japanese_sets_get_a_region_and_ids_of_their_own():
+    # TCGdex uses 'neo1' for both the English and the Japanese Neo Genesis.
+    catalog = build_catalog(
+        {
+            ("neo1", "en"): set_page("neo1", "Neo Genesis", [("1", "Ampharos")], serie="neo",
+                                     official=111, abbreviation=None),
+            ("neo1", "ja"): set_page("neo1", "金・銀・新世界へ…", [("1", "デンリュウ")], serie="neo",
+                                     official=96, abbreviation=None),
+        }
+    )
+
+    assert set(catalog.sets) == {"neo1", "ja:neo1"}
+    assert catalog.sets["neo1"][4] == 111 and catalog.sets["neo1"][8] == "intl"
+    assert catalog.sets["ja:neo1"][4] == 96 and catalog.sets["ja:neo1"][8] == "ja"
+    assert catalog.cards == {"neo1-1": ("neo1-1", "neo1", "1"), "ja:neo1-1": ("ja:neo1-1", "ja:neo1", "1")}
+    assert ("ja:neo1-1", "ja", "デンリュウ", None) in catalog.card_translations
+    assert ("ja:neo1", "ja", "金・銀・新世界へ…", "https://assets.tcgdex.net/neo1/logo") in catalog.set_translations
+
+
+def test_card_details_are_saved_under_the_catalog_id():
+    details = card_details(card_page("SV1S-001", from_variants=692967), "ja:SV1S-001")
+    assert details[9:] == (692967, "ja:SV1S-001")
+
+
 def test_cardmarket_id_comes_from_prices_else_from_variants():
     assert cardmarket_id(card_page("sv01-001", id_product=702298)) == 702298
     assert cardmarket_id(card_page("swsh3-136", from_variants=483559)) == 483559
@@ -220,3 +244,35 @@ def test_fixes_correct_cards_already_read(db, monkeypatch):
     assert db.execute(
         "SELECT cardmarket_id FROM cards WHERE card_id = 'sv01-001'"
     ).fetchone()[0] == 999
+
+
+def test_japanese_cards_are_read_in_japanese_under_their_tcgdex_id(db):
+    save_catalog(db, build_catalog({
+        ("SV1S", "ja"): set_page("SV1S", "スカーレットex", [("001", "サボネア")], official=78,
+                                 abbreviation=None),
+        ("sv01", "en"): set_page("sv01", "Scarlet & Violet", [("001", "Sprigatito")]),
+    }))
+    db.commit()
+    db.autocommit = True
+    # A derived English name (jobs/derived_names.py) must not make it read in English.
+    db.execute("INSERT INTO card_translations (card_id, lang, name, origin)"
+               " VALUES ('ja:SV1S-001', 'en', 'Cacnea', 'derived')")
+    api = FakeTCGdex({"SV1S-001": card_page("SV1S-001", from_variants=692967),
+                      "sv01-001": card_page("sv01-001", id_product=702298)})
+
+    assert import_card_details(api, db, lambda done, total: None) == 2
+    assert sorted(api.asked) == ["/en/cards/sv01-001", "/ja/cards/SV1S-001"]
+    assert db.execute(
+        "SELECT s.region, c.cardmarket_id FROM cards c JOIN sets s USING (set_id)"
+        " WHERE c.card_id = 'ja:SV1S-001'"
+    ).fetchone() == ("ja", 692967)
+
+
+def test_a_name_from_tcgdex_replaces_a_derived_one(db):
+    save_catalog(db, two_language_catalog())
+    db.execute("UPDATE card_translations SET origin = 'derived', name = 'old' WHERE card_id = 'sv01-001' AND lang = 'it'")
+    save_catalog(db, two_language_catalog())
+    db.commit()
+    assert db.execute(
+        "SELECT name, origin FROM card_translations WHERE card_id = 'sv01-001' AND lang = 'it'"
+    ).fetchone() == ("Sprigatito", "tcgdex")

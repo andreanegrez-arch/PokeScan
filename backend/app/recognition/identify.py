@@ -265,7 +265,7 @@ def identify(
         name_lines = _name_reader(view, name_region, lines)
         card_view = view if name_region else None  # else the whole photo was read
         for read in reading.codes:
-            candidates = catalog.search_by_code(conn, read, lang, MAX_CANDIDATES)
+            candidates = catalog.search_by_code(conn, read, lang, MAX_CANDIDATES, intl_only=True)
             if not candidates:
                 continue
             code, candidates, confirmed_by = _narrow(conn, read, candidates, reading, name_lines)

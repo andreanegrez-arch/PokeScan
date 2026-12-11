@@ -1,12 +1,17 @@
 """Import the card catalog from TCGdex into sets, cards and their translations.
 
-What it saves, in Italian and English:
+What it saves, in Italian and English (and the Japanese sets, in Japanese):
 - every set: series, printed code, official size, symbol, release date,
   name and logo;
 - every card: number, name, image, rarity, category, variants, ... and its
   Cardmarket product id, which links it to the price history.
 
 Pokémon TCG Pocket (a digital-only game) is skipped.
+
+Japanese sets are saved with region 'ja' and ids prefixed 'ja:' ('ja:SV1S',
+'ja:SV1S-001'): TCGdex reuses some international ids for them ('neo1'). At the
+end, jobs/derived_names.py adds the names TCGdex lacks (Italian names of the
+EX to HGSS Pokémon cards, English names of Japanese Pokémon cards).
 
 TCGdex gives the Cardmarket id only on each card's own page, so the first run
 reads about 21,000 pages (roughly 10-15 minutes). Progress is saved in batches:
@@ -31,11 +36,14 @@ import httpx
 import psycopg
 
 from app.db import CONNECTION_HINT, connect
+from jobs.derived_names import derive_names
 
 log = logging.getLogger("import_catalog")
 
 API_URL = "https://api.tcgdex.net/v2"
 LANGS = ("en", "it")  # English first: it is the most complete
+JAPANESE = "ja"  # the Japanese sets: a region of their own, not a translation
+JA_PREFIX = "ja:"
 EXCLUDED_SERIES = {"tcgp"}  # Pokémon TCG Pocket, digital only
 
 # Few parallel requests: TCGdex is a free, community-run service.
@@ -113,12 +121,12 @@ def as_int(value: Any) -> int | None:
         return None
 
 
-def set_row(page: dict[str, Any]) -> tuple:
+def set_row(page: dict[str, Any], set_id: str | None = None, region: str = "intl") -> tuple:
     serie = page.get("serie") or {}
     count = page.get("cardCount") or {}
     release = page.get("releaseDate")
     return (
-        page["id"],
+        set_id or page["id"],
         serie.get("id"),
         serie.get("name"),
         (page.get("abbreviation") or {}).get("official"),
@@ -126,7 +134,18 @@ def set_row(page: dict[str, Any]) -> tuple:
         as_int(count.get("total")),
         page.get("symbol"),
         dt.date.fromisoformat(release) if release else None,
+        region,
     )
+
+
+def our_id(tcgdex_id: str, lang: str) -> str:
+    """Catalog id of a set or card: Japanese ones are prefixed."""
+    return JA_PREFIX + tcgdex_id if lang == JAPANESE else tcgdex_id
+
+
+def tcgdex_id(card_id: str) -> str:
+    """TCGdex id of a catalog set or card."""
+    return card_id.removeprefix(JA_PREFIX)
 
 
 def build_catalog(set_pages: dict[SetKey, dict[str, Any] | None]) -> Catalog:
@@ -134,18 +153,20 @@ def build_catalog(set_pages: dict[SetKey, dict[str, Any] | None]) -> Catalog:
     catalog = Catalog()
     numbers_seen: set[tuple[str, str]] = set()
 
-    for lang in LANGS:  # English first, so its set data wins
-        for (set_id, page_lang), page in sorted(set_pages.items()):
+    for lang in (*LANGS, JAPANESE):  # English first, so its set data wins
+        for (page_set_id, page_lang), page in sorted(set_pages.items()):
             if page_lang != lang or page is None:
                 continue
             if (page.get("serie") or {}).get("id") in EXCLUDED_SERIES:
                 continue
 
-            catalog.sets.setdefault(set_id, set_row(page))
+            set_id = our_id(page_set_id, lang)
+            region = "ja" if lang == JAPANESE else "intl"
+            catalog.sets.setdefault(set_id, set_row(page, set_id, region))
             catalog.set_translations.append((set_id, lang, page["name"], page.get("logo")))
 
             for card in page.get("cards", []):
-                card_id, number = card["id"], card["localId"]
+                card_id, number = our_id(card["id"], lang), card["localId"]
                 if card_id not in catalog.cards:
                     if (set_id, number) in numbers_seen:
                         catalog.duplicates.add(card_id)
@@ -174,8 +195,9 @@ def variant_names(variants: dict[str, bool] | None) -> list[str]:
     return [name for name, printed in (variants or {}).items() if printed]
 
 
-def card_details(card: dict[str, Any]) -> tuple:
-    """Values for UPDATE_DETAILS, in order (card_id last)."""
+def card_details(card: dict[str, Any], card_id: str | None = None) -> tuple:
+    """Values for UPDATE_DETAILS, in order (card_id last: the catalog's, 'ja:…' for Japanese)."""
+    card_id = card_id or card["id"]
     return (
         card.get("category"),
         card.get("rarity"),
@@ -186,8 +208,8 @@ def card_details(card: dict[str, Any]) -> tuple:
         card.get("types"),
         card.get("dexId"),
         variant_names(card.get("variants")),
-        CARDMARKET_ID_FIXES.get(card["id"]) or cardmarket_id(card),
-        card["id"],
+        CARDMARKET_ID_FIXES.get(card_id) or cardmarket_id(card),
+        card_id,
     )
 
 
@@ -197,13 +219,13 @@ def card_details(card: dict[str, Any]) -> tuple:
 
 UPSERT_SET = """
     INSERT INTO sets (set_id, series_id, series_name, abbreviation,
-                      official_count, total_count, symbol_url, release_date)
-    VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                      official_count, total_count, symbol_url, release_date, region)
+    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
     ON CONFLICT (set_id) DO UPDATE SET
         series_id = EXCLUDED.series_id, series_name = EXCLUDED.series_name,
         abbreviation = EXCLUDED.abbreviation, official_count = EXCLUDED.official_count,
         total_count = EXCLUDED.total_count, symbol_url = EXCLUDED.symbol_url,
-        release_date = EXCLUDED.release_date
+        release_date = EXCLUDED.release_date, region = EXCLUDED.region
 """
 UPSERT_SET_TRANSLATION = """
     INSERT INTO set_translations (set_id, lang, name, logo_url) VALUES (%s, %s, %s, %s)
@@ -215,8 +237,10 @@ UPSERT_CARD = """
         set_id = EXCLUDED.set_id, local_number = EXCLUDED.local_number
 """
 UPSERT_CARD_TRANSLATION = """
-    INSERT INTO card_translations (card_id, lang, name, image_url) VALUES (%s, %s, %s, %s)
-    ON CONFLICT (card_id, lang) DO UPDATE SET name = EXCLUDED.name, image_url = EXCLUDED.image_url
+    INSERT INTO card_translations (card_id, lang, name, image_url, origin)
+    VALUES (%s, %s, %s, %s, 'tcgdex')
+    ON CONFLICT (card_id, lang) DO UPDATE SET
+        name = EXCLUDED.name, image_url = EXCLUDED.image_url, origin = 'tcgdex'
 """
 UPDATE_DETAILS = """
     UPDATE cards SET category = %s, rarity = %s, illustrator = %s, regulation_mark = %s,
@@ -231,13 +255,20 @@ APPLY_FIX = """
 """
 
 # Cards never read, or still without a Cardmarket id after a week (TCGdex may
-# have added it since). The page is read in English when available.
+# have added it since). The page is read in English when TCGdex has the card
+# in English, in Japanese for the Japanese sets.
 CARDS_TO_READ = """
-    SELECT c.card_id, CASE WHEN bool_or(t.lang = 'en') THEN 'en' ELSE min(t.lang) END
-    FROM cards c JOIN card_translations t USING (card_id)
-    WHERE c.details_fetched_at IS NULL
-       OR (c.cardmarket_id IS NULL AND c.details_fetched_at < now() - interval '7 days')
-    GROUP BY c.card_id
+    SELECT c.card_id,
+           CASE WHEN s.region = 'ja' THEN 'ja'
+                WHEN bool_or(t.lang = 'en' AND t.origin = 'tcgdex') THEN 'en'
+                ELSE min(t.lang) FILTER (WHERE t.origin = 'tcgdex') END
+    FROM cards c
+    JOIN sets s ON s.set_id = c.set_id
+    JOIN card_translations t ON t.card_id = c.card_id
+    WHERE c.game = 'pokemon'
+      AND (c.details_fetched_at IS NULL
+           OR (c.cardmarket_id IS NULL AND c.details_fetched_at < now() - interval '7 days'))
+    GROUP BY c.card_id, s.region
     ORDER BY c.card_id
 """
 
@@ -251,7 +282,7 @@ def save_catalog(conn: psycopg.Connection, catalog: Catalog) -> None:
 
 
 def save_details(conn: psycopg.Connection, pages: list[tuple[str, dict | None]]) -> None:
-    found = [card_details(page) for _, page in pages if page is not None]
+    found = [card_details(page, card_id) for card_id, page in pages if page is not None]
     missing = [(card_id,) for card_id, page in pages if page is None]
     with conn.cursor() as cur:
         if found:
@@ -276,8 +307,9 @@ def apply_cardmarket_fixes(conn: psycopg.Connection) -> int:
 
 
 def import_sets(api: TCGdex, conn: psycopg.Connection) -> Catalog:
-    set_ids = {lang: [s["id"] for s in api.get(f"/{lang}/sets") or []] for lang in LANGS}
-    keys: list[SetKey] = [(set_id, lang) for lang in LANGS for set_id in set_ids[lang]]
+    langs = (*LANGS, JAPANESE)
+    set_ids = {lang: [s["id"] for s in api.get(f"/{lang}/sets") or []] for lang in langs}
+    keys: list[SetKey] = [(set_id, lang) for lang in langs for set_id in set_ids[lang]]
     pages = api.get_many(f"/{lang}/sets/{set_id}" for set_id, lang in keys)
     catalog = build_catalog(dict(zip(keys, pages)))
     with conn.transaction():
@@ -291,7 +323,7 @@ def import_card_details(
     to_read = conn.execute(CARDS_TO_READ).fetchall()
     for start in range(0, len(to_read), BATCH_SIZE):
         batch = to_read[start : start + BATCH_SIZE]
-        pages = api.get_many(f"/{lang}/cards/{card_id}" for card_id, lang in batch)
+        pages = api.get_many(f"/{lang}/cards/{tcgdex_id(card_id)}" for card_id, lang in batch)
         with conn.transaction():  # saved batch by batch: an interrupted run resumes
             save_details(conn, [(card_id, page) for (card_id, _), page in zip(batch, pages)])
         progress(start + len(batch), len(to_read))
@@ -321,8 +353,9 @@ def run() -> int:
         )
         if fixed := apply_cardmarket_fixes(conn):
             log.info("Cardmarket ids corrected by hand: %d", fixed)
+        derive_names(conn)
         linked, total = conn.execute(
-            "SELECT count(cardmarket_id), count(*) FROM cards"
+            "SELECT count(cardmarket_id), count(*) FROM cards WHERE game = 'pokemon'"
         ).fetchone()
         log.info(
             "Read %d card pages. Cards linked to Cardmarket: %d of %d", read, linked, total
