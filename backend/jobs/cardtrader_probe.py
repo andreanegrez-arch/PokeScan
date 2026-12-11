@@ -21,61 +21,22 @@ Run on the server:
 import argparse
 import json
 import logging
-import os
 import sys
-import time
 from collections import Counter
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from jobs.cardtrader_api import Get, Refused, SourceUnavailable, cardmarket_ids, getter, token
+
 log = logging.getLogger("cardtrader_probe")
 
-API = "https://api.cardtrader.com/api/v2"
-# The marketplace allows 1 call a second; every other call waits less.
-MARKETPLACE_WAIT = 1.1
-WAIT = 0.3
-RETRY_WAITS = (5, 20, 60)
 DEFAULT_SAMPLES = ("Base Set", "Evolving Skies")  # plus the newest expansion
 # Fields of an offer that say who sells it: never printed.
 SELLER_FIELDS = {"user", "seller", "username", "hub_sha", "description", "uploaded_images"}
 
-Get = Callable[[str, dict[str, Any] | None], Any]
-
 
 class ProbeError(Exception):
     pass
-
-
-def http_getter(token: str, sleep: Callable[[float], None] = time.sleep) -> Get:
-    """GET on CardTrader's API, tried again on 429 and server errors."""
-    import httpx
-
-    client = httpx.Client(timeout=60, headers={"Authorization": f"Bearer {token}",
-                                               "User-Agent": "Cardoscope probe"})
-
-    def get(path: str, params: dict[str, Any] | None = None) -> Any:
-        sleep(MARKETPLACE_WAIT if path.startswith("/marketplace") else WAIT)
-        for wait in (*RETRY_WAITS, None):
-            try:
-                response = client.get(API + path, params=params)
-            except httpx.HTTPError as error:
-                problem = f"{type(error).__name__}"
-            else:
-                if response.status_code == 401:
-                    raise ProbeError("CardTrader refused the token (401): check "
-                                     "CARDTRADER_TOKEN in .env")
-                if response.status_code < 400:
-                    return response.json()
-                if response.status_code != 429 and response.status_code < 500:
-                    raise ProbeError(f"{path}: HTTP {response.status_code}")
-                problem = f"HTTP {response.status_code}"
-            if wait is None:
-                raise ProbeError(f"{path}: {problem}, after {len(RETRY_WAITS)} retries")
-            log.warning("%s: %s, trying again in %d s", path, problem, wait)
-            sleep(wait)
-        raise AssertionError("unreachable")
-
-    return get
 
 
 def pokemon_game(games: Any) -> dict[str, Any]:
@@ -104,17 +65,6 @@ def pick_expansions(expansions: list[dict[str, Any]], wanted: Iterable[str]) -> 
         if newest not in picked:
             picked.append(newest)
     return picked
-
-
-def cardmarket_ids(blueprint: dict[str, Any]) -> list[int]:
-    """Cardmarket ids a blueprint carries, whatever the field is called."""
-    ids: list[int] = []
-    for key in ("card_market_ids", "cardmarket_ids", "mkm_ids"):
-        ids += [int(i) for i in blueprint.get(key) or [] if str(i).isdigit()]
-    for key in ("card_market_id", "cardmarket_id", "mkm_id"):
-        if str(blueprint.get(key) or "").isdigit():
-            ids.append(int(blueprint[key]))
-    return ids
 
 
 def property_names(blueprints: list[dict[str, Any]]) -> dict[str, list[Any]]:
@@ -212,13 +162,13 @@ def main(argv: list[str] | None = None) -> int:
                              " plus the newest)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    token = os.environ.get("CARDTRADER_TOKEN", "").strip()
-    if not token:
+    api_token = token()
+    if not api_token:
         log.error("CARDTRADER_TOKEN is not set: add it to /opt/pokescan/.env")
         return 1
     try:
-        probe(http_getter(token), args.expansion or DEFAULT_SAMPLES)
-    except ProbeError as error:
+        probe(getter(api_token), args.expansion or DEFAULT_SAMPLES)
+    except (ProbeError, Refused, SourceUnavailable) as error:
         log.error("%s", error)
         return 1
     return 0

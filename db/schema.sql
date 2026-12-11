@@ -190,3 +190,96 @@ ALTER TABLE sets ADD COLUMN IF NOT EXISTS region TEXT NOT NULL DEFAULT 'intl';
 -- SoulSilver series, English names of Japanese Pokémon cards). A name from
 -- TCGdex always replaces a derived one.
 ALTER TABLE card_translations ADD COLUMN IF NOT EXISTS origin TEXT NOT NULL DEFAULT 'tcgdex';
+
+-- ---------------------------------------------------------------------------
+-- CardTrader: prices by condition (backend/jobs/import_cardtrader.py weekly,
+-- backend/jobs/snapshot_cardtrader.py daily). Conditions are as the sellers
+-- declare them, on CardTrader's scale for Pokémon: Near Mint, Slightly
+-- Played, Moderately Played, Played, Poor. Graded, signed, altered and sealed
+-- offers are left out.
+-- ---------------------------------------------------------------------------
+
+-- CardTrader's Pokémon expansions, as last read.
+CREATE TABLE IF NOT EXISTS cardtrader_expansions (
+    expansion_id  INTEGER PRIMARY KEY,
+    code          TEXT,
+    name          TEXT NOT NULL,
+    blueprints    INTEGER NOT NULL DEFAULT 0,  -- items CardTrader lists in it
+    linked        INTEGER NOT NULL DEFAULT 0,  -- of which linked to cards of our catalog
+    updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- CardTrader items (blueprints) that are cards of our catalog. Linked through
+-- the Cardmarket ids CardTrader gives each blueprint; boosters, boxes and
+-- accessories match no card and are not kept.
+CREATE TABLE IF NOT EXISTS cardtrader_blueprints (
+    blueprint_id    INTEGER PRIMARY KEY,
+    expansion_id    INTEGER NOT NULL,
+    name            TEXT NOT NULL,
+    cardmarket_ids  INTEGER[] NOT NULL DEFAULT '{}',
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS cardtrader_blueprints_expansion_idx ON cardtrader_blueprints (expansion_id);
+
+-- Card <-> blueprint. shared = the blueprint stands for several of our cards,
+-- or the card has several blueprints: its condition prices are uncertain.
+CREATE TABLE IF NOT EXISTS cardtrader_cards (
+    card_id       TEXT NOT NULL,
+    blueprint_id  INTEGER NOT NULL,
+    shared        BOOLEAN NOT NULL DEFAULT false,
+    PRIMARY KEY (card_id, blueprint_id)
+);
+CREATE INDEX IF NOT EXISTS cardtrader_cards_blueprint_idx ON cardtrader_cards (blueprint_id);
+
+-- One row per saved day. complete = false: some expansions could not be read
+-- that day; their prices stay as last saved.
+CREATE TABLE IF NOT EXISTS cardtrader_runs (
+    snapshot_date  DATE PRIMARY KEY,         -- Italian day of the run
+    expansions     INTEGER NOT NULL,         -- expansions read
+    failed         INTEGER NOT NULL,         -- expansions that could not be read
+    offers         INTEGER NOT NULL,         -- offers counted (after the filters)
+    groups         INTEGER NOT NULL,         -- price rows of the day (blueprint, variant, ...)
+    changed        INTEGER NOT NULL,         -- rows added: new or changed
+    removed        INTEGER NOT NULL,         -- rows added: no longer on sale
+    complete       BOOLEAN NOT NULL,
+    saved_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Offers on sale for one blueprint, variant, first edition, condition and
+-- language, in EUR cents. Stored only when something changes, like
+-- cardmarket_prices. entry = median of the (up to) 5 cheapest offers.
+-- listed = false: nothing on sale any more that day.
+CREATE TABLE IF NOT EXISTS cardtrader_prices (
+    blueprint_id   INTEGER NOT NULL,
+    variant        TEXT NOT NULL,            -- 'normal' or 'reverse'
+    first_edition  BOOLEAN NOT NULL,
+    condition      TEXT NOT NULL,            -- CardTrader's scale
+    lang           TEXT NOT NULL,            -- CardTrader's code: 'it', 'en', 'jp'...
+    snapshot_date  DATE NOT NULL,
+    low_cents      INTEGER,
+    entry_cents    INTEGER,
+    offers         INTEGER,                  -- offers on sale
+    copies         INTEGER,                  -- copies on sale (an offer can have several)
+    listed         BOOLEAN NOT NULL DEFAULT true,
+    PRIMARY KEY (blueprint_id, variant, first_edition, condition, lang, snapshot_date)
+);
+CREATE INDEX IF NOT EXISTS cardtrader_prices_date_idx ON cardtrader_prices (snapshot_date);
+
+-- Every saved day in full, rebuilt from the changes (as cardmarket_prices_daily).
+CREATE OR REPLACE VIEW cardtrader_prices_daily AS
+WITH versions AS (
+    SELECT p.*,
+           LEAD(p.snapshot_date) OVER (
+               PARTITION BY p.blueprint_id, p.variant, p.first_edition, p.condition, p.lang
+               ORDER BY p.snapshot_date
+           ) AS valid_until
+    FROM cardtrader_prices p
+)
+SELECT r.snapshot_date AS day,
+       v.blueprint_id, v.variant, v.first_edition, v.condition, v.lang,
+       v.low_cents, v.entry_cents, v.offers, v.copies
+FROM versions v
+JOIN cardtrader_runs r
+  ON r.snapshot_date >= v.snapshot_date
+ AND (v.valid_until IS NULL OR r.snapshot_date < v.valid_until)
+WHERE v.listed;

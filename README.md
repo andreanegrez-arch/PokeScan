@@ -193,6 +193,17 @@ the edition the code points to:
   at the first scan (4.6 s for the 178 files); it then takes about 350 MB
   (working set), 600-700 MB of private memory with the OCR models and
   4,000 fingerprints loaded.
+- **Prices by condition (collecting, not shown yet).** Cardmarket's free
+  price guide has no prices by condition, so they come from CardTrader's API
+  (token `CARDTRADER_TOKEN`). `python -m jobs.import_cardtrader` (weekly)
+  links CardTrader's items to our cards through their Cardmarket ids;
+  `python -m jobs.snapshot_cardtrader` (daily) sums up the offers on sale by
+  card, variant, first edition, condition and language: lowest price, entry
+  price (median of the 5 cheapest), offers and copies, storing only changes
+  (`cardtrader_prices`, view `cardtrader_prices_daily`). Graded, signed,
+  altered, sealed and non-EUR offers are left out; no single offer or seller
+  is kept. Conditions are as sellers declare them. `jobs.cardtrader_probe`
+  is the read-only check of the API made before building this.
 
 `python -m jobs.build_fingerprints <editions> --check 12` also turns 12
 cards per edition into simulated phone photos (perspective, uneven light,

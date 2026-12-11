@@ -327,3 +327,26 @@ Dopo l'aggiornamento, una volta sola:
 Prova per serie (non scrive niente; 4 carte per set, foto simulate): `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.build_fingerprints --test-series 4 > /root/test-serie.txt 2> /root/test-serie.log`, poi `head -30 /root/test-serie.txt`.
 
 Le impronte rifatte sul PC e messe nel repository non arrivano più da sole al volume: per ripartire da quelle del repository, `docker volume rm pokescan_fingerprints` (a servizi fermi) e poi `up -d`.
+
+## Prezzi per condizione: raccolta da CardTrader
+
+Ogni giorno alle 04:20 il server salva, dalle offerte di CardTrader, i prezzi per condizione delle nostre carte: `jobs.snapshot_cardtrader`, log in `/var/log/pokescan/cardtrader.log`.
+- Per ogni carta, variante (normale/reverse), prima edizione, condizione e lingua salva tre dati: il prezzo più basso, il prezzo d'ingresso (mediana delle 5 offerte più economiche) e il numero di offerte e copie.
+- Non salva le singole offerte né i venditori.
+- Lascia fuori le offerte gradate, firmate, alterate, sigillate e quelle non in euro.
+- Come per Cardmarket, si salvano solo le variazioni.
+
+Ogni lunedì alle 10:30 `jobs.import_cardtrader` ricollega le carte di CardTrader alle nostre tramite l'id Cardmarket.
+
+Se CardTrader non risponde per un'espansione, si riprova 2 volte a 10 minuti di distanza; se fallisce ancora, i suoi prezzi restano quelli dell'ultimo salvataggio. In fondo al riepilogo c'è la conferma: i prezzi del giorno riletti dal database devono essere uguali a quelli letti da CardTrader.
+
+Codice d'uscita: 0 tutto fatto, 3 espansioni non lette (riprovate il giorno dopo), 4 conferma fallita (da guardare), 1 token mancante o rifiutato.
+
+Il token sta nel `.env` come `CARDTRADER_TOKEN`. I prezzi raccolti per ora non si vedono nell'app: arrivano con la fase 2 (vedi il progetto "prezzi per condizione").
+
+La prima volta:
+
+1. rileggere lo schema (tabelle `cardtrader_*`; si può rifare, non tocca i dati): `docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan < db/schema.sql`;
+2. `cp /opt/pokescan/deploy/pokescan.cron /etc/cron.d/pokescan`;
+3. collegamento: `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.import_cardtrader`;
+4. primo giorno di prezzi: `docker compose -f docker-compose.prod.yml run --rm -T api python -m jobs.snapshot_cardtrader`.

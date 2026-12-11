@@ -11,5 +11,11 @@ COMPOSE="docker compose -f /opt/pokescan/docker-compose.prod.yml"
 # cards that have none yet (new sets, new promos), for the scan.
 0 7 * * 1 root $COMPOSE run --rm -T api python -m jobs.import_catalog >> /var/log/pokescan/import_catalog.log 2>&1 && $COMPOSE run --rm -T api python -m jobs.build_fingerprints --new >> /var/log/pokescan/fingerprints.log 2>&1
 
+# CardTrader prices by condition: every day at 04:20 (one run a day; a day
+# already saved is skipped). The links CardTrader item -> our card are
+# refreshed on Monday at 10:30, after the catalog import and the fingerprints.
+20 4 * * * root $COMPOSE run --rm -T api python -m jobs.snapshot_cardtrader >> /var/log/pokescan/cardtrader.log 2>&1
+30 10 * * 1 root $COMPOSE run --rm -T api python -m jobs.import_cardtrader >> /var/log/pokescan/cardtrader.log 2>&1
+
 # Database backup: every night at 03:30.
 30 3 * * * root /opt/pokescan/deploy/backup-db.sh >> /var/log/pokescan/backup.log 2>&1
