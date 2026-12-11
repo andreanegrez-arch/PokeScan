@@ -8,6 +8,7 @@ import { Segmented } from './components/Segmented'
 import { LangContext, STRINGS, useLang } from './i18n'
 import { useBusinessStrings } from './businessStrings'
 import { BusinessPage } from './pages/BusinessPage'
+import { HelpPage } from './pages/HelpPage'
 import { BusinessSessionPage } from './pages/BusinessSessionPage'
 import { BizHelpPage } from './pages/BizHelpPage'
 import { BizInventoryPage } from './pages/BizInventoryPage'
@@ -92,6 +93,9 @@ export default function App() {
     case 'terms':
       page = <LegalPage doc={route.page} />
       break
+    case 'help':
+      page = <HelpPage />
+      break
     case 'business':
       page = <BusinessPage />
       break
@@ -148,6 +152,9 @@ export default function App() {
               {t.navCollection}
             </a>
             <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')} />
+            <a href={paths.help} aria-current={route.page === 'help' ? 'page' : undefined}>
+              {t.navHelp}
+            </a>
           </nav>
           <Segmented
             label={t.language}

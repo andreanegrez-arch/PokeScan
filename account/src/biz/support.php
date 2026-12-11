@@ -79,8 +79,27 @@ const BX_TICKET_CATEGORIES = [
     'account' => "L'account o lo staff", 'altro' => 'Altro',
 ];
 
+/** What a user without a shop can report (the app, not a shop's tools). */
+const BX_REPORT_CATEGORIES = [
+    'scansione' => 'Una carta riconosciuta male', 'prezzo' => 'Un prezzo sbagliato', 'collezione' => 'La collezione o il salvataggio online',
+    'annunci' => 'Un annuncio', 'account' => "L'account", 'altro' => 'Altro',
+];
+const BX_REPORTS_PER_DAY = 5;
+
 function bx_support_migrate(PDO $db): void
 {
+    $db->exec(<<<SQL
+    CREATE TABLE IF NOT EXISTS acct_reports (
+        id          TEXT PRIMARY KEY,
+        user_id     TEXT NOT NULL REFERENCES acct_users (id) ON DELETE CASCADE,
+        category    TEXT NOT NULL,
+        subject     TEXT NOT NULL,
+        body        TEXT NOT NULL,
+        context     TEXT NOT NULL DEFAULT '{}',
+        created_at  BIGINT NOT NULL
+    )
+    SQL);
+    $db->exec('CREATE INDEX IF NOT EXISTS acct_reports_user ON acct_reports (user_id, created_at)');
     $db->exec(<<<SQL
     CREATE TABLE IF NOT EXISTS biz_disputes (
         id              TEXT PRIMARY KEY,
@@ -153,6 +172,33 @@ function bx_open_ticket(array $shop, array $user, array $body): array
         "Negozio: {$shop['name']} ({$shop['id']})\nDa: {$user['email']}\nArgomento: " . BX_TICKET_CATEGORIES[$category]
         . "\nContesto: " . json_encode($context) . "\n\n$text");
     return bx_ticket_out(row('SELECT * FROM biz_tickets WHERE id = ?', [$id]));
+}
+
+/**
+ * A report from a signed-in user who is not in a shop: kept, e-mailed to
+ * support, at most BX_REPORTS_PER_DAY a day. Shop members open tickets instead.
+ */
+function bx_open_report(array $user, array $body): array
+{
+    $category = (string) ($body['category'] ?? 'altro');
+    if (!isset(BX_REPORT_CATEGORIES[$category])) {
+        throw new HttpError(422, 'Choose what the problem is about.', ['field' => 'category']);
+    }
+    $subject = business_text($body, 'subject', 120);
+    $text = business_text($body, 'body', 4000);
+    $now = time();
+    $today = row('SELECT COUNT(*) AS n FROM acct_reports WHERE user_id = ? AND created_at > ?', [$user['id'], $now - 86400]);
+    if ((int) $today['n'] >= BX_REPORTS_PER_DAY) {
+        throw new HttpError(429, 'Too many reports today.');
+    }
+    $context = array_intersect_key((array) ($body['context'] ?? []), array_flip(['screen', 'card_id']));
+    $id = bx_id();
+    run('INSERT INTO acct_reports (id, user_id, category, subject, body, context, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [$id, $user['id'], $category, $subject, $text, json_encode($context), $now]);
+    $number = 'S-' . strtoupper(substr($id, 0, 8));
+    send_email(env('SUPPORT_EMAIL', 'info@cardoscope.app'), "[Cardoscope] $number – $subject",
+        "Da: {$user['email']}\nArgomento: " . BX_REPORT_CATEGORIES[$category] . "\nContesto: " . json_encode($context) . "\n\n$text");
+    return ['id' => $id, 'number' => $number, 'category' => $category, 'subject' => $subject, 'created_at' => $now];
 }
 
 function bx_ticket_out(array $t): array

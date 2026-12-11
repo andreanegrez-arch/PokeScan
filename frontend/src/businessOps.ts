@@ -269,7 +269,9 @@ export const ops = {
     by_style: Record<string, { posts: number; avg_reach: number | null; avg_interactions: number | null; rate: number | null }> }>('GET', `${B}/social/report${q({ days })}`),
   plan: () => request<{ plan: PlanIdea[]; reminders: string[]; review: string | null }>('GET', `${B}/social/plan`),
 
-  helpKinds: () => request<{ disputes: Record<string, DisputeKind>; tickets: Record<string, string>; outcomes: string[] }>('GET', `${B}/help/kinds`),
+  helpKinds: () => request<{ member: boolean; disputes: Record<string, DisputeKind>; tickets: Record<string, string>; outcomes: string[] }>('GET', `${B}/help/kinds`),
+  /** Any signed-in user: a report to Cardoscope (for a shop member, a shop ticket). */
+  supportReport: (body: { category: string; subject: string; body: string; context?: Record<string, string> }) => request<{ number: string }>('POST', `${B}/support`, body),
   tickets: () => request<{ tickets: Ticket[] }>('GET', `${B}/tickets`),
   openTicket: (body: { category: string; subject: string; body: string; context?: Record<string, string> }) => request<Ticket>('POST', `${B}/tickets`, body),
   disputes: (status?: 'aperte') => request<{ disputes: Dispute[] }>('GET', `${B}/disputes${q({ status })}`),

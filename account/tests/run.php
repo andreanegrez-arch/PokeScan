@@ -473,6 +473,25 @@ test('market prices: trend and low per variant, latest guide row, other games, d
     run('DELETE FROM biz_sessions WHERE id = ?', [$sid]);
 });
 
+test('Help for everyone: reports from users without a shop, daily limit; members get shop tickets', function () use ($shop, $user) {
+    business_migrate(db());  // new table acct_reports
+    db()->exec("DELETE FROM acct_users WHERE id = 'testnoshop00000000000000000000'");
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', ['testnoshop00000000000000000000', 'noshop@esempio.test', 'it', time()]);
+    $plain = row('SELECT * FROM acct_users WHERE id = ?', ['testnoshop00000000000000000000']);
+    eq(null, business_membership($plain), 'no shop');
+    ok(business_membership($user) !== null, 'member has a shop');
+    $r = bx_open_report($plain, ['category' => 'scansione', 'subject' => 'Carta sbagliata', 'body' => 'OBF 125 letta come 126.', 'context' => ['screen' => 'scan', 'secret' => 'x']]);
+    ok(str_starts_with($r['number'], 'S-'), 'report number');
+    eq('{"screen":"scan"}', row('SELECT context FROM acct_reports WHERE id = ?', [$r['id']])['context'], 'only known context kept');
+    fails(422, fn () => bx_open_report($plain, ['category' => 'gestionale', 'subject' => 'x', 'body' => 'y']), 'shop-only category');
+    for ($i = 0; $i < BX_REPORTS_PER_DAY - 1; $i++) {
+        bx_open_report($plain, ['category' => 'altro', 'subject' => "n$i", 'body' => 'testo']);
+    }
+    fails(429, fn () => bx_open_report($plain, ['category' => 'altro', 'subject' => 'troppi', 'body' => 'testo']), 'daily limit');
+    db()->exec("DELETE FROM acct_users WHERE id = 'testnoshop00000000000000000000'");
+    eq(0, (int) row("SELECT COUNT(*) AS n FROM acct_reports WHERE user_id = 'testnoshop00000000000000000000'")['n'], 'reports go with the account');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

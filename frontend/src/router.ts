@@ -6,6 +6,7 @@
 //   /card/sv01-025     card details
 //   /collection        the user's collection
 //   /privacy, /terms   the privacy policy and the terms of use
+//   /help              Help for everyone: report a problem (shops: also disputes)
 //   /business          Cardoscope Business: the shop (sessions, staff, plan)
 //   /business/session/ID   one scanning session of the shop
 //   /business/profilo, /vendite, /social, /inventario, /ordini?id=, /help?tab=
@@ -23,6 +24,7 @@ export type Route =
   | { page: 'collection' }
   | { page: 'privacy' }
   | { page: 'terms' }
+  | { page: 'help' }
   | { page: 'business' }
   | { page: 'businessSession'; id: string }
   | { page: 'bizProfile' }
@@ -41,6 +43,7 @@ export const paths = {
   collection: '/collection',
   privacy: '/privacy',
   terms: '/terms',
+  help: '/help',
   business: '/business',
   businessSession: (id: string) => `/business/session/${encodeURIComponent(id)}`,
   bizProfile: '/business/profilo',
@@ -72,6 +75,7 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
+  if (parts[0] === 'help' && parts.length === 1) return { page: 'help' }
   if (parts[0] === 'business' && parts.length === 1) return { page: 'business' }
   if (parts[0] === 'business' && parts.length === 2) {
     const params = new URLSearchParams(query)

@@ -2794,3 +2794,36 @@ nav a[aria-current='page'] {
   display: block;
   color: var(--muted);
 }
+
+/* Help page (for everyone) */
+.help-page .panel {
+  margin-top: 16px;
+}
+
+.help-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.help-form textarea {
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.help-form .button {
+  align-self: flex-start;
+}
+
+/* Five tabs in the phone's bottom bar: a little tighter */
+@media (max-width: 720px) {
+  .topbar nav a {
+    padding: 10px 2px;
+    font-size: 12px;
+  }
+}

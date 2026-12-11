@@ -42,6 +42,7 @@
 //              GET      /social/plan
 // Help         GET      /help/kinds
 //              GET|POST /tickets
+//              POST     /support                       any signed-in user: report to Cardoscope (members: a shop ticket)
 //              GET|POST /disputes                      list (?status=) | open
 //              GET      /disputes/{id}
 //              POST     /disputes/{id}/action          {action, note, outcome, amount, restock}
@@ -443,8 +444,19 @@ function route_business_ops(string $method, string $path): bool
 
     // Help
     if ($is('GET', '/help/kinds')) {
-        business_member();
-        json_answer(200, ['disputes' => bx_dispute_kinds(), 'tickets' => BX_TICKET_CATEGORIES, 'outcomes' => BX_DISPUTE_OUTCOMES]);
+        $user = current_user();
+        if (business_membership($user) === null) {  // no shop: only reports about the app
+            json_answer(200, ['member' => false, 'disputes' => (object) [], 'tickets' => BX_REPORT_CATEGORIES, 'outcomes' => []]);
+        }
+        json_answer(200, ['member' => true, 'disputes' => bx_dispute_kinds(), 'tickets' => BX_TICKET_CATEGORIES, 'outcomes' => BX_DISPUTE_OUTCOMES]);
+    }
+    if ($is('POST', '/support')) {  // any signed-in user; a shop member's report becomes a shop ticket
+        $user = current_user();
+        $membership = business_membership($user);
+        if ($membership !== null) {
+            json_answer(201, bx_open_ticket($membership, $user, json_body()));
+        }
+        json_answer(201, bx_open_report($user, json_body()));
     }
     if ($is('GET', '/tickets')) {
         [, $shop] = business_member();

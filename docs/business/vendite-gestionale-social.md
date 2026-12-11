@@ -117,6 +117,11 @@ dall'Italia i concorsi seguono regole nazionali (avviso).
 
 ## Help: le contestazioni
 
+Help è anche nel menu principale dell'app (Scansiona, Cerca, Collezione, Negozio, Help), per tutti, all'indirizzo `/help`:
+- chi ha l'account manda una segnalazione a Cardoscope (`POST /account/business/support`): senza negozio resta in `acct_reports` (al massimo 5 al giorno) e arriva via email a `SUPPORT_EMAIL`; per chi è in un negozio diventa un ticket del negozio (T-…);
+- chi non ha l'account trova l'indirizzo info@cardoscope.app e l'accesso con il codice;
+- chi è in un negozio vede anche i collegamenti ad "Apri una contestazione" e "Lista contestazioni".
+
 12 tipi, ognuno con cosa preparare, come si risolve di solito e il nome sul
 canale: non ricevuto, carta diversa dalla descrizione, condizione peggiore,
 carta/edizione/lingua sbagliata, danneggiata, carte mancanti, sospetta

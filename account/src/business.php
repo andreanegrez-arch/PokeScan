@@ -197,6 +197,13 @@ function business_migrate(PDO $db): void
     bx_ops_migrate($db);
 }
 
+/** The shop the user belongs to, or null. */
+function business_membership(array $user): ?array
+{
+    $found = row('SELECT s.* FROM biz_members m JOIN biz_shops s ON s.id = m.shop_id WHERE m.user_id = ?', [$user['id']]);
+    return $found ?: null;
+}
+
 /** The signed-in user's membership: [user, shop, role], or a 403 if none. */
 function business_member(bool $ownerOnly = false): array
 {
