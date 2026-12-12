@@ -298,6 +298,9 @@ function Staff({ shop }: { shop: Shop }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const owner = shop.role === 'owner'
+  // The plan's limit counts the people in the shop, owner included (the server checks it too).
+  const limit = shop.limits.members
+  const full = limit !== null && (members.length || shop.members) >= limit
 
   async function load() {
     try {
@@ -372,16 +375,21 @@ function Staff({ shop }: { shop: Shop }) {
           </li>
         ))}
       </ul>
-      {owner ? (
-        <form className="biz-invite" onSubmit={onInvite}>
-          <label className="biz-field grow">
-            {b.inviteEmail}
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-          </label>
-          <button type="submit" className="button secondary small" disabled={busy || !email.trim()}>
-            {b.invite}
-          </button>
-        </form>
+      {owner && full ? (
+        <p className="small muted">{limit === 1 ? b.membersNeedPro : b.membersFull(limit ?? 0)}</p>
+      ) : owner ? (
+        <>
+          <form className="biz-invite" onSubmit={onInvite}>
+            <label className="biz-field grow">
+              {b.inviteEmail}
+              <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+            </label>
+            <button type="submit" className="button secondary small" disabled={busy || !email.trim()}>
+              {b.invite}
+            </button>
+          </form>
+          <p className="small muted">{b.inviteHint}</p>
+        </>
       ) : (
         <button type="button" className="text-button" onClick={() => void onLeave()}>
           {b.leave}

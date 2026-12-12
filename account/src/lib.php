@@ -198,15 +198,37 @@ function send_login_code(string $email, string $code, string $lang): void
 }
 
 /**
+ * Brevo's request body for one e-mail. The sender is always MAIL_FROM
+ * (noreply@cardoscope.app); $replyTo is where answers go instead, e.g. the
+ * owner of the shop that sent an invite.
+ *
+ * @return array<string, mixed>
+ */
+function brevo_message(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null): array
+{
+    $message = [
+        'sender' => ['email' => env('MAIL_FROM', 'noreply@cardoscope.app'), 'name' => 'Cardoscope'],
+        'to' => [['email' => $email]],
+        'subject' => $subject,
+        'htmlContent' => $html ?? '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES)) . '</p>',
+        'textContent' => $text,
+    ];
+    if ($replyTo !== null && $replyTo !== '') {
+        $message['replyTo'] = ['email' => $replyTo];
+    }
+    return $message;
+}
+
+/**
  * Sends an e-mail through Brevo (no links: Brevo rewrites them to count
  * clicks). Without BREVO_API_KEY the text is only written to the log.
  */
-function send_email(string $email, string $subject, string $text, ?string $html = null): void
+function send_email(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null): void
 {
-    $html ??= '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES)) . '</p>';
     $apiKey = env('BREVO_API_KEY');
     if ($apiKey === '') {
-        error_log("[cardoscope] No BREVO_API_KEY: e-mail for $email: $subject / " . str_replace("\n", ' ', $text));
+        error_log("[cardoscope] No BREVO_API_KEY: e-mail for $email: $subject / " . str_replace("\n", ' ', $text)
+            . ($replyTo ? " (reply to $replyTo)" : ''));
         return;
     }
     $curl = curl_init('https://api.brevo.com/v3/smtp/email');
@@ -215,13 +237,7 @@ function send_email(string $email, string $subject, string $text, ?string $html 
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 15,
         CURLOPT_HTTPHEADER => ['api-key: ' . $apiKey, 'Content-Type: application/json', 'Accept: application/json'],
-        CURLOPT_POSTFIELDS => json_encode([
-            'sender' => ['email' => env('MAIL_FROM', 'noreply@cardoscope.app'), 'name' => 'Cardoscope'],
-            'to' => [['email' => $email]],
-            'subject' => $subject,
-            'htmlContent' => $html,
-            'textContent' => $text,
-        ]),
+        CURLOPT_POSTFIELDS => json_encode(brevo_message($email, $subject, $text, $html, $replyTo)),
     ]);
     $response = curl_exec($curl);
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);

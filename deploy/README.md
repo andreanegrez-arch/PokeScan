@@ -253,7 +253,12 @@ Versione per fumetterie e grandi collezionisti: negozio con staff, sessioni di s
 
 1. Sul server, passa al ramo e ricostruisci: `cd /opt/pokescan && git fetch origin && git checkout business && git pull`, poi `docker compose -f docker-compose.prod.yml up -d --build`.
 2. Le tabelle del negozio (`biz_*`) si creano da sole all'avvio del servizio `account`; quelle per gli altri giochi (`game_prices`, colonne `game`) vanno aggiunte una volta, rileggendo lo schema (si può rifare: non tocca i dati): `docker compose -f docker-compose.prod.yml exec -T db psql -U pokescan -d pokescan < db/schema.sql`.
-3. Abbonamenti: finché `BUSINESS_WEBHOOK_SECRET` è vuoto, tutti i negozi restano Gratis. Per provare Pro a mano: `docker compose -f docker-compose.prod.yml exec db psql -U pokescan -d pokescan -c "UPDATE biz_shops SET plan='pro' WHERE name='...'"`.
+3. Abbonamenti: finché `BUSINESS_WEBHOOK_SECRET` è vuoto, tutti i negozi restano Gratis. Il piano Gratis ammette solo il titolare; il Pro (fino a 5 persone, `BUSINESS_PRO_MEMBERS`) permette di invitare i commessi. Finché l'abbonamento non c'è, il Pro si dà a mano:
+   - elenco dei negozi: `docker compose -f docker-compose.prod.yml exec -T account php /var/www/bin/shop-plan.php list`
+   - Pro a un negozio, con l'email del titolare (o l'id del negozio) e, se vuoi, l'ultimo giorno incluso: `docker compose -f docker-compose.prod.yml exec -T account php /var/www/bin/shop-plan.php pro titolare@esempio.it 2027-03-31`
+   - di nuovo Gratis: `... shop-plan.php free titolare@esempio.it` (chi è già nel negozio resta; si bloccano solo i nuovi inviti).
+
+   Gli inviti partono da Brevo con mittente "Cardoscope" <noreply@cardoscope.app>; "rispondi a" è l'email del titolare, così le risposte del commesso arrivano a lui.
 4. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
 
 ## Accesso con chiave SSH (consigliato)

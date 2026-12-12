@@ -492,6 +492,92 @@ test('Help for everyone: reports from users without a shop, daily limit; members
     eq(0, (int) row("SELECT COUNT(*) AS n FROM acct_reports WHERE user_id = 'testnoshop00000000000000000000'")['n'], 'reports go with the account');
 });
 
+// ---------------------------------------------------------------- invites and plans by hand
+require_once __DIR__ . '/../bin/shop-plan.php';
+
+test('e-mails: reply-to only when given, sender stays noreply', function () {
+    $plain = brevo_message('a@esempio.test', 'Oggetto', 'Testo');
+    ok(!isset($plain['replyTo']), 'no reply-to');
+    eq('noreply@cardoscope.app', $plain['sender']['email'], 'sender');
+    $answered = brevo_message('a@esempio.test', 'Oggetto', 'Testo', null, 'titolare@esempio.test');
+    eq(['email' => 'titolare@esempio.test'], $answered['replyTo'], 'reply-to');
+    eq('noreply@cardoscope.app', $answered['sender']['email'], 'sender unchanged');
+});
+
+test('invite e-mail: shop, owner, code, how to answer', function () {
+    $it = business_invite_message('La Tana del Drago', 'titolare@esempio.test', '482913', 'it');
+    eq('Invito a La Tana del Drago su Cardoscope Business', $it['subject'], 'subject');
+    foreach (['titolare@esempio.test', '"La Tana del Drago"', '482913', '72 ore', 'rispondere a questa email'] as $part) {
+        ok(str_contains($it['text'], $part), "it text has $part");
+    }
+    $en = business_invite_message('La Tana del Drago', 'titolare@esempio.test', '482913', 'en');
+    ok(str_contains($en['text'], 'reply to this e-mail') && str_contains($en['text'], '72 hours'), 'en text');
+});
+
+test('plans by hand: find by owner, Pro with an end, back to free', function () {
+    [$shop, $owner] = make_shop('planner');
+    run("UPDATE biz_shops SET plan = 'free' WHERE id = ?", [$shop['id']]);
+    $staffId = 'teststaffplan' . str_repeat('0', 17);
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$staffId, 'commesso@esempio.test', 'it', time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shop['id'], $staffId, 'staff', time()]);
+
+    eq($shop['id'], business_find_shop('PLANNER@esempio.test')['id'], 'by owner e-mail, any case');
+    eq($shop['id'], business_find_shop($shop['id'])['id'], 'by id');
+    eq(null, business_find_shop('commesso@esempio.test'), 'a staff member is not the owner');
+
+    $until = strtotime('+30 days');
+    $pro = business_set_plan(business_find_shop($shop['id']), 'pro', $until);
+    eq('pro', business_plan($pro), 'pro');
+    eq(5, business_limits($pro)['members'], 'pro members');
+    eq('manual', $pro['plan_source'], 'source');
+
+    run('UPDATE biz_shops SET plan_until = ? WHERE id = ?', [time() - 1, $shop['id']]);
+    eq('free', business_plan(business_find_shop($shop['id'])), 'expired pro is free');
+
+    $free = business_set_plan(business_find_shop($shop['id']), 'free', null);
+    eq(['free', null, null], [$free['plan'], $free['plan_until'], $free['plan_source']], 'free clears the end');
+    eq(2, (int) row('SELECT COUNT(*) AS n FROM biz_members WHERE shop_id = ?', [$shop['id']])['n'], 'members stay');
+
+    try {
+        business_set_plan($free, 'gold', null);
+        throw new RuntimeException('gold accepted');
+    } catch (InvalidArgumentException) {
+    }
+    try {
+        business_set_plan($free, 'pro', time() - 60);
+        throw new RuntimeException('past end accepted');
+    } catch (InvalidArgumentException) {
+    }
+    db()->exec("DELETE FROM acct_users WHERE id = '$staffId'");
+});
+
+test('shop-plan command: pro until a day included, list, free', function () {
+    [$shop] = make_shop('cli');
+    date_default_timezone_set('Europe/Rome');
+    ob_start();
+    $code = shop_plan_main(['pro', 'cli@esempio.test', '2099-01-31']);
+    $out = ob_get_clean();
+    eq(0, $code, 'exit code');
+    ok(str_contains($out, 'pro until 2099-01-31'), "printed: $out");
+    $saved = row('SELECT plan_until FROM biz_shops WHERE id = ?', [$shop['id']]);
+    eq((new DateTimeImmutable('2099-02-01 00:00', new DateTimeZone('Europe/Rome')))->getTimestamp(), (int) $saved['plan_until'], 'end after the last day');
+
+    ob_start();
+    eq(0, shop_plan_main(['list']), 'list');
+    ok(str_contains(ob_get_clean(), 'owner cli@esempio.test, members: 1'), 'listed with owner');
+
+    ob_start();
+    eq(0, shop_plan_main(['free', $shop['id']]), 'free by id');
+    ob_end_clean();
+    eq('free', row('SELECT plan FROM biz_shops WHERE id = ?', [$shop['id']])['plan'], 'back to free');
+
+    ob_start();
+    eq(1, shop_plan_main(['pro', 'nessuno@esempio.test']), 'unknown shop');
+    eq(2, shop_plan_main(['pro', 'cli@esempio.test', '31/01/2099']), 'bad day');
+    eq(2, shop_plan_main(['gold', 'cli@esempio.test']), 'unknown command');
+    ob_end_clean();
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

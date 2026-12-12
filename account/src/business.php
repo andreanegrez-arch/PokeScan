@@ -354,14 +354,85 @@ function business_invite(): never
         [$id, $shop['id'], $email, code_hash($id, $code), $now, $now + BIZ_INVITE_HOURS * 3600],
     );
     $lang = ($body['lang'] ?? 'it') === 'en' ? 'en' : 'it';
-    $hours = BIZ_INVITE_HOURS;
-    $shopName = $shop['name'];
-    $subject = $lang === 'it' ? "Invito a $shopName su Cardoscope Business" : "Invitation to $shopName on Cardoscope Business";
-    $text = $lang === 'it'
-        ? "Ciao!\n\n{$user['email']} ti invita a far parte di \"$shopName\" su Cardoscope Business.\n\nAccedi all'app con questo indirizzo email e scrivi il codice d'invito:\n\n$code\n\nIl codice vale $hours ore."
-        : "Hi!\n\n{$user['email']} invites you to join \"$shopName\" on Cardoscope Business.\n\nSign in to the app with this e-mail address and type the invite code:\n\n$code\n\nThe code is valid for $hours hours.";
-    send_email($email, $subject, $text);
+    $message = business_invite_message($shop['name'], $user['email'], $code, $lang);
+    // From noreply@cardoscope.app; answers go to the owner who invited.
+    send_email($email, $message['subject'], $message['text'], null, $user['email']);
     json_answer(204);
+}
+
+/**
+ * The invite e-mail: subject and text.
+ *
+ * @return array{subject: string, text: string}
+ */
+function business_invite_message(string $shopName, string $ownerEmail, string $code, string $lang): array
+{
+    $hours = BIZ_INVITE_HOURS;
+    if ($lang === 'en') {
+        return [
+            'subject' => "Invitation to $shopName on Cardoscope Business",
+            'text' => "Hi!\n\n$ownerEmail invites you to join \"$shopName\" on Cardoscope Business.\n\n"
+                . "Sign in to the app with this e-mail address and type the invite code:\n\n$code\n\n"
+                . "The code is valid for $hours hours. To write to $ownerEmail, just reply to this e-mail.",
+        ];
+    }
+    return [
+        'subject' => "Invito a $shopName su Cardoscope Business",
+        'text' => "Ciao!\n\n$ownerEmail ti invita a far parte di \"$shopName\" su Cardoscope Business.\n\n"
+            . "Accedi all'app con questo indirizzo email e scrivi il codice d'invito:\n\n$code\n\n"
+            . "Il codice vale $hours ore. Per scrivere a $ownerEmail basta rispondere a questa email.",
+    ];
+}
+
+/**
+ * A shop by its id or by its owner's e-mail address (for bin/shop-plan.php).
+ */
+function business_find_shop(string $who): ?array
+{
+    $who = trim($who);
+    if (str_contains($who, '@')) {
+        return row(
+            "SELECT s.* FROM biz_shops s JOIN biz_members m ON m.shop_id = s.id AND m.role = 'owner'"
+            . ' JOIN acct_users u ON u.id = m.user_id WHERE lower(u.email) = lower(?)',
+            [$who],
+        );
+    }
+    return row('SELECT * FROM biz_shops WHERE id = ?', [$who]);
+}
+
+/**
+ * Sets a shop's plan by hand (bin/shop-plan.php): 'pro' until a time (null:
+ * no end) or back to 'free'. Members already in stay; the plan's limit only
+ * stops new invites.
+ */
+function business_set_plan(array $shop, string $plan, ?int $until): array
+{
+    if (!isset(business_plans()[$plan])) {
+        throw new InvalidArgumentException("Unknown plan $plan: " . implode(', ', array_keys(business_plans())));
+    }
+    if ($until !== null && $until <= time()) {
+        throw new InvalidArgumentException('The end date is already past.');
+    }
+    run(
+        'UPDATE biz_shops SET plan = ?, plan_until = ?, plan_source = ? WHERE id = ?',
+        [$plan, $plan === 'free' ? null : $until, $plan === 'free' ? null : 'manual', $shop['id']],
+    );
+    return row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]);
+}
+
+/**
+ * Every shop, for bin/shop-plan.php: plan, end, owner, members.
+ *
+ * @return list<array<string, mixed>>
+ */
+function business_shops_overview(): array
+{
+    return rows(
+        "SELECT s.id, s.name, s.plan, s.plan_until, s.plan_source, u.email AS owner,"
+        . ' (SELECT COUNT(*) FROM biz_members x WHERE x.shop_id = s.id) AS members'
+        . " FROM biz_shops s LEFT JOIN biz_members m ON m.shop_id = s.id AND m.role = 'owner'"
+        . ' LEFT JOIN acct_users u ON u.id = m.user_id ORDER BY s.created_at',
+    );
 }
 
 function business_accept_invite(): never
