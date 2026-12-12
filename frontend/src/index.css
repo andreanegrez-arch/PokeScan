@@ -3039,3 +3039,53 @@ nav a[aria-current='page'] {
   background: rgb(227 53 13 / 0.2);
   color: var(--ball-red);
 }
+
+/* ------------------------------------------------------------------ CardTrader channel */
+
+.bx-ct {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.bx-print-area {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.bx-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.bx-table th,
+.bx-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .bx-print-area,
+  .bx-print-area * {
+    visibility: visible;
+    color: #000;
+  }
+
+  .bx-print-area {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    border: none;
+  }
+
+  .bx-no-print {
+    display: none;
+  }
+}

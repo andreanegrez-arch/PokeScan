@@ -19,7 +19,7 @@
 // Tokens are stored encrypted (bx_encrypt).
 declare(strict_types=1);
 
-const BX_PLATFORMS = ['ebay', 'cardmarket', 'instagram', 'facebook', 'discord', 'twitch', 'youtube'];
+const BX_PLATFORMS = ['ebay', 'cardmarket', 'cardtrader', 'instagram', 'facebook', 'discord', 'twitch', 'youtube'];
 const BX_GRAPH = 'https://graph.facebook.com/v25.0';
 
 function bx_platform_info(): array
@@ -30,6 +30,9 @@ function bx_platform_info(): array
         'cardmarket' => ['name' => 'Cardmarket', 'area' => 'vendite', 'connect' => 'file',
             'does' => ['File dello stock da caricare', 'Ordini importati da file'],
             'note' => 'Cardmarket oggi non accetta nuove richieste di accesso API e vieta di dare le credenziali API a software di terzi: il collegamento è tramite file.'],
+        'cardtrader' => ['name' => 'CardTrader', 'area' => 'vendite', 'connect' => 'token',
+            'does' => ['Ordini in arrivo', 'Quantità aggiornate', 'Pubblica dal magazzino', 'Importa lo stock', 'Report dell\'account'],
+            'note' => 'Si collega con il token API del tuo profilo CardTrader (Impostazioni › API). Cardoscope lo conserva cifrato e lo usa solo per il tuo negozio.'],
         'instagram' => ['name' => 'Instagram', 'area' => 'social', 'connect' => 'oauth',
             'does' => ['Storie', 'Post', 'Visualizzazioni, copertura, risposte, condivisioni'],
             'note' => 'Serve un account professionale. Le metriche delle storie restano 24 ore; sotto 5 visualizzazioni Instagram non le mostra; le risposte da utenti in Europa non sono contate.'],
@@ -278,6 +281,9 @@ function bx_connect_simple(string $shopId, string $platform, array $body): array
         }
         return bx_save_channel($shopId, 'discord', 'live', ['webhook_url' => $url], [], mb_substr((string) ($body['label'] ?? 'Discord'), 0, 60));
     }
+    if ($platform === 'cardtrader') {
+        return bx_ct_connect($shopId, (string) ($body['token'] ?? ''));
+    }
     if ($platform === 'cardmarket') {
         return bx_save_channel($shopId, 'cardmarket', 'live', [], ['seller_name' => mb_substr((string) ($body['seller_name'] ?? ''), 0, 60)], 'Cardmarket (file)');
     }
@@ -292,6 +298,7 @@ function bx_sim_settings(string $platform): array
         'twitch' => ['broadcaster_id' => '100000001', 'login' => 'negozioprova'],
         'youtube' => ['channel_id' => 'UCprova000000000000000', 'title' => 'Negozio di prova'],
         'ebay' => ['marketplace' => 'EBAY_IT', 'sync_qty' => true],
+        'cardtrader' => ['sync_qty' => true, 'account' => 'Negozio di prova'],
         default => [],
     };
 }
@@ -640,7 +647,10 @@ function bx_cardmarket_import(array $shop, ?array $user, string $csv): array
 
 function bx_channel_stock_changed(string $shopId, string $productId): void
 {
-    foreach (rows("SELECT id, settings FROM biz_channels WHERE shop_id = ? AND platform = 'ebay'", [$shopId]) as $c) {
+    foreach (rows("SELECT id, platform, settings FROM biz_channels WHERE shop_id = ? AND platform IN ('ebay', 'cardtrader')", [$shopId]) as $c) {
+        if ($c['platform'] === 'cardtrader' && row('SELECT 1 AS x FROM biz_ct_listings WHERE channel_id = ? AND product_id = ?', [$c['id'], $productId]) === null) {
+            continue;  // not on sale on CardTrader
+        }
         if (!(json_decode($c['settings'], true)['sync_qty'] ?? false)) {
             continue;
         }
@@ -650,7 +660,7 @@ function bx_channel_stock_changed(string $shopId, string $productId): void
     }
 }
 
-/** Sends the pending quantity updates, 25 SKUs per call (eBay's bulk limit). */
+/** Sends the pending quantity updates: eBay 25 SKUs per call (its bulk limit), CardTrader one listing per call. */
 function bx_run_channel_jobs(int $limit = 500): int
 {
     $done = 0;
@@ -660,7 +670,11 @@ function bx_run_channel_jobs(int $limit = 500): int
             $in = implode(',', array_fill(0, count($chunk), '?'));
             $products = rows("SELECT * FROM biz_products WHERE id IN ($in)", $chunk);
             try {
-                bx_ebay_push_quantities($channel, $products);
+                if ($channel['platform'] === 'cardtrader') {
+                    bx_ct_push_quantities($channel, $products);
+                } else {
+                    bx_ebay_push_quantities($channel, $products);
+                }
                 run("UPDATE biz_channel_jobs SET status = 'done', last_error = NULL WHERE channel_id = ? AND kind = 'qty' AND ref IN ($in)", array_merge([$channel['id']], $chunk));
                 $done += count($chunk);
             } catch (Throwable $e) {
@@ -702,6 +716,13 @@ function bx_ship_order(array $shop, ?array $user, string $orderId, string $carri
     $order = bx_set_order_status($shop['id'], $orderId, 'spedito', $user['id'] ?? null,
         ['carrier' => $carrier, 'tracking_number' => $number, 'tracking_url' => bx_tracking_link($shop['id'], $carrier, $number)]);
     bx_tracking_event($order, 'etichetta_creata', 'Spedizione registrata in Cardoscope', time());
+    if ($order['channel'] === 'cardtrader' && ($channel = bx_channel($shop['id'], 'cardtrader')) !== null) {
+        try {
+            bx_ct_push_tracking($channel, $order, $number);
+        } catch (Throwable $e) {
+            run('UPDATE biz_channels SET last_error = ? WHERE id = ?', ['Tracking non inviato a CardTrader: ' . mb_substr($e->getMessage(), 0, 200), $channel['id']]);
+        }
+    }
     if ($order['channel'] === 'ebay' && ($channel = bx_channel($shop['id'], 'ebay')) !== null) {
         try {
             bx_ebay_push_tracking($channel, $order, strtoupper($carrier), $number);
@@ -888,6 +909,13 @@ function bx_sim_defaults(BxSim $sim): BxSim
     $sim->on('POST', '~/v25\.0/\d+/media_publish$~', fn () => [200, ['id' => 'sim-ig-' . bin2hex(random_bytes(5))]]);
     $sim->on('POST', '~/v25\.0/\d+/(photos|feed)$~', fn () => [200, ['id' => 'sim-fbphoto', 'post_id' => 'sim-fb-' . bin2hex(random_bytes(5))]]);
     $sim->on('POST', '~discord\.com/api/webhooks/~', fn () => [200, ['id' => (string) random_int(10 ** 17, 10 ** 18 - 1)]]);
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/info$~', fn () => [200, ['id' => 1, 'name' => 'Negozio di prova', 'shared_secret' => 'sim']]);
+    $sim->on('POST', '~api\.cardtrader\.com/api/v2/products$~', fn () => [200, ['result' => 'ok', 'resource' => ['id' => random_int(10 ** 8, 10 ** 9 - 1)]]]);
+    $sim->on('PUT', '~api\.cardtrader\.com/api/v2/products/(\d+)$~', fn ($m) => [200, ['result' => 'ok', 'resource' => ['id' => (int) $m[1]]]]);
+    $sim->on('DELETE', '~api\.cardtrader\.com/api/v2/products/(\d+)$~', fn () => [200, ['result' => 'ok']]);
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/products/export~', fn () => [200, []]);
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/orders\?~', fn () => [200, []]);
+    $sim->on('PUT', '~api\.cardtrader\.com/api/v2/orders/[^/]+/(tracking_code|ship)$~', fn () => [200, ['result' => 'ok']]);
     $sim->on('POST', '~api\.twitch\.tv/helix/chat/announcements~', fn () => [204, '']);
     $sim->on('POST', '~youtube/v3/posts~', fn () => [200, ['id' => 'sim-yt-' . bin2hex(random_bytes(5))]]);
     $sim->on('GET', '~/v25\.0/(sim-ig-[0-9a-f]+)/insights~', function ($m) use ($seed) {

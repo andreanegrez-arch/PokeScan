@@ -2,7 +2,7 @@
 // connected platforms and the shop's own management database (gestionale).
 import { useEffect, useState, type FormEvent } from 'react'
 import { useBusiness } from '../business'
-import { ops, day, type ChannelInfo, type Company, type Connector, type Mapping, type Platform } from '../businessOps'
+import { ops, day, eur, type CardTraderReport, type ChannelInfo, type Company, type Connector, type Mapping, type Platform } from '../businessOps'
 import { BizShell, Notice, errorText } from '../components/BizShell'
 import { useTitle } from '../router'
 
@@ -81,6 +81,7 @@ function CompanyForm({ owner, onDone }: { owner: boolean; onDone: Done }) {
 function Channels({ owner, onDone }: { owner: boolean; onDone: Done }) {
   const [channels, setChannels] = useState<ChannelInfo[]>([])
   const [webhook, setWebhook] = useState('')
+  const [token, setToken] = useState('')
   const load = () => ops.channels().then((r) => setChannels(r.channels)).catch(() => undefined)
   useEffect(() => {
     load()
@@ -118,6 +119,7 @@ function Channels({ owner, onDone }: { owner: boolean; onDone: Done }) {
             {c.note && <p className="bx-channel-note">{c.note}</p>}
             {c.connected?.last_error && <p className="bx-channel-error">{c.connected.last_error}</p>}
             {c.connected?.last_sync_at && <p className="muted small">Ultima lettura: {day(c.connected.last_sync_at, true)}</p>}
+            {c.platform === 'cardtrader' && c.connected && <CardTraderTools owner={owner} onDone={onDone} reload={load} />}
             {owner && (
               <div className="bx-row">
                 {c.connected ? (
@@ -136,6 +138,15 @@ function Channels({ owner, onDone }: { owner: boolean; onDone: Done }) {
                       <button type="button" className="button primary" onClick={() => act(() => ops.connectSimple(c.platform, {}), 'Cardmarket attivo: carica gli ordini da Vendite.')}>
                         Usa i file
                       </button>
+                    )}
+                    {c.connect === 'token' && (
+                      <form className="bx-row" onSubmit={(e) => { e.preventDefault(); act(async () => { await ops.connectSimple(c.platform, { token }); setToken('') }, `${c.name} collegato.`) }}>
+                        <label className="biz-field grow">
+                          <span>Token API del tuo account {c.name}</span>
+                          <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Profilo › Impostazioni › API" />
+                        </label>
+                        <button className="button primary" disabled={!token.trim()}>Collega</button>
+                      </form>
                     )}
                     {c.connect === 'webhook' && (
                       <form className="bx-row" onSubmit={(e) => { e.preventDefault(); act(() => ops.connectSimple('discord', { webhook_url: webhook }), 'Discord collegato.') }}>
@@ -157,6 +168,90 @@ function Channels({ owner, onDone }: { owner: boolean; onDone: Done }) {
         ))}
       </ul>
     </section>
+  )
+}
+
+/** CardTrader connected: orders, publish from stock, import of the stock, printable report. */
+function CardTraderTools({ owner, onDone, reload }: { owner: boolean; onDone: Done; reload: () => void }) {
+  const firstOfMonth = new Date().toISOString().slice(0, 8) + '01'
+  const [from, setFrom] = useState(firstOfMonth)
+  const [to, setTo] = useState(new Date().toISOString().slice(0, 10))
+  const [report, setReport] = useState<CardTraderReport | null>(null)
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<string>) => {
+    setBusy(true)
+    try {
+      onDone({ text: await fn(), tone: 'ok' })
+      reload()
+    } catch (e) {
+      onDone({ text: errorText(e), tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="bx-ct">
+      <div className="bx-row">
+        <button type="button" className="button" disabled={busy} onClick={() => run(async () => {
+          const r = await ops.ctSync()
+          return `CardTrader: ${r.orders.new} ordini nuovi, ${r.orders.updated} aggiornati.`
+        })}>
+          Leggi gli ordini
+        </button>
+        {owner && (
+          <>
+            <button type="button" className="button" disabled={busy} onClick={() => run(async () => {
+              const r = await ops.ctPublish()
+              const skipped = r.skipped.length ? ` ${r.skipped.length} saltati (${r.skipped.slice(0, 3).map((x) => `${x.sku}: ${x.reason}`).join('; ')}${r.skipped.length > 3 ? '…' : ''}).` : ''
+              return `Pubblicati ${r.published}, aggiornati ${r.updated}.${skipped}`
+            })}>
+              Pubblica dal magazzino
+            </button>
+            <button type="button" className="button" disabled={busy} onClick={() => {
+              if (window.confirm('Importare lo stock di CardTrader? Dove CardTrader ha più copie di Cardoscope, la differenza viene caricata in magazzino (costo 0); le copie che hai già non vengono tolte.')) {
+                void run(async () => {
+                  const r = await ops.ctImport()
+                  return `Letti ${r.read} prodotti: ${r.linked} collegati, ${r.added_copies} copie aggiunte, ${r.skipped} saltati (carte non nel catalogo o gradate).`
+                })
+              }
+            }}>
+              Importa lo stock
+            </button>
+          </>
+        )}
+      </div>
+      <form className="bx-row" onSubmit={(e) => { e.preventDefault(); void ops.ctReport(from, to).then(setReport).catch((err) => onDone({ text: errorText(err), tone: 'error' })) }}>
+        <label className="biz-field"><span>Dal</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
+        <label className="biz-field"><span>Al</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
+        <button className="button">Report dell'account</button>
+      </form>
+      {report && (
+        <div className="bx-print-area">
+          <h3>Report CardTrader{report.account ? ` · ${report.account}` : ''}</h3>
+          <p className="muted small">Dal {day(report.from)} al {day(report.to - 1)}</p>
+          <table className="bx-table">
+            <tbody>
+              <tr><th>Ordini</th><td>{report.orders}{Object.keys(report.by_status).length > 0 && ` (${Object.entries(report.by_status).map(([k, v]) => `${k} ${v}`).join(', ')})`}</td></tr>
+              <tr><th>Venduto (merce)</th><td>{eur(report.goods)}</td></tr>
+              <tr><th>Spedizioni pagate dai clienti</th><td>{eur(report.shipping)}</td></tr>
+              <tr><th>Commissioni CardTrader</th><td>{eur(report.fees)}</td></tr>
+              <tr><th>Rimborsi</th><td>{eur(report.refunded)}</td></tr>
+              <tr><th>Netto</th><td><strong>{eur(report.net)}</strong></td></tr>
+              <tr><th>In vendita ora</th><td>{report.listings.products} prodotti, {report.listings.copies} copie, {eur(report.listings.value)}</td></tr>
+            </tbody>
+          </table>
+          {report.top.length > 0 && (
+            <>
+              <h4>Più vendute</h4>
+              <ol>
+                {report.top.map((t) => <li key={t.title}>{t.title} · {t.qty} · {eur(t.total)}</li>)}
+              </ol>
+            </>
+          )}
+          <button type="button" className="button bx-no-print" onClick={() => window.print()}>Stampa</button>
+        </div>
+      )}
+    </div>
   )
 }
 

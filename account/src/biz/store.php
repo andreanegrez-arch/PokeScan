@@ -12,7 +12,7 @@
 //   (bx_outbox_add, see connector.php), so nothing is lost if it is down.
 declare(strict_types=1);
 
-const BX_CHANNELS = ['banco', 'ebay', 'cardmarket', 'sito', 'altro'];
+const BX_CHANNELS = ['banco', 'ebay', 'cardmarket', 'cardtrader', 'sito', 'altro'];
 const BX_ORDER_STATUSES = ['da_pagare', 'pagato', 'spedito', 'consegnato', 'annullato', 'rimborsato'];
 const BX_MOVE_KINDS = [
     'carico_acquisto',   // bought (a collection, a supplier)

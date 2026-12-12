@@ -260,7 +260,8 @@ Versione per fumetterie e grandi collezionisti: negozio con staff, sessioni di s
 
    Gli inviti partono da Brevo con mittente "Cardoscope Business" e l'indirizzo di supporto (`SUPPORT_EMAIL`, di base info@cardoscope.app): se il commesso risponde, scrive al supporto. L'indirizzo dev'essere tra i mittenti approvati in Brevo (Impostazioni → Mittenti, domini, IP). Nella mail ci sono il link che apre l'invito (`https://<sito>/business?invito=<codice>`), il codice da scrivere a mano e l'email del titolare.
 4. Team: il titolare apre "Team" nella pagina del negozio (numeri e classifiche dello staff, cartellini, caffè, agenda, straordinari, chiamate); ogni commesso vede "La mia giornata". Le tabelle `biz_team_*` si creano da sole all'avvio del servizio `account`. Le chiamate "Chiama il capo" arrivano anche per email al titolare, dal mittente di supporto.
-5. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
+5. CardTrader come canale di vendita (Pro): in "Profilo e collegamenti" il titolare incolla il token API del **suo** account CardTrader (su CardTrader: Impostazioni › API). Il token viene salvato cifrato, quindi serve `BUSINESS_SECRET_KEY` nel `.env`. Dal riquadro si possono leggere gli ordini, pubblicare dal magazzino, importare lo stock esistente e stampare il report dell'account. Gli ordini nuovi arrivano anche da soli ogni 5 minuti (servizio `account-worker`). Quando cambia lo stock in Cardoscope, la quantità su CardTrader si aggiorna; a zero copie l'annuncio viene tolto. Gli ordini CardTrader Zero sono da verificare con i primi ordini veri. Questo token non c'entra con `CARDTRADER_TOKEN` del server, che serve solo a leggere i prezzi.
+6. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
 
 ## Accesso con chiave SSH (consigliato)
 

@@ -24,6 +24,7 @@
 //              DELETE   /channels/{platform}                                                               (owner)
 //              POST     /channels/ebay/sync            orders and disputes now
 //              POST     /channels/cardmarket/import    {csv}
+//              POST     /channels/cardtrader/sync | publish {product_ids?} | import   GET /channels/cardtrader/report?from=&to=  (biz/cardtrader.php)
 //              POST     /tracking/hook                 a new secret URL for a tracking service               (owner)
 //              PUT      /tracking/links                {carrier: "https://...{n}"}                          (owner)
 // Gestionale   GET      /connector
@@ -58,6 +59,7 @@ require __DIR__ . '/channels.php';
 require __DIR__ . '/social.php';
 require __DIR__ . '/support.php';
 require __DIR__ . '/team.php';
+require __DIR__ . '/cardtrader.php';
 
 function bx_ops_migrate(PDO $db): void
 {
@@ -67,13 +69,14 @@ function bx_ops_migrate(PDO $db): void
     bx_social_migrate($db);
     bx_support_migrate($db);
     bx_team_migrate($db);
+    bx_ct_migrate($db);
 }
 
 /** What each plan unlocks besides the limits in business_plans(). */
 function bx_plan_features(string $plan): array
 {
     $free = ['magazzino', 'vendite', 'ordini', 'help', 'social_bozze', 'simulazione'];
-    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'social_pubblica', 'piano_comunicazione']) : $free;
+    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'cardtrader', 'social_pubblica', 'piano_comunicazione']) : $free;
 }
 
 function bx_require(array $shop, string $feature): void
@@ -309,11 +312,11 @@ function route_business_ops(string $method, string $path): bool
         }
         json_answer(200, ['channels' => $list]);
     }
-    if ($is('POST', '/channels/(ebay|cardmarket|instagram|facebook|discord|twitch|youtube)')) {
+    if ($is('POST', '/channels/(ebay|cardmarket|cardtrader|instagram|facebook|discord|twitch|youtube)')) {
         [, $shop] = business_member(true);
         $body = json_body();
         if (($body['mode'] ?? '') !== 'simulazione') {
-            bx_require($shop, in_array($m[1], ['ebay', 'cardmarket'], true) ? $m[1] : 'social_pubblica');
+            bx_require($shop, in_array($m[1], ['ebay', 'cardmarket', 'cardtrader'], true) ? $m[1] : 'social_pubblica');
         }
         json_answer(201, bx_channel_out(bx_connect_simple($shop['id'], $m[1], $body)));
     }
@@ -322,7 +325,7 @@ function route_business_ops(string $method, string $path): bool
         bx_require($shop, $m[1] === 'ebay' ? 'ebay' : 'social_pubblica');
         json_answer(200, ['url' => bx_oauth_start($shop['id'], $m[1])]);
     }
-    if ($is('DELETE', '/channels/(ebay|cardmarket|instagram|facebook|discord|twitch|youtube)')) {
+    if ($is('DELETE', '/channels/(ebay|cardmarket|cardtrader|instagram|facebook|discord|twitch|youtube)')) {
         [, $shop] = business_member(true);
         run('DELETE FROM biz_channels WHERE shop_id = ? AND platform = ?', [$shop['id'], $m[1]]);
         json_answer(204);
@@ -338,6 +341,40 @@ function route_business_ops(string $method, string $path): bool
             throw new HttpError(502, 'eBay answered with an error: ' . $e->getMessage());
         }
         bx_answer(200, ['orders' => $orders, 'disputes' => $disputes], $shop['id']);
+    }
+    if (str_starts_with($p, '/channels/cardtrader/')) {
+        $ct = function (bool $owner = false) {
+            [$user, $shop] = business_member($owner);
+            $channel = bx_channel($shop['id'], 'cardtrader') ?? throw new HttpError(409, 'Collega prima CardTrader.');
+            return [$user, $shop, $channel];
+        };
+        $guard = function (array $channel, callable $fn) {
+            try {
+                return $fn();
+            } catch (BxPlatformError $e) {
+                run('UPDATE biz_channels SET last_error = ? WHERE id = ?', [$e->getMessage(), $channel['id']]);
+                throw new HttpError(502, 'CardTrader ha risposto con un errore: ' . $e->getMessage());
+            }
+        };
+        if ($is('POST', '/channels/cardtrader/sync')) {
+            [, $shop, $channel] = $ct();
+            bx_answer(200, ['orders' => $guard($channel, fn () => bx_ct_sync_orders($shop, $channel))], $shop['id']);
+        }
+        if ($is('POST', '/channels/cardtrader/publish')) {
+            [, $shop, $channel] = $ct(true);
+            $ids = json_body()['product_ids'] ?? null;
+            bx_answer(200, $guard($channel, fn () => bx_ct_publish($shop, $channel, is_array($ids) ? $ids : null)), $shop['id']);
+        }
+        if ($is('POST', '/channels/cardtrader/import')) {
+            [$user, $shop, $channel] = $ct(true);
+            bx_answer(200, $guard($channel, fn () => bx_ct_import_stock($shop, $user, $channel)), $shop['id']);
+        }
+        if ($is('GET', '/channels/cardtrader/report')) {
+            [, $shop] = $ct();
+            $from = strtotime((string) ($_GET['from'] ?? date('Y-m-01'))) ?: strtotime(date('Y-m-01'));
+            $to = strtotime((string) ($_GET['to'] ?? date('Y-m-d')) . ' +1 day') ?: time();
+            json_answer(200, bx_ct_report($shop, $from, $to));
+        }
     }
     if ($is('POST', '/channels/cardmarket/import')) {
         [$user, $shop] = business_member();

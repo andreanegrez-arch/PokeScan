@@ -707,6 +707,125 @@ test('team: shipping an order records who shipped it', function () use ($teamSho
     eq($clerk['id'], row('SELECT shipped_by FROM biz_orders WHERE id = ?', [$orderId])['shipped_by'], 'shipped_by');
 });
 
+// ---------------------------------------------------------------- CardTrader channel
+[$ctShop, $ctOwner] = make_shop('ctowner');
+db()->exec("DELETE FROM cardtrader_cards WHERE card_id LIKE 'tst-%'");
+run('INSERT INTO cardtrader_cards (card_id, blueprint_id, shared) VALUES (?, ?, false), (?, ?, false)', ['tst-125', 555001, 'tst-057', 555002]);
+
+test('CardTrader: connect needs a real-looking token; simulation connects at once', function () use ($ctShop) {
+    fails(422, fn () => bx_connect_simple($ctShop['id'], 'cardtrader', ['token' => 'corto']), 'short token');
+    sim();
+    $channel = bx_connect_simple($ctShop['id'], 'cardtrader', ['mode' => 'simulazione']);
+    eq('simulazione', $channel['mode'], 'mode');
+    eq(true, bx_channel_settings($channel)['sync_qty'], 'quantities follow');
+    ok(in_array('cardtrader', array_keys(bx_platform_info()), true), 'listed among the channels');
+});
+
+test('CardTrader: publish from stock with condition, language, reverse and SKU; skips with reasons', function () use ($ctShop, $ctOwner) {
+    $sim = sim();
+    $channel = bx_channel($ctShop['id'], 'cardtrader');
+    $charizard = bx_product_for($ctShop['id'], ['card_id' => 'tst-125', 'set_code' => 'OBF', 'number' => '125', 'lang' => 'it',
+        'card_condition' => 'excellent', 'variant' => 'reverse', 'name' => 'Charizard ex', 'price_cents' => 4500]);
+    bx_move($ctShop['id'], $charizard['id'], 'carico_acquisto', 3, ['unit_cost_cents' => 2000]);
+    $noPrice = bx_product_for($ctShop['id'], ['card_id' => 'tst-057', 'set_code' => 'OBF', 'number' => '057', 'name' => 'Pikachu ex']);
+    bx_move($ctShop['id'], $noPrice['id'], 'carico_acquisto', 1, ['unit_cost_cents' => 100]);
+    $unknown = bx_product_for($ctShop['id'], ['card_id' => 'tst-013', 'set_code' => 'OBF', 'number' => '013', 'name' => 'Sprigatito', 'price_cents' => 50]);
+    bx_move($ctShop['id'], $unknown['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 10]);
+
+    $result = bx_ct_publish($ctShop, $channel);
+    eq(1, $result['published'], 'published');
+    $reasons = array_column($result['skipped'], 'reason', 'sku');
+    eq('manca il prezzo di vendita', $reasons[$noPrice['sku']], 'no price');
+    eq('carta non trovata su CardTrader', $reasons[$unknown['sku']], 'not on CardTrader');
+    $post = array_values(array_filter($sim->calls, fn ($c) => $c['method'] === 'POST' && str_ends_with($c['url'], '/products')))[0];
+    $body = json_decode($post['body'], true);
+    eq([555001, 45, 3], [$body['blueprint_id'], $body['price'], $body['quantity']], 'blueprint, price, quantity');
+    eq(['condition' => 'Slightly Played', 'pokemon_language' => 'it', 'pokemon_reverse' => true], $body['properties'], 'properties');
+    eq($charizard['sku'], $body['user_data_field'], 'our SKU travels with it');
+    ok(bx_ct_listing($channel, $charizard['id']) !== null, 'listing saved');
+    eq(['published' => 0, 'updated' => 1], array_slice(bx_ct_publish($ctShop, $channel, [$charizard['id']]), 0, 2), 'published again = updated');
+});
+
+test('CardTrader: stock changes update the listing; sold out removes it', function () use ($ctShop) {
+    $sim = sim();
+    $channel = bx_channel($ctShop['id'], 'cardtrader');
+    $charizard = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125'", [$ctShop['id']]);
+    bx_move($ctShop['id'], $charizard['id'], 'rettifica', -1, ['note' => 'rovinata']);
+    bx_run_channel_jobs();
+    $put = array_values(array_filter($sim->calls, fn ($c) => $c['method'] === 'PUT'))[0];
+    eq(['quantity' => 2], json_decode($put['body'], true), 'new quantity');
+    eq(2, (int) bx_ct_listing($channel, $charizard['id'])['quantity'], 'listing quantity');
+    bx_move($ctShop['id'], $charizard['id'], 'rettifica', -2, ['note' => 'venduta a mano']);
+    bx_run_channel_jobs();
+    ok((bool) array_filter($sim->calls, fn ($c) => $c['method'] === 'DELETE'), 'removed on CardTrader');
+    eq(null, bx_ct_listing($channel, $charizard['id']), 'listing gone');
+});
+
+test('CardTrader: orders come in once, move stock, follow the state; Zero merged orders skipped', function () use ($ctShop) {
+    $sim = sim();
+    $channel = bx_channel($ctShop['id'], 'cardtrader');
+    $charizard = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125'", [$ctShop['id']]);
+    bx_move($ctShop['id'], $charizard['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 2000]);
+    bx_ct_publish($ctShop, $channel, [$charizard['id']]);
+    $ctId = (int) bx_ct_listing($channel, $charizard['id'])['ct_product_id'];
+    $state = 'paid';
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/orders\?~', function () use (&$state, $ctId) {
+        return [200, [
+            ['id' => 9001, 'code' => 'CT1', 'state' => $state, 'via_cardtrader_zero' => false, 'paid_at' => '2026-12-12T10:00:00Z',
+             'buyer' => ['username' => 'ash'], 'order_shipping_address' => ['country_code' => 'DE'],
+             'seller_subtotal' => ['cents' => 4500, 'currency' => 'EUR'], 'seller_total' => ['cents' => 4990, 'currency' => 'EUR'],
+             'seller_fee_amount' => ['cents' => 225, 'currency' => 'EUR'],
+             'order_items' => [['id' => 1, 'product_id' => $ctId, 'blueprint_id' => 555001, 'quantity' => 1, 'name' => 'Charizard ex',
+                 'seller_price' => ['cents' => 4500, 'currency' => 'EUR']]]],
+            ['id' => 9002, 'state' => 'paid', 'via_cardtrader_zero' => true, 'order_items' => [['id' => 2, 'quantity' => 1, 'seller_price' => ['cents' => 100]]]],
+        ]];
+    });
+    eq(['new' => 1, 'updated' => 0], bx_ct_sync_orders($ctShop, $channel), 'first sync');
+    $order = row("SELECT * FROM biz_orders WHERE shop_id = ? AND channel = 'cardtrader' AND external_id = '9001'", [$ctShop['id']]);
+    eq(['pagato', 4500, 490, 225, 'DE'], [$order['status'], (int) $order['goods_cents'], (int) $order['shipping_cents'], (int) $order['fees_cents'], $order['buyer_country']], 'order');
+    eq(1, (int) row('SELECT qty_on_hand FROM biz_products WHERE id = ?', [$charizard['id']])['qty_on_hand'], 'stock down');
+    eq(['new' => 0, 'updated' => 0], bx_ct_sync_orders($ctShop, bx_channel($ctShop['id'], 'cardtrader')), 'not twice');
+    eq(null, row("SELECT id FROM biz_orders WHERE shop_id = ? AND external_id = '9002'", [$ctShop['id']]), 'Zero merged order skipped');
+    $state = 'arrived';
+    eq(['new' => 0, 'updated' => 1], bx_ct_sync_orders($ctShop, bx_channel($ctShop['id'], 'cardtrader')), 'state follows');
+    eq('consegnato', row('SELECT status FROM biz_orders WHERE id = ?', [$order['id']])['status'], 'delivered');
+});
+
+test('CardTrader: shipping from Cardoscope sends tracking and "shipped" to CardTrader', function () use ($ctShop, $ctOwner) {
+    $sim = sim();
+    $order = bx_record_order($ctShop, null, ['channel' => 'cardtrader', 'external_id' => '9100', 'status' => 'pagato',
+        'lines' => [['sku' => 'NESSUNO', 'title' => 'Carta', 'qty' => 1, 'unit_price' => 5]]]);
+    bx_ship_order($ctShop, $ctOwner, $order['id'], 'poste', 'RR123456789IT');
+    $urls = array_map(fn ($c) => $c['method'] . ' ' . $c['url'], $sim->calls);
+    ok(in_array('PUT https://api.cardtrader.com/api/v2/orders/9100/tracking_code', $urls, true), 'tracking code');
+    ok(in_array('PUT https://api.cardtrader.com/api/v2/orders/9100/ship', $urls, true), 'shipped');
+    eq(null, bx_channel($ctShop['id'], 'cardtrader')['last_error'], 'no error');
+});
+
+test('CardTrader: import of the existing stock adds what is missing and links the listings', function () use ($ctShop, $ctOwner) {
+    $sim = sim();
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/products/export~', fn () => [200, [
+        ['id' => 777, 'blueprint_id' => 555002, 'quantity' => 4, 'price_cents' => 900, 'name_en' => 'Pikachu ex',
+         'properties_hash' => ['condition' => 'Near Mint', 'pokemon_language' => 'jp', 'pokemon_reverse' => false]],
+        ['id' => 778, 'blueprint_id' => 999999, 'quantity' => 1, 'price_cents' => 100, 'properties_hash' => []],
+    ]]);
+    $channel = bx_channel($ctShop['id'], 'cardtrader');
+    eq(['read' => 2, 'linked' => 1, 'added_copies' => 4, 'skipped' => 1], bx_ct_import_stock($ctShop, $ctOwner, $channel), 'import');
+    $pikachu = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057' AND lang = 'ja'", [$ctShop['id']]);
+    eq([4, 900, 'near_mint'], [(int) $pikachu['qty_on_hand'], (int) $pikachu['price_cents'], $pikachu['card_condition']], 'product');
+    eq(777, (int) bx_ct_listing($channel, $pikachu['id'])['ct_product_id'], 'linked');
+    eq(['read' => 2, 'linked' => 1, 'added_copies' => 0, 'skipped' => 1], bx_ct_import_stock($ctShop, $ctOwner, bx_channel($ctShop['id'], 'cardtrader')), 'again: nothing added');
+});
+
+test('CardTrader: account report for a period', function () use ($ctShop) {
+    $r = bx_ct_report($ctShop, strtotime('2026-12-01'), strtotime('2027-01-01'));
+    ok($r['orders'] >= 2, 'orders');
+    eq(45.0, $r['top'][0]['total'], 'best seller');
+    ok($r['net'] > 0 && $r['fees'] >= 2.25, 'net and fees');
+    eq('Negozio di prova', $r['account'], 'account');
+    ok($r['listings']['products'] >= 1, 'listings');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

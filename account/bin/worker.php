@@ -2,7 +2,7 @@
 // Cardoscope Business worker: what can't wait for a request.
 //   - delivers the queued changes to the shops' management databases (retries)
 //   - sends new quantities to eBay
-//   - every 5 minutes: new eBay orders, inquiries, returns and payment disputes
+//   - every 5 minutes: new eBay orders, inquiries, returns and payment disputes; new CardTrader orders
 //   - every 10 minutes: the numbers of published social posts
 //
 //   php bin/worker.php            runs forever (the "account-worker" container)
@@ -26,6 +26,14 @@ do {
                 try {
                     bx_ebay_sync_orders($shop, $channel);
                     bx_ebay_sync_disputes($shop, bx_channel($shop['id'], 'ebay'));
+                } catch (Throwable $e) {
+                    run('UPDATE biz_channels SET last_error = ? WHERE id = ?', [mb_substr($e->getMessage(), 0, 300), $channel['id']]);
+                }
+            }
+            foreach (rows("SELECT c.* FROM biz_channels c WHERE c.platform = 'cardtrader' AND c.status = 'collegato'") as $channel) {
+                $shop = row('SELECT * FROM biz_shops WHERE id = ?', [$channel['shop_id']]);
+                try {
+                    bx_ct_sync_orders($shop, $channel);
                 } catch (Throwable $e) {
                     run('UPDATE biz_channels SET last_error = ? WHERE id = ?', [mb_substr($e->getMessage(), 0, 300), $channel['id']]);
                 }

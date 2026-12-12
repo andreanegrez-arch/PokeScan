@@ -37,7 +37,7 @@ export type Move = {
   at: number
 }
 
-export type Channel = 'banco' | 'ebay' | 'cardmarket' | 'sito' | 'altro'
+export type Channel = 'banco' | 'ebay' | 'cardmarket' | 'cardtrader' | 'sito' | 'altro'
 export type OrderStatus = 'da_pagare' | 'pagato' | 'spedito' | 'consegnato' | 'annullato' | 'rimborsato'
 
 export type Order = {
@@ -104,13 +104,13 @@ export type Company = {
   features?: string[]
 }
 
-export type Platform = 'ebay' | 'cardmarket' | 'instagram' | 'facebook' | 'discord' | 'twitch' | 'youtube'
+export type Platform = 'ebay' | 'cardmarket' | 'cardtrader' | 'instagram' | 'facebook' | 'discord' | 'twitch' | 'youtube'
 
 export type ChannelInfo = {
   platform: Platform
   name: string
   area: 'vendite' | 'social'
-  connect: 'oauth' | 'file' | 'webhook'
+  connect: 'oauth' | 'file' | 'webhook' | 'token'
   does: string[]
   note?: string
   live_available: boolean
@@ -122,6 +122,21 @@ export type ChannelInfo = {
     last_error: string | null
     settings: Record<string, unknown>
   }
+}
+
+export type CardTraderReport = {
+  from: number
+  to: number
+  account: string | null
+  orders: number
+  by_status: Record<string, number>
+  goods: number
+  shipping: number
+  fees: number
+  refunded: number
+  net: number
+  top: { title: string; qty: number; total: number }[]
+  listings: { products: number; copies: number; value: number }
 }
 
 export type Connector = {
@@ -248,6 +263,11 @@ export const ops = {
   disconnect: (platform: Platform) => request('DELETE', `${B}/channels/${platform}`),
   syncEbay: () => request<{ orders: { new: number; paid: number }; disputes: number }>('POST', `${B}/channels/ebay/sync`),
   importCardmarket: (csv: string) => request<{ orders: number; new: number }>('POST', `${B}/channels/cardmarket/import`, { csv }),
+  ctSync: () => request<{ orders: { new: number; updated: number } }>('POST', `${B}/channels/cardtrader/sync`),
+  ctPublish: (productIds?: string[]) =>
+    request<{ published: number; updated: number; skipped: { sku: string; reason: string }[] }>('POST', `${B}/channels/cardtrader/publish`, productIds ? { product_ids: productIds } : {}),
+  ctImport: () => request<{ read: number; linked: number; added_copies: number; skipped: number }>('POST', `${B}/channels/cardtrader/import`),
+  ctReport: (from: string, to: string) => request<CardTraderReport>('GET', `${B}/channels/cardtrader/report${q({ from, to })}`),
   trackingHook: () => request<{ url: string }>('POST', `${B}/tracking/hook`),
 
   connectors: () => request<{ connectors: Connector[]; model: Record<string, { required: string[]; fields: string[] }> }>('GET', `${B}/connector`),
@@ -281,7 +301,7 @@ export const ops = {
     request<Dispute>('POST', `${B}/disputes/${id}/action`, body),
 }
 
-export const CHANNEL_LABEL: Record<Channel, string> = { banco: 'Banco', ebay: 'eBay', cardmarket: 'Cardmarket', sito: 'Sito', altro: 'Altro' }
+export const CHANNEL_LABEL: Record<Channel, string> = { banco: 'Banco', ebay: 'eBay', cardmarket: 'Cardmarket', cardtrader: 'CardTrader', sito: 'Sito', altro: 'Altro' }
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   da_pagare: 'Da pagare', pagato: 'Pagato', spedito: 'Spedito', consegnato: 'Consegnato', annullato: 'Annullato', rimborsato: 'Rimborsato',
 }
