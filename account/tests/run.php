@@ -722,6 +722,16 @@ test('team: avatars made per person, saved and checked; notifications counted', 
     ok($o['calls'] >= 1, 'owner: calls');
 });
 
+test('team: the owner sees the card of a person with avatar and palmarès', function () use ($teamShop, $clerk) {
+    $card = bx_team_member_card($teamShop, $clerk['id']);
+    eq(['commessa@esempio.test', 'staff', 2], [$card['email'], $card['role'], $card['staff_no']], 'who');
+    eq(bx_team_avatar_of($teamShop['id'], $clerk['id']), $card['avatar'], 'avatar');
+    $ids = array_column($card['badges'], 'id');
+    ok(in_array('scan_100', $ids, true) && in_array('extra_1', $ids, true), 'palmarès');
+    ok($card['all_time']['cards'] >= 120 && $card['badges_possible'] >= 12, 'figures and badges in reach');
+    fails(404, fn () => bx_team_member_card($teamShop, 'sconosciuto00000000'), 'not in the shop');
+});
+
 test('team: shipping an order records who shipped it', function () use ($teamShop, $clerk) {
     $orderId = bx_id();
     run("INSERT INTO biz_orders (id, shop_id, channel, number, status, placed_at, created_at, updated_at) VALUES (?, ?, 'banco', ?, 'pagato', ?, ?, ?)",

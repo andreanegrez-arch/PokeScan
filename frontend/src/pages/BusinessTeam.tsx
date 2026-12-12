@@ -6,13 +6,14 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AccountError } from '../account'
 import type { Shop } from '../business'
 import { useBusinessStrings } from '../businessStrings'
-import { AvatarEditor, BadgeClip, ShopMap, TeamFormation, type Scene } from '../components/TeamAvatar'
+import { AvatarEditor, AvatarFigure, BadgeClip, ShopMap, TeamFormation, type Scene } from '../components/TeamAvatar'
 import {
   addOvertime,
   addTask,
   callBoss,
   saveAvatar,
   deleteTask,
+  memberCard,
   seenAlert,
   seenBadges,
   seenCall,
@@ -24,6 +25,7 @@ import {
   todayInItaly,
   type AlertKind,
   type CallTopic,
+  type MemberCard,
   type RankedMeasure,
   type TeamFigures,
   type TeamMe,
@@ -112,6 +114,18 @@ const it = {
   you: 'Tu',
   bossLabel: 'Il capo',
   formation: 'La formazione',
+  card: 'Scheda',
+  cardTitle: (n: number) => `Scheda dello staff n. ${n}`,
+  since: 'Nel negozio dal',
+  lastDay: 'Ultimo giorno in negozio',
+  role: 'Ruolo',
+  palmares: 'Palmarès',
+  palmaresCount: (have: number, of: number) => `${have} badge su ${of}`,
+  palmaresEmpty: 'Ancora nessun badge.',
+  allTime: 'Da sempre',
+  year: 'Quest’anno',
+  cards: 'Cartellini ricevuti',
+  close: 'Chiudi',
 }
 
 const en: typeof it = {
@@ -196,6 +210,18 @@ const en: typeof it = {
   you: 'You',
   bossLabel: 'The boss',
   formation: 'The line-up',
+  card: 'Card',
+  cardTitle: (n: number) => `Staff no. ${n} card`,
+  since: 'In the shop since',
+  lastDay: 'Last day in the shop',
+  role: 'Role',
+  palmares: 'Trophy case',
+  palmaresCount: (have: number, of: number) => `${have} of ${of} badges`,
+  palmaresEmpty: 'No badge yet.',
+  allTime: 'All time',
+  year: 'This year',
+  cards: 'Cards received',
+  close: 'Close',
 }
 
 function useTeamStrings() {
@@ -424,6 +450,76 @@ export function StaffDesk({ shop }: { shop: Shop }) {
 
 // ---------------------------------------------------------------- the owner's Team panel
 
+/** The owner's card of one person: avatar, who they are in the shop, palmarès, figures. */
+function MemberCardView({ userId, onClose }: { userId: string; onClose: () => void }) {
+  const { s, lang } = useTeamStrings()
+  const [card, setCard] = useState<MemberCard | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    setCard(null)
+    memberCard(userId).then(setCard).catch(() => setFailed(true))
+  }, [userId])
+  const date = (seconds: number) =>
+    new Date(seconds * 1000).toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'long', year: 'numeric' })
+  if (failed) return <p className="error">{s.error}</p>
+  if (!card) return null
+  const shown: (keyof TeamFigures)[] = ['cards', 'cards_per_hour', 'orders', 'margin_cents', 'shipments', 'days', 'overtime_minutes', 'tasks_done']
+  return (
+    <section className="member-card" aria-labelledby="member-card-title">
+      <div className="member-card-head">
+        <AvatarFigure avatar={card.avatar} scene={card.badges.length > 0 && !card.red_until ? 'cheer' : 'idle'} size={110} title={card.email} />
+        <div>
+          <h3 id="member-card-title">{s.cardTitle(card.staff_no)}</h3>
+          <dl className="member-card-facts">
+            <div><dt>Email</dt><dd>{card.email}</dd></div>
+            <div><dt>{s.role}</dt><dd>{card.role === 'owner' ? s.owner : 'staff'}</dd></div>
+            <div><dt>{s.since}</dt><dd>{date(card.since)}</dd></div>
+            <div><dt>{s.lastDay}</dt><dd>{card.last_day ?? '–'}</dd></div>
+            <div><dt>{s.cards}</dt><dd>🟨 {card.all_time.yellow_cards} · 🟥 {card.all_time.red_cards} · ☕ {card.all_time.coffees}</dd></div>
+          </dl>
+          {card.red_until && <p className="team-alert team-alert-rosso small">{s.redUntil(clock(card.red_until, lang))}</p>}
+        </div>
+        <button type="button" className="text-button member-card-close" onClick={onClose}>
+          {s.close}
+        </button>
+      </div>
+      <h4>
+        🏆 {s.palmares} <span className="small muted">({s.palmaresCount(card.badges.length, card.badges_possible)})</span>
+      </h4>
+      {card.badges.length === 0 ? (
+        <p className="small muted">{s.palmaresEmpty}</p>
+      ) : (
+        <ul className="palmares">
+          {card.badges.map((badge) => (
+            <li key={badge.id} className={badge.ironic ? 'ironic' : undefined}>
+              <span className="palmares-medal" aria-hidden="true">★</span>
+              <span>
+                <strong>{badge.name}</strong>
+                <span className="small muted"> · {badge.text} · {date(badge.earned_at)}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="member-card-figures">
+        {([['all_time', s.allTime], ['this_year', s.year]] as const).map(([key, title]) => (
+          <div key={key}>
+            <h4>{title}</h4>
+            <dl className="team-figures">
+              {shown.map((f) => (
+                <div key={f}>
+                  <dt>{s.figures[f as keyof typeof s.figures]}</dt>
+                  <dd>{figureValue(f, card[key], lang)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 export function TeamButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const { s } = useTeamStrings()
   return (
@@ -445,6 +541,7 @@ export function TeamPanel({ shop }: { shop: Shop }) {
   const [extra, setExtra] = useState(false)
   const [minutes, setMinutes] = useState('')
   const [note, setNote] = useState('')
+  const [cardOf, setCardOf] = useState<string | null>(null)
 
   async function load() {
     try {
@@ -585,7 +682,9 @@ export function TeamPanel({ shop }: { shop: Shop }) {
               <tr key={member.user_id}>
                 <td>{member.staff_no}</td>
                 <td>
-                  {member.email}
+                  <button type="button" className="text-button member-link" onClick={() => setCardOf(cardOf === member.user_id ? null : member.user_id)} title={s.card}>
+                    {member.email}
+                  </button>
                   {member.role === 'owner' && <span className="small muted"> ({s.owner})</span>}
                   {member.red_until && <span className="badge team-red"> {s.red}</span>}
                 </td>
@@ -613,6 +712,8 @@ export function TeamPanel({ shop }: { shop: Shop }) {
           </tbody>
         </table>
       </div>
+
+      {cardOf && <MemberCardView userId={cardOf} onClose={() => setCardOf(null)} />}
 
       <h3>{s.rankings}</h3>
       <div className="team-rankings">

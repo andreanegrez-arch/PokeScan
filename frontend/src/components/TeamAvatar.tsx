@@ -4,6 +4,7 @@
 // shop is still, cheering), the "new badge" clip, the team's formation and
 // the notification bell. Motion is skipped for people who ask for less.
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export type Avatar = { skin: string; hair: string; hair_color: string; shirt: string; extra: string }
 export type Scene = 'idle' | 'watch' | 'cheer'
@@ -202,7 +203,8 @@ export function BadgeClip({
     closeRef.current?.focus()
   }, [])
   const it = lang !== 'en'
-  return (
+  // On the page itself: a panel around it must not hold the overlay inside.
+  return createPortal(
     <div className="badge-clip" role="dialog" aria-modal="true" aria-labelledby="badge-clip-title">
       <div className="badge-clip-card">
         <Confetti pieces={28} />
@@ -223,7 +225,8 @@ export function BadgeClip({
           {it ? 'Grazie capo!' : 'Thanks, boss!'}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

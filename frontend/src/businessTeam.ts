@@ -87,6 +87,22 @@ export type TeamNotifications = { count: number; alerts: number; badges: number;
 export const teamNotifications = () => request<TeamNotifications>('GET', '/business/team/notifications')
 export const saveAvatar = (avatar: Avatar) => request<{ avatar: Avatar }>('PUT', '/business/team/me/avatar', { avatar })
 
+export type MemberCard = {
+  user_id: string
+  email: string
+  role: 'owner' | 'staff'
+  staff_no: number
+  since: number
+  last_day: string | null
+  avatar: Avatar
+  badges: TeamBadge[]
+  badges_possible: number
+  all_time: TeamFigures
+  this_year: TeamFigures
+  red_until: number | null
+}
+export const memberCard = (userId: string) => request<MemberCard>('GET', `/business/team/members/${encodeURIComponent(userId)}`)
+
 export const teamOverview = (period: string) => request<TeamOverview>('GET', `/business/team?period=${encodeURIComponent(period)}`)
 export const sendAlert = (userId: string, kind: AlertKind, note: string) =>
   request<TeamAlert>('POST', '/business/team/alerts', { user_id: userId, kind, note })

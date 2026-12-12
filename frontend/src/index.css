@@ -2410,6 +2410,7 @@ nav a[aria-current='page'] {
 
 .biz-role {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
@@ -2974,6 +2975,10 @@ nav a[aria-current='page'] {
   gap: 6px;
 }
 
+.team-row-actions {
+  flex-wrap: nowrap;
+}
+
 .team-panel {
   margin-bottom: 16px;
 }
@@ -3159,6 +3164,7 @@ nav a[aria-current='page'] {
 }
 
 .shop-map {
+  container: shop / inline-size;
   position: relative;
   margin: 12px 0;
   min-height: 330px;
@@ -3445,7 +3451,7 @@ nav a[aria-current='page'] {
   }
 }
 
-@media (max-width: 520px) {
+@container shop (max-width: 520px) {
   .shop-boss {
     top: 96px;
   }
@@ -3457,4 +3463,99 @@ nav a[aria-current='page'] {
     transform: translateX(-50%);
     margin-bottom: 4px;
   }
+}
+
+/* ------------------------------------------------------------------ Team: a person's card */
+
+.member-link {
+  padding: 0;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.member-card {
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-2);
+}
+
+.member-card-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.member-card-head h3 {
+  margin: 0 0 6px;
+}
+
+.member-card-close {
+  margin-left: auto;
+}
+
+.member-card-facts {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.member-card-facts div {
+  display: flex;
+  gap: 6px;
+}
+
+.member-card-facts dt {
+  color: var(--muted);
+}
+
+.member-card-facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.palmares {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.palmares li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.palmares-medal {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 35% 30%, #fff3a8, #ffcb05 45%, #c58f00);
+  color: #7a5600;
+  font-size: 15px;
+}
+
+.palmares li.ironic .palmares-medal {
+  background: radial-gradient(circle at 35% 30%, #ffe0f0, #e57ab3 50%, #a8457c);
+  color: #fff;
+}
+
+.member-card-figures {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  margin-top: 10px;
+}
+
+.member-card h4 {
+  margin: 12px 0 6px;
 }

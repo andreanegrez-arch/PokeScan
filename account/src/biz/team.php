@@ -9,6 +9,7 @@
 //            POST  /team/tasks/{id}/done       {done}
 //            POST  /team/calls                 {topic, message}           "Chiama il capo"
 // Owner      GET   /team?period=YYYY-MM|YYYY   members, figures, rankings, calls, agenda, overtime
+//            GET   /team/members/{user_id}     a person's card: avatar, palmarès, figures
 //            POST  /team/alerts                {user_id, kind, note}       giallo | rosso | pausa
 //            POST  /team/tasks                 {user_id, day, title, extra}
 //            DELETE /team/tasks/{id}
@@ -637,6 +638,34 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
     ];
 }
 
+/**
+ * A person's card for the owner: who they are in the shop (number, e-mail,
+ * role, since when, last day seen), their avatar, their palmarès (every
+ * badge with its date), all-time and this year's figures, cards received.
+ */
+function bx_team_member_card(array $shop, string $userId, ?int $now = null): array
+{
+    $now ??= time();
+    $shopId = $shop['id'];
+    $member = row(
+        'SELECT m.user_id, m.role, m.created_at, u.email FROM biz_members m JOIN acct_users u ON u.id = m.user_id WHERE m.shop_id = ? AND m.user_id = ?',
+        [$shopId, $userId],
+    ) ?? throw new HttpError(404, 'Not a member of this shop.');
+    [$yearFrom, $yearTo] = bx_team_period(substr(bx_team_today($now), 0, 4));
+    return [
+        'user_id' => $userId, 'email' => $member['email'], 'role' => $member['role'],
+        'staff_no' => (int) bx_team_profile($shopId, $userId)['staff_no'],
+        'since' => (int) $member['created_at'],
+        'last_day' => row('SELECT MAX(day) AS d FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shopId, $userId])['d'],
+        'avatar' => bx_team_avatar_of($shopId, $userId),
+        'badges' => bx_team_badges_out($shopId, $userId),
+        'badges_possible' => count(array_filter(bx_team_badges(), fn ($b) => !$b['ironic'] || bx_team_ironic($shopId))),
+        'all_time' => bx_team_figures($shopId, $userId, 0, $now + 1),
+        'this_year' => bx_team_figures($shopId, $userId, $yearFrom, $yearTo),
+        'red_until' => bx_team_red_until($shopId, $userId, $now),
+    ];
+}
+
 // ---------------------------------------------------------------- routes
 
 function bx_team_route(string $method, string $p): bool
@@ -684,6 +713,10 @@ function bx_team_route(string $method, string $p): bool
     if ($is('GET', '/team')) {
         [, $shop] = business_member(true);
         json_answer(200, bx_team_overview($shop, (string) ($_GET['period'] ?? substr(bx_team_today(), 0, 7))));
+    }
+    if ($is('GET', '/team/members/([0-9A-Za-z]{8,64})')) {
+        [, $shop] = business_member(true);
+        json_answer(200, bx_team_member_card($shop, $m[1]));
     }
     if ($is('POST', '/team/alerts')) {
         [$owner, $shop] = business_member(true);
