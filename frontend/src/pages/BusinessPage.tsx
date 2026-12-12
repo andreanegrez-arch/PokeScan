@@ -34,6 +34,19 @@ export function businessError(b: BusinessStrings, error: unknown): string {
   return b.errors.generic
 }
 
+/** The invite code carried by an invite e-mail's link (/business?invito=123456), if any. */
+function inviteFromLink(): string {
+  const found = new URLSearchParams(window.location.search).get('invito') ?? ''
+  return /^\d{6}$/.test(found) ? found : ''
+}
+
+/** The address without the invite code, once used. */
+function forgetInviteLink() {
+  const url = new URL(window.location.href)
+  url.searchParams.delete('invito')
+  window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+}
+
 function formatDate(lang: string, seconds: number) {
   return new Date(seconds * 1000).toLocaleDateString(lang === 'it' ? 'it-IT' : 'en-GB', {
     day: 'numeric',
@@ -70,7 +83,7 @@ export function BusinessPage() {
         <p className="muted">{b.unavailable}</p>
       ) : business.status === 'signed-out' ? (
         <div className="panel biz-signin">
-          <p>{b.signInFirst}</p>
+          <p>{inviteFromLink() ? b.signInForInvite : b.signInFirst}</p>
           <AccountPanel />
         </div>
       ) : business.status === 'no-shop' ? (
@@ -85,7 +98,9 @@ export function BusinessPage() {
 function NoShop() {
   const { b } = useBusinessStrings()
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
+  // Opened from the invite e-mail's link: the code is already there.
+  const [code, setCode] = useState(inviteFromLink)
+  const fromLink = code !== '' && code === inviteFromLink()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -108,7 +123,11 @@ function NoShop() {
 
   function onJoin(event: FormEvent) {
     event.preventDefault()
-    if (code.trim()) void run(() => acceptInvite(code.trim()))
+    if (code.trim())
+      void run(async () => {
+        await acceptInvite(code.trim())
+        forgetInviteLink()
+      })
   }
 
   return (
@@ -126,7 +145,7 @@ function NoShop() {
       </form>
       <form className="panel biz-card" onSubmit={onJoin}>
         <h2>{b.joinTitle}</h2>
-        <p className="muted">{b.joinText}</p>
+        <p className="muted">{fromLink ? b.joinFromLink : b.joinText}</p>
         <label className="biz-field">
           {b.inviteCode}
           <input

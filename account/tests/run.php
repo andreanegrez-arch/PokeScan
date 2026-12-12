@@ -495,23 +495,30 @@ test('Help for everyone: reports from users without a shop, daily limit; members
 // ---------------------------------------------------------------- invites and plans by hand
 require_once __DIR__ . '/../bin/shop-plan.php';
 
-test('e-mails: reply-to only when given, sender stays noreply', function () {
+test('e-mails: noreply by default; reply-to and sender when given', function () {
     $plain = brevo_message('a@esempio.test', 'Oggetto', 'Testo');
     ok(!isset($plain['replyTo']), 'no reply-to');
     eq('noreply@cardoscope.app', $plain['sender']['email'], 'sender');
     $answered = brevo_message('a@esempio.test', 'Oggetto', 'Testo', null, 'titolare@esempio.test');
     eq(['email' => 'titolare@esempio.test'], $answered['replyTo'], 'reply-to');
-    eq('noreply@cardoscope.app', $answered['sender']['email'], 'sender unchanged');
+    $support = brevo_message('a@esempio.test', 'Oggetto', 'Testo', null, null, ['email' => support_email(), 'name' => 'Cardoscope Business']);
+    eq(['email' => 'info@cardoscope.app', 'name' => 'Cardoscope Business'], $support['sender'], 'support sender');
 });
 
-test('invite e-mail: shop, owner, code, how to answer', function () {
+test('invite e-mail: link with the code, code, owner, support to answer', function () {
     $it = business_invite_message('La Tana del Drago', 'titolare@esempio.test', '482913', 'it');
     eq('Invito a La Tana del Drago su Cardoscope Business', $it['subject'], 'subject');
-    foreach (['titolare@esempio.test', '"La Tana del Drago"', '482913', '72 ore', 'rispondere a questa email'] as $part) {
+    $link = 'https://app.esempio.test/business?invito=482913';
+    foreach (['titolare@esempio.test', '"La Tana del Drago"', $link, "\n\n482913\n\n", '72 ore',
+              'Rispondi a questa email', 'info@cardoscope.app'] as $part) {
         ok(str_contains($it['text'], $part), "it text has $part");
     }
-    $en = business_invite_message('La Tana del Drago', 'titolare@esempio.test', '482913', 'en');
-    ok(str_contains($en['text'], 'reply to this e-mail') && str_contains($en['text'], '72 hours'), 'en text');
+    ok(!str_contains($it['text'], 'noreply'), 'no noreply in the text');
+    ok(str_contains($it['html'], 'href="' . $link . '"'), 'html button');
+    ok(str_contains($it['html'], 'La Tana del Drago') && str_contains($it['html'], '&quot;La Tana del Drago&quot;'), 'html escaped');
+    $en = business_invite_message('<b>Shop</b>', 'titolare@esempio.test', '482913', 'en');
+    ok(str_contains($en['text'], 'Reply to this e-mail') && str_contains($en['text'], '72 hours'), 'en text');
+    ok(!str_contains($en['html'], '<b>Shop</b>'), 'shop name escaped in html');
 });
 
 test('plans by hand: find by owner, Pro with an end, back to free', function () {

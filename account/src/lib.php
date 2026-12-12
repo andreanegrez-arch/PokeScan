@@ -197,17 +197,25 @@ function send_login_code(string $email, string $code, string $lang): void
     send_email($email, $subject, $text, $html);
 }
 
+/** The address people can write to (and that e-mails expecting answers come from). */
+function support_email(): string
+{
+    return env('SUPPORT_EMAIL', 'info@cardoscope.app');
+}
+
 /**
- * Brevo's request body for one e-mail. The sender is always MAIL_FROM
- * (noreply@cardoscope.app); $replyTo is where answers go instead, e.g. the
- * owner of the shop that sent an invite.
+ * Brevo's request body for one e-mail. The sender is MAIL_FROM
+ * (noreply@cardoscope.app) unless $sender says otherwise, e.g. the support
+ * address for e-mails people may answer; $replyTo is where answers go when
+ * not to the sender.
  *
+ * @param array{email: string, name: string}|null $sender
  * @return array<string, mixed>
  */
-function brevo_message(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null): array
+function brevo_message(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null, ?array $sender = null): array
 {
     $message = [
-        'sender' => ['email' => env('MAIL_FROM', 'noreply@cardoscope.app'), 'name' => 'Cardoscope'],
+        'sender' => $sender ?? ['email' => env('MAIL_FROM', 'noreply@cardoscope.app'), 'name' => 'Cardoscope'],
         'to' => [['email' => $email]],
         'subject' => $subject,
         'htmlContent' => $html ?? '<p>' . nl2br(htmlspecialchars($text, ENT_QUOTES)) . '</p>',
@@ -220,15 +228,17 @@ function brevo_message(string $email, string $subject, string $text, ?string $ht
 }
 
 /**
- * Sends an e-mail through Brevo (no links: Brevo rewrites them to count
- * clicks). Without BREVO_API_KEY the text is only written to the log.
+ * Sends an e-mail through Brevo. Sign-in codes carry no link; invites do
+ * (Brevo may route it through its click counter, which still leads to the
+ * page). Without BREVO_API_KEY the text is only written to the log.
  */
-function send_email(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null): void
+/** @param array{email: string, name: string}|null $sender */
+function send_email(string $email, string $subject, string $text, ?string $html = null, ?string $replyTo = null, ?array $sender = null): void
 {
     $apiKey = env('BREVO_API_KEY');
     if ($apiKey === '') {
         error_log("[cardoscope] No BREVO_API_KEY: e-mail for $email: $subject / " . str_replace("\n", ' ', $text)
-            . ($replyTo ? " (reply to $replyTo)" : ''));
+            . ($replyTo ? " (reply to $replyTo)" : '') . ($sender ? " (from {$sender['email']})" : ''));
         return;
     }
     $curl = curl_init('https://api.brevo.com/v3/smtp/email');
@@ -237,7 +247,7 @@ function send_email(string $email, string $subject, string $text, ?string $html 
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 15,
         CURLOPT_HTTPHEADER => ['api-key: ' . $apiKey, 'Content-Type: application/json', 'Accept: application/json'],
-        CURLOPT_POSTFIELDS => json_encode(brevo_message($email, $subject, $text, $html, $replyTo)),
+        CURLOPT_POSTFIELDS => json_encode(brevo_message($email, $subject, $text, $html, $replyTo, $sender)),
     ]);
     $response = curl_exec($curl);
     $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);

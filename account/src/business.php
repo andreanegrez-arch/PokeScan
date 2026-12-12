@@ -355,33 +355,56 @@ function business_invite(): never
     );
     $lang = ($body['lang'] ?? 'it') === 'en' ? 'en' : 'it';
     $message = business_invite_message($shop['name'], $user['email'], $code, $lang);
-    // From noreply@cardoscope.app; answers go to the owner who invited.
-    send_email($email, $message['subject'], $message['text'], null, $user['email']);
+    // From the support address, so an answer reaches Cardoscope and not a noreply.
+    send_email($email, $message['subject'], $message['text'], $message['html'], null,
+        ['email' => support_email(), 'name' => 'Cardoscope Business']);
     json_answer(204);
 }
 
+/** The page that opens the invite with its code filled in. */
+function business_invite_link(string $code): string
+{
+    return site_url() . '/business?invito=' . rawurlencode($code);
+}
+
 /**
- * The invite e-mail: subject and text.
+ * The invite e-mail: subject, text and HTML, with the link that opens the
+ * invite and the code to type if the link can't be used.
  *
- * @return array{subject: string, text: string}
+ * @return array{subject: string, text: string, html: string}
  */
 function business_invite_message(string $shopName, string $ownerEmail, string $code, string $lang): array
 {
     $hours = BIZ_INVITE_HOURS;
-    if ($lang === 'en') {
-        return [
-            'subject' => "Invitation to $shopName on Cardoscope Business",
-            'text' => "Hi!\n\n$ownerEmail invites you to join \"$shopName\" on Cardoscope Business.\n\n"
-                . "Sign in to the app with this e-mail address and type the invite code:\n\n$code\n\n"
-                . "The code is valid for $hours hours. To write to $ownerEmail, just reply to this e-mail.",
-        ];
-    }
-    return [
-        'subject' => "Invito a $shopName su Cardoscope Business",
-        'text' => "Ciao!\n\n$ownerEmail ti invita a far parte di \"$shopName\" su Cardoscope Business.\n\n"
-            . "Accedi all'app con questo indirizzo email e scrivi il codice d'invito:\n\n$code\n\n"
-            . "Il codice vale $hours ore. Per scrivere a $ownerEmail basta rispondere a questa email.",
+    $link = business_invite_link($code);
+    $support = support_email();
+    $en = $lang === 'en';
+    $subject = $en ? "Invitation to $shopName on Cardoscope Business" : "Invito a $shopName su Cardoscope Business";
+    $lines = $en ? [
+        'hello' => 'Hi!',
+        'invites' => "$ownerEmail invites you to join \"$shopName\" on Cardoscope Business.",
+        'open' => 'Open the invite (sign in with this e-mail address if asked):',
+        'button' => 'Accept the invite',
+        'code' => "Or type this invite code in the Business section of the app:",
+        'valid' => "The invite is valid for $hours hours.",
+        'help' => "Questions about the shop? Write to $ownerEmail. Trouble with the app? Reply to this e-mail: it reaches Cardoscope support ($support).",
+    ] : [
+        'hello' => 'Ciao!',
+        'invites' => "$ownerEmail ti invita a far parte di \"$shopName\" su Cardoscope Business.",
+        'open' => "Apri l'invito (se te lo chiede, accedi con questo indirizzo email):",
+        'button' => "Accetta l'invito",
+        'code' => "Oppure scrivi questo codice d'invito nella sezione Business dell'app:",
+        'valid' => "L'invito vale $hours ore.",
+        'help' => "Domande sul negozio? Scrivi a $ownerEmail. Problemi con l'app? Rispondi a questa email: arriva al supporto di Cardoscope ($support).",
     ];
+    $text = "{$lines['hello']}\n\n{$lines['invites']}\n\n{$lines['open']}\n$link\n\n{$lines['code']}\n\n$code\n\n{$lines['valid']}\n\n{$lines['help']}";
+    $e = fn (string $value): string => htmlspecialchars($value, ENT_QUOTES);
+    $html = "<p>{$e($lines['hello'])}</p><p>{$e($lines['invites'])}</p><p>{$e($lines['open'])}</p>"
+        . '<p><a href="' . $e($link) . '" style="display:inline-block;padding:12px 20px;background:#2b59c3;color:#ffffff;'
+        . 'border-radius:8px;text-decoration:none;font-weight:600">' . $e($lines['button']) . '</a></p>'
+        . "<p>{$e($lines['code'])}</p><p style=\"font-size:24px;font-weight:700;letter-spacing:4px\">{$e($code)}</p>"
+        . "<p>{$e($lines['valid'])}</p><p style=\"color:#555555\">{$e($lines['help'])}</p>";
+    return ['subject' => $subject, 'text' => $text, 'html' => $html];
 }
 
 /**

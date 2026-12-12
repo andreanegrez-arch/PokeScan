@@ -258,7 +258,7 @@ Versione per fumetterie e grandi collezionisti: negozio con staff, sessioni di s
    - Pro a un negozio, con l'email del titolare (o l'id del negozio) e, se vuoi, l'ultimo giorno incluso: `docker compose -f docker-compose.prod.yml exec -T account php /var/www/bin/shop-plan.php pro titolare@esempio.it 2027-03-31`
    - di nuovo Gratis: `... shop-plan.php free titolare@esempio.it` (chi è già nel negozio resta; si bloccano solo i nuovi inviti).
 
-   Gli inviti partono da Brevo con mittente "Cardoscope" <noreply@cardoscope.app>; "rispondi a" è l'email del titolare, così le risposte del commesso arrivano a lui.
+   Gli inviti partono da Brevo con mittente "Cardoscope Business" e l'indirizzo di supporto (`SUPPORT_EMAIL`, di base info@cardoscope.app): se il commesso risponde, scrive al supporto. L'indirizzo dev'essere tra i mittenti approvati in Brevo (Impostazioni → Mittenti, domini, IP). Nella mail ci sono il link che apre l'invito (`https://<sito>/business?invito=<codice>`), il codice da scrivere a mano e l'email del titolare.
 4. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
 
 ## Accesso con chiave SSH (consigliato)
