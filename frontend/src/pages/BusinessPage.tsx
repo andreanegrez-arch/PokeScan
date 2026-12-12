@@ -23,6 +23,8 @@ import { useBusinessStrings, type BusinessStrings } from '../businessStrings'
 import { AccountPanel } from '../components/AccountPanel'
 import { navigate, paths, useTitle } from '../router'
 import { StaffDesk, TeamButton, TeamPanel } from './BusinessTeam'
+import { teamNotifications } from '../businessTeam'
+import { NotificationBell } from '../components/TeamAvatar'
 
 /** What to tell the user about a failed call. */
 export function businessError(b: BusinessStrings, error: unknown): string {
@@ -174,13 +176,36 @@ function NoShop() {
 function ShopHome({ shop }: { shop: Shop }) {
   const { b } = useBusinessStrings()
   const [team, setTeam] = useState(false)
+  const [waiting, setWaiting] = useState(0)
   const owner = shop.role === 'owner'
+
+  // What is waiting (alerts and badges for the staff, calls for the owner), read every minute.
+  useEffect(() => {
+    let alive = true
+    const read = () =>
+      teamNotifications()
+        .then((n) => alive && setWaiting(n.count))
+        .catch(() => undefined)
+    void read()
+    const timer = window.setInterval(read, 60_000)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+    }
+  }, [shop.id])
+
+  function onBell() {
+    if (owner) setTeam(true)
+    window.setTimeout(() => document.getElementById(owner ? 'team-panel' : 'team-desk')?.scrollIntoView({ behavior: 'smooth' }), 50)
+  }
+
   return (
     <>
       <p className="biz-role">
         <span className={`badge biz-badge-${shop.role}`}>{owner ? b.owner : b.staff}</span>
         <span className={`badge biz-plan-${shop.plan}`}>{b.planNames[shop.plan]}</span>
         {owner && <TeamButton open={team} onToggle={() => setTeam(!team)} />}
+        <NotificationBell count={waiting} label={b.notifications} onClick={onBell} />
       </p>
       {owner && team && <TeamPanel shop={shop} />}
       <div className="biz-grid wide">

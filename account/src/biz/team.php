@@ -2,7 +2,9 @@
 // Cardoscope Business, the team: what the staff see of their own work and
 // what the owner uses to lead them.
 //
-// Staff      GET   /team/me                    own number, month figures, today's agenda, alerts, badges
+// Staff      GET   /team/me                    own number, month figures, today's agenda, alerts, badges, avatars, shop activity
+//            GET   /team/notifications         how many alerts, badges (and calls, for the owner) are waiting
+//            PUT   /team/me/avatar             {avatar: {skin, hair, hair_color, shirt, extra}}
 //            POST  /team/alerts/{id}/seen
 //            POST  /team/tasks/{id}/done       {done}
 //            POST  /team/calls                 {topic, message}           "Chiama il capo"
@@ -194,6 +196,65 @@ function bx_team_red_until(string $shopId, string $userId, ?int $now = null): ?i
     $found = row("SELECT MAX(until_at) AS u FROM biz_team_alerts WHERE shop_id = ? AND user_id = ? AND kind = 'rosso'", [$shopId, $userId]);
     $until = $found['u'] === null ? null : (int) $found['u'];
     return $until !== null && $until > ($now ?? time()) ? $until : null;
+}
+
+// ---------------------------------------------------------------- avatars
+
+/** The pieces an avatar is made of (2D, drawn by the app): each key, its allowed values. */
+const BX_TEAM_AVATAR = [
+    'skin' => ['s1', 's2', 's3', 's4', 's5', 's6'],
+    'hair' => ['corti', 'lunghi', 'raccolti', 'cresta', 'ricci', 'calvo'],
+    'hair_color' => ['nero', 'castano', 'biondo', 'rosso', 'grigio', 'blu', 'rosa'],
+    'shirt' => ['rosso', 'blu', 'verde', 'giallo', 'viola', 'nero', 'arancio'],
+    'extra' => ['niente', 'occhiali', 'cappello', 'cuffie', 'barba'],
+];
+
+/** A valid avatar (unknown keys and values dropped; missing ones made from the user id, so everyone looks different). */
+function bx_team_avatar(?array $wanted, string $userId): array
+{
+    $avatar = [];
+    $seed = hexdec(substr(hash('sha256', $userId), 0, 8));
+    foreach (BX_TEAM_AVATAR as $key => $values) {
+        $value = $wanted[$key] ?? null;
+        $avatar[$key] = in_array($value, $values, true) ? $value : $values[$seed % count($values)];
+        $seed = intdiv($seed, 7) + 3;
+    }
+    return $avatar;
+}
+
+function bx_team_avatar_of(string $shopId, string $userId): array
+{
+    $profile = bx_team_profile($shopId, $userId);
+    return bx_team_avatar($profile['avatar'] ? (json_decode($profile['avatar'], true) ?: null) : null, $userId);
+}
+
+function bx_team_save_avatar(array $shop, array $user, mixed $wanted): array
+{
+    if (!is_array($wanted)) {
+        throw new HttpError(422, 'avatar must be an object.', ['field' => 'avatar']);
+    }
+    bx_team_profile($shop['id'], $user['id']);
+    $avatar = bx_team_avatar($wanted, $user['id']);
+    run('UPDATE biz_team_profiles SET avatar = ? WHERE shop_id = ? AND user_id = ?', [json_encode($avatar), $shop['id'], $user['id']]);
+    return $avatar;
+}
+
+/** Things waiting for the person: alerts and badges not seen (staff), calls not seen (owner). */
+function bx_team_notifications(array $shop, array $user, string $role): array
+{
+    $alerts = (int) row('SELECT COUNT(*) AS n FROM biz_team_alerts WHERE shop_id = ? AND user_id = ? AND seen_at IS NULL', [$shop['id'], $user['id']])['n'];
+    $badges = (int) row('SELECT COUNT(*) AS n FROM biz_team_badges WHERE shop_id = ? AND user_id = ? AND seen_at IS NULL', [$shop['id'], $user['id']])['n'];
+    $calls = $role === 'owner'
+        ? (int) row('SELECT COUNT(*) AS n FROM biz_team_calls WHERE shop_id = ? AND seen_at IS NULL', [$shop['id']])['n']
+        : 0;
+    return ['count' => $alerts + $badges + $calls, 'alerts' => $alerts, 'badges' => $badges, 'calls' => $calls];
+}
+
+/** Cards scanned by anyone in the shop in the last 30 minutes (the boss's clock looks at the whole shop). */
+function bx_team_shop_activity(string $shopId, ?int $now = null): int
+{
+    return (int) row('SELECT COUNT(*) AS n FROM biz_items i JOIN biz_sessions s ON s.id = i.session_id WHERE s.shop_id = ? AND i.created_at > ?',
+        [$shopId, ($now ?? time()) - 1800])['n'];
 }
 
 // ---------------------------------------------------------------- figures
@@ -418,6 +479,15 @@ function bx_team_me(array $shop, array $user, string $role, ?int $now = null): a
         'new_badges' => $new,
         'topics' => BX_TEAM_CALL_TOPICS,
         'ironic_badges' => bx_team_ironic($shopId),
+        'avatar' => bx_team_avatar_of($shopId, $user['id']),
+        'avatar_parts' => BX_TEAM_AVATAR,
+        'boss' => $owner === null ? null : [
+            'email' => $owner['email'],
+            'avatar' => bx_team_avatar_of($shopId, row("SELECT user_id FROM biz_members WHERE shop_id = ? AND role = 'owner'", [$shopId])['user_id']),
+        ],
+        'shop_recent_scans' => bx_team_shop_activity($shopId, $now),
+        'tasks_done_today' => count(array_filter(rows('SELECT done_at FROM biz_team_tasks WHERE shop_id = ? AND user_id = ? AND day = ? AND done_at IS NOT NULL',
+            [$shopId, $user['id'], bx_team_today($now)]))),
     ];
 }
 
@@ -543,7 +613,7 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
         $out[] = [
             'user_id' => $userId, 'email' => $member['email'], 'role' => $member['role'],
             'staff_no' => (int) bx_team_profile($shopId, $userId)['staff_no'],
-            'figures' => $figures[$userId], 'red_until' => $red,
+            'figures' => $figures[$userId], 'red_until' => $red, 'avatar' => bx_team_avatar_of($shopId, $userId),
             'badges' => count(bx_team_badges_out($shopId, $userId)),
             'last_day' => row('SELECT MAX(day) AS d FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shopId, $userId])['d'],
         ];
@@ -562,8 +632,8 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
         'ironic_badges' => bx_team_ironic($shopId),
         // Is the shop busy? Cards scanned by anyone in the last 30 minutes (the
         // boss's clock in the app looks at the whole shop, never at one person).
-        'shop_recent_scans' => (int) row('SELECT COUNT(*) AS n FROM biz_items i JOIN biz_sessions s ON s.id = i.session_id WHERE s.shop_id = ? AND i.created_at > ?',
-            [$shopId, $now - 1800])['n'],
+        'shop_recent_scans' => bx_team_shop_activity($shopId, $now),
+        'avatar_parts' => BX_TEAM_AVATAR,
     ];
 }
 
@@ -582,6 +652,14 @@ function bx_team_route(string $method, string $p): bool
     if ($is('GET', '/team/me')) {
         [$user, $shop, $role] = business_member();
         json_answer(200, bx_team_me($shop, $user, $role));
+    }
+    if ($is('GET', '/team/notifications')) {
+        [$user, $shop, $role] = business_member();
+        json_answer(200, bx_team_notifications($shop, $user, $role));
+    }
+    if ($is('PUT', '/team/me/avatar')) {
+        [$user, $shop] = business_member();
+        json_answer(200, ['avatar' => bx_team_save_avatar($shop, $user, json_body()['avatar'] ?? null)]);
     }
     if ($is('POST', "/team/alerts/$id/seen")) {
         [$user, $shop] = business_member();

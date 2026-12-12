@@ -6,10 +6,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { AccountError } from '../account'
 import type { Shop } from '../business'
 import { useBusinessStrings } from '../businessStrings'
+import { AvatarEditor, BadgeClip, ShopMap, TeamFormation, type Scene } from '../components/TeamAvatar'
 import {
   addOvertime,
   addTask,
   callBoss,
+  saveAvatar,
   deleteTask,
   seenAlert,
   seenBadges,
@@ -106,6 +108,10 @@ const it = {
   privacy:
     'Ogni persona vede i propri numeri; tu vedi quelli di tutti. I numeri vengono dal lavoro fatto nell’app (scansioni, vendite, spedizioni, giorni in negozio). Informa il tuo staff di come li usi.',
   error: 'Qualcosa non è andato: riprova.',
+  talk: 'Parla col capo',
+  you: 'Tu',
+  bossLabel: 'Il capo',
+  formation: 'La formazione',
 }
 
 const en: typeof it = {
@@ -186,6 +192,10 @@ const en: typeof it = {
   privacy:
     'Everyone sees their own figures; you see everybody’s. They come from the work done in the app (scans, sales, shipments, days in the shop). Tell your staff how you use them.',
   error: 'Something went wrong: try again.',
+  talk: 'Talk to the boss',
+  you: 'You',
+  bossLabel: 'The boss',
+  formation: 'The line-up',
 }
 
 function useTeamStrings() {
@@ -227,6 +237,8 @@ export function StaffDesk({ shop }: { shop: Shop }) {
   const [topic, setTopic] = useState<CallTopic>('cliente')
   const [message, setMessage] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
+  const [clipDone, setClipDone] = useState(false)
 
   async function load() {
     try {
@@ -253,6 +265,12 @@ export function StaffDesk({ shop }: { shop: Shop }) {
     }
   }
 
+  // The boss cheers for a few seconds when a task is ticked.
+  function cheer() {
+    setCelebrate(true)
+    window.setTimeout(() => setCelebrate(false), 4000)
+  }
+
   async function onCall(event: FormEvent) {
     event.preventDefault()
     try {
@@ -269,9 +287,10 @@ export function StaffDesk({ shop }: { shop: Shop }) {
 
   const unseen = me.alerts.filter((a) => !a.seen)
   const fresh = me.badges.filter((b) => b.new)
+  const scene: Scene = celebrate ? 'cheer' : me.shop_recent_scans === 0 ? 'watch' : 'idle'
 
   return (
-    <section className="panel biz-card team-desk" aria-labelledby="team-desk-title">
+    <section id="team-desk" className="panel biz-card team-desk" aria-labelledby="team-desk-title">
       <div className="panel-head">
         <h2 id="team-desk-title">{s.deskTitle}</h2>
         <span className="badge biz-badge-staff" title={s.staffNoHint}>
@@ -279,6 +298,23 @@ export function StaffDesk({ shop }: { shop: Shop }) {
         </span>
       </div>
       {me.owner_email && <p className="small muted">{s.boss(me.owner_email)}</p>}
+      <ShopMap
+        boss={me.boss ? { avatar: me.boss.avatar, label: `${s.bossLabel} · ${me.boss.email}` } : null}
+        people={[{ id: me.user_id, avatar: me.avatar, label: s.you, scene: celebrate ? 'cheer' : 'idle' }]}
+        scene={scene}
+        lang={lang}
+        onBoss={() => setCalling(true)}
+        talkLabel={s.talk}
+      />
+      <AvatarEditor
+        avatar={me.avatar}
+        parts={me.avatar_parts}
+        lang={lang}
+        onSave={async (avatar) => {
+          await saveAvatar(avatar)
+          await load()
+        }}
+      />
 
       {unseen.map((alert) => (
         <div key={alert.id} className={`team-alert team-alert-${alert.kind}`} role="alert">
@@ -290,13 +326,16 @@ export function StaffDesk({ shop }: { shop: Shop }) {
         </div>
       ))}
       {me.red_until && <p className="team-alert team-alert-rosso small">{s.redUntil(clock(me.red_until, lang))}</p>}
-      {fresh.length > 0 && (
-        <div className="team-alert team-alert-badge" role="status">
-          <strong>{s.newBadge(fresh.map((b) => b.name).join(', '))}</strong>
-          <button type="button" className="button secondary small" onClick={() => void act(seenBadges)}>
-            {s.ok}
-          </button>
-        </div>
+      {fresh.length > 0 && !clipDone && (
+        <BadgeClip
+          names={fresh.map((b) => b.name)}
+          boss={me.boss?.avatar ?? null}
+          lang={lang}
+          onClose={() => {
+            setClipDone(true)
+            void act(seenBadges).then(() => setClipDone(false))
+          }}
+        />
       )}
 
       <h3>{s.agendaTitle}</h3>
@@ -307,7 +346,15 @@ export function StaffDesk({ shop }: { shop: Shop }) {
           {me.agenda.map((task) => (
             <li key={task.id}>
               <label>
-                <input type="checkbox" checked={task.done} onChange={(event) => void act(() => tickTask(task.id, event.target.checked))} />
+                <input
+                  type="checkbox"
+                  checked={task.done}
+                  onChange={(event) => {
+                    const done = event.target.checked
+                    if (done) cheer()
+                    void act(() => tickTask(task.id, done))
+                  }}
+                />
                 <span className={task.done ? 'done' : undefined}>{task.title}</span>
                 {task.extra && <span className="badge team-extra">{s.extra}</span>}
               </label>
@@ -460,7 +507,7 @@ export function TeamPanel({ shop }: { shop: Shop }) {
   }
 
   return (
-    <section className="panel biz-card team-panel" aria-labelledby="team-title">
+    <section id="team-panel" className="panel biz-card team-panel" aria-labelledby="team-title">
       <div className="panel-head">
         <h2 id="team-title">{s.teamTitle}</h2>
         <div className="team-period" role="group">
@@ -473,6 +520,32 @@ export function TeamPanel({ shop }: { shop: Shop }) {
         </div>
       </div>
       <p className="small muted">{team.shop_recent_scans === 0 ? s.shopIdle : s.shopBusy(team.shop_recent_scans)}</p>
+
+      <h3>{s.formation}</h3>
+      <TeamFormation
+        members={team.members.map((m) => ({
+          id: m.user_id,
+          avatar: m.avatar,
+          label: `n. ${m.staff_no}${m.role === 'owner' ? ` · ${s.owner}` : ''}`,
+          owner: m.role === 'owner',
+          badges: m.badges,
+          red: m.red_until !== null,
+        }))}
+      />
+      {(() => {
+        const mine = team.members.find((m) => m.role === 'owner')
+        return mine ? (
+          <AvatarEditor
+            avatar={mine.avatar}
+            parts={team.avatar_parts}
+            lang={lang}
+            onSave={async (avatar) => {
+              await saveAvatar(avatar)
+              await load()
+            }}
+          />
+        ) : null
+      })()}
 
       <h3>{s.calls}</h3>
       {team.calls.length === 0 ? (

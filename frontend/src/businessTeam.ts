@@ -2,6 +2,7 @@
 // alerts from the boss, badges, "Chiama il capo") and the owner's Team page.
 // Server side: account/src/biz/team.php.
 import { request } from './account'
+import type { Avatar } from './components/TeamAvatar'
 
 export type TeamFigures = {
   cards: number
@@ -41,6 +42,11 @@ export type TeamMe = {
   new_badges: string[]
   topics: Record<CallTopic, string>
   ironic_badges: boolean
+  avatar: Avatar
+  avatar_parts: Record<keyof Avatar, string[]>
+  boss: { email: string; avatar: Avatar } | null
+  shop_recent_scans: number
+  tasks_done_today: number
 }
 
 export type RankedMeasure = 'margin_cents' | 'cards' | 'cards_per_hour' | 'shipments' | 'tasks_done'
@@ -54,6 +60,7 @@ export type TeamMember = {
   red_until: number | null
   badges: number
   last_day: string | null
+  avatar: Avatar
 }
 
 export type TeamCall = { id: string; user_id: string; topic: CallTopic; topic_name: string; message: string | null; created_at: number; seen: boolean }
@@ -67,6 +74,7 @@ export type TeamOverview = {
   badges: { id: string; name: string; text: string; ironic: boolean }[]
   ironic_badges: boolean
   shop_recent_scans: number
+  avatar_parts: Record<keyof Avatar, string[]>
 }
 
 export const teamMe = () => request<TeamMe>('GET', '/business/team/me')
@@ -74,6 +82,10 @@ export const seenAlert = (id: string) => request<void>('POST', `/business/team/a
 export const seenBadges = () => request<void>('POST', '/business/team/badges/seen')
 export const tickTask = (id: string, done: boolean) => request<TeamTask>('POST', `/business/team/tasks/${id}/done`, { done })
 export const callBoss = (topic: CallTopic, message: string) => request<{ id: string }>('POST', '/business/team/calls', { topic, message })
+
+export type TeamNotifications = { count: number; alerts: number; badges: number; calls: number }
+export const teamNotifications = () => request<TeamNotifications>('GET', '/business/team/notifications')
+export const saveAvatar = (avatar: Avatar) => request<{ avatar: Avatar }>('PUT', '/business/team/me/avatar', { avatar })
 
 export const teamOverview = (period: string) => request<TeamOverview>('GET', `/business/team?period=${encodeURIComponent(period)}`)
 export const sendAlert = (userId: string, kind: AlertKind, note: string) =>

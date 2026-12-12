@@ -699,6 +699,29 @@ test('team: calls to the boss, overtime, rankings and the shop clock', function 
     eq(['a'], array_column($rank['tasks_done'], 'user_id'), 'zeros left out');
 });
 
+test('team: avatars made per person, saved and checked; notifications counted', function () use ($teamShop, $boss, $clerk) {
+    $auto = bx_team_avatar(null, $clerk['id']);
+    eq(array_keys(BX_TEAM_AVATAR), array_keys($auto), 'every piece');
+    eq($auto, bx_team_avatar(null, $clerk['id']), 'same person, same look');
+    $saved = bx_team_save_avatar($teamShop, $clerk, ['skin' => 's3', 'hair' => 'cresta', 'shirt' => 'viola', 'extra' => 'occhiali', 'hair_color' => 'verde-acido', 'evil' => 'x']);
+    eq(['s3', 'cresta', 'viola', 'occhiali'], [$saved['skin'], $saved['hair'], $saved['shirt'], $saved['extra']], 'chosen pieces');
+    ok(in_array($saved['hair_color'], BX_TEAM_AVATAR['hair_color'], true), 'unknown colour replaced');
+    ok(!isset($saved['evil']), 'unknown key dropped');
+    eq($saved, bx_team_avatar_of($teamShop['id'], $clerk['id']), 'read back');
+    fails(422, fn () => bx_team_save_avatar($teamShop, $clerk, 'blu'), 'not an object');
+
+    $me = bx_team_me($teamShop, $clerk, 'staff');
+    eq($saved, $me['avatar'], 'own avatar');
+    ok($me['boss'] !== null && count($me['boss']['avatar']) === 5, 'boss avatar for the map');
+    ok(is_int($me['shop_recent_scans']), 'shop activity');
+
+    run('UPDATE biz_team_alerts SET seen_at = NULL WHERE shop_id = ? AND user_id = ?', [$teamShop['id'], $clerk['id']]);
+    $n = bx_team_notifications($teamShop, $clerk, 'staff');
+    ok($n['alerts'] >= 2 && $n['count'] === $n['alerts'] + $n['badges'] && $n['calls'] === 0, 'staff: alerts and badges');
+    $o = bx_team_notifications($teamShop, $boss, 'owner');
+    ok($o['calls'] >= 1, 'owner: calls');
+});
+
 test('team: shipping an order records who shipped it', function () use ($teamShop, $clerk) {
     $orderId = bx_id();
     run("INSERT INTO biz_orders (id, shop_id, channel, number, status, placed_at, created_at, updated_at) VALUES (?, ?, 'banco', ?, 'pagato', ?, ?, ?)",
