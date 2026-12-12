@@ -5,7 +5,8 @@ import { paths } from '../router'
 import { RobotCheck, useRobotCheckNeeded } from './RobotCheck'
 
 /** Sign in with an e-mailed code to save the collection online; once in, its state. */
-export function AccountPanel() {
+/** Sign-in box. title and pitch replace the default ones (about saving the collection) where the context is another, e.g. a shop's invite. */
+export function AccountPanel({ title, pitch }: { title?: string; pitch?: string } = {}) {
   const account = useAccount()
   const { t } = useLang()
 
@@ -16,11 +17,11 @@ export function AccountPanel() {
   if (account.status === 'signed-in') {
     return <SignedIn email={account.email} sync={t.syncStates[account.sync]} error={account.sync === 'error'} />
   }
-  return <SignInForm />
+  return <SignInForm title={title} pitch={pitch} />
 }
 
 /** Two steps: the e-mail, then the 6-digit code sent to it. */
-function SignInForm() {
+function SignInForm({ title, pitch }: { title?: string; pitch?: string }) {
   const { lang, t } = useLang()
   const [email, setEmail] = useState('')
   const [sentTo, setSentTo] = useState<string | null>(null)
@@ -68,7 +69,7 @@ function SignInForm() {
 
   return (
     <section className="panel" aria-labelledby="account-title">
-      <h2 id="account-title">{t.accountTitle}</h2>
+      <h2 id="account-title">{title ?? t.accountTitle}</h2>
       {sentTo ? (
         <>
           <p role="status">✉️ {t.codeSent(sentTo)}</p>
@@ -115,7 +116,7 @@ function SignInForm() {
         </>
       ) : (
         <>
-          <p className="muted">{t.accountPitch}</p>
+          <p className="muted">{pitch ?? t.accountPitch}</p>
           <form className="login-form" onSubmit={sendCode}>
             <label>
               <span className="visually-hidden">{t.email}</span>

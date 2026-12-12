@@ -585,6 +585,128 @@ test('shop-plan command: pro until a day included, list, free', function () {
     ob_end_clean();
 });
 
+// ---------------------------------------------------------------- team
+[$teamShop, $boss] = make_shop('teamboss');
+$clerkId = 'testteamclerk' . str_repeat('0', 17);
+db()->exec("DELETE FROM acct_users WHERE id = '$clerkId'");
+run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$clerkId, 'commessa@esempio.test', 'it', time()]);
+run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$teamShop['id'], $clerkId, 'staff', time()]);
+$clerk = row('SELECT * FROM acct_users WHERE id = ?', [$clerkId]);
+$teamNow = (new DateTimeImmutable('2026-12-12 15:00', bx_team_zone()))->getTimestamp();
+
+/** A session of $count cards scanned by $userId, one every $every seconds, ending at $end. */
+function team_scans(array $shop, string $userId, int $count, int $every, int $end): void
+{
+    $sid = bx_id();
+    run('INSERT INTO biz_sessions (id, shop_id, name, game, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [$sid, $shop['id'], 'Lotto', 'pokemon', $userId, $end - $count * $every]);
+    for ($i = 0; $i < $count; $i++) {
+        run('INSERT INTO biz_items (id, session_id, card_id, quantity, scanned_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+            [bx_id(), $sid, 'tst-013', 1, $userId, $end - ($count - 1 - $i) * $every]);
+    }
+}
+
+test('team: staff numbers, periods, figures from scans, sales and shipments', function () use ($teamShop, $boss, $clerk, $teamNow) {
+    eq(1, (int) bx_team_profile($teamShop['id'], $boss['id'])['staff_no'], 'owner first');
+    eq(2, (int) bx_team_profile($teamShop['id'], $clerk['id'])['staff_no'], 'clerk second');
+    eq(2, (int) bx_team_profile($teamShop['id'], $clerk['id'])['staff_no'], 'stable');
+    [$from, $to] = bx_team_period('2026-12');
+    eq('2026-12-01', bx_team_today($from), 'month start');
+    eq('2027-01-01', bx_team_today($to), 'month end');
+    fails(422, fn () => bx_team_period('dicembre'), 'bad period');
+
+    team_scans($teamShop, $clerk['id'], 120, 10, $teamNow - 3600);  // 120 cards, one every 10 s
+    $orderId = bx_id();
+    run("INSERT INTO biz_orders (id, shop_id, channel, number, status, goods_cents, placed_at, created_by, created_at, updated_at, shipped_at, shipped_by)"
+        . " VALUES (?, ?, 'banco', ?, 'spedito', 5000, ?, ?, ?, ?, ?, ?)",
+        [$orderId, $teamShop['id'], 'V-T-1', $teamNow - 600, $clerk['id'], $teamNow, $teamNow, $teamNow - 300, $clerk['id']]);
+    run('INSERT INTO biz_order_lines (id, order_id, sku, title, qty, unit_price_cents, unit_cost_cents) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [bx_id(), $orderId, 'SKU', 'Charizard', 2, 2500, 1000]);
+    run("INSERT INTO biz_orders (id, shop_id, channel, number, status, goods_cents, placed_at, created_by, created_at, updated_at)"
+        . " VALUES (?, ?, 'banco', ?, 'annullato', 9999, ?, ?, ?, ?)",
+        [bx_id(), $teamShop['id'], 'V-T-2', $teamNow - 500, $clerk['id'], $teamNow, $teamNow]);
+
+    $f = bx_team_figures($teamShop['id'], $clerk['id'], $from, $to);
+    eq(120, $f['cards'], 'cards');
+    eq(1, $f['sessions'], 'sessions');
+    eq(363.0, $f['cards_per_hour'], '120 cards in 1190 s of work');
+    eq([1, 5000, 3000, 60.0], [$f['orders'], $f['revenue_cents'], $f['margin_cents'], $f['margin_pct']], 'sales without the cancelled one');
+    eq(1, $f['shipments'], 'shipments');
+});
+
+test('team: the staff page marks the day, gives badges once, shows the agenda and alerts', function () use ($teamShop, $boss, $clerk, $teamNow) {
+    bx_team_add_task($teamShop, $boss, $clerk['id'], bx_team_today($teamNow), 'Riordinare la vetrina', false);
+    $extra = bx_team_add_task($teamShop, $boss, $clerk['id'], bx_team_today($teamNow), 'Caffè per il capo', true);
+    fails(422, fn () => bx_team_add_task($teamShop, $boss, $clerk['id'], '12/12/2026', 'x', false), 'bad day');
+
+    $me = bx_team_me($teamShop, $clerk, 'staff', $teamNow);
+    eq(2, $me['staff_no'], 'staff number');
+    eq(1, $me['month']['days'], 'today counted');
+    eq(['scan_100', 'speed_300'], $me['new_badges'], 'badges reached');
+    eq(2, count($me['agenda']), 'agenda');
+    eq('boss@esempio.test', str_replace('teamboss', 'boss', $me['owner_email']), 'owner e-mail');
+    eq([], bx_team_me($teamShop, $clerk, 'staff', $teamNow)['new_badges'], 'not given twice');
+    eq(1, bx_team_me($teamShop, $clerk, 'staff', $teamNow)['month']['days'], 'one day however many visits');
+
+    bx_team_task_done($teamShop, $clerk, $extra['id'], true);
+    eq([], bx_team_award($teamShop['id'], $clerk['id'], $teamNow), 'ironic badges off by default');
+    bx_set_setting($teamShop['id'], 'team_ironic_badges', true);
+    eq(['extra_1'], bx_team_award($teamShop['id'], $clerk['id'], $teamNow), 'Mozzo once turned on');
+    fails(404, fn () => bx_team_task_done($teamShop, $boss, $extra['id'], true), 'only the assignee ticks it');
+    bx_team_seen_badges($teamShop, $clerk);
+    ok(!array_filter(bx_team_badges_out($teamShop['id'], $clerk['id']), fn ($b) => $b['new']), 'badges seen');
+});
+
+test('team: cards and coffee from the owner; a red card keeps out of rankings and badges for 24 h', function () use ($teamShop, $boss, $clerk) {
+    $yellow = bx_team_alert($teamShop, $boss, $clerk['id'], 'giallo', 'Ritardo');
+    eq(null, $yellow['until_at'], 'yellow has no end');
+    $red = bx_team_alert($teamShop, $boss, $clerk['id'], 'rosso', '');
+    ok($red['until_at'] >= time() + 24 * 3600 - 5, 'red lasts 24 h');
+    fails(422, fn () => bx_team_alert($teamShop, $boss, $clerk['id'], 'viola', ''), 'unknown kind');
+    fails(422, fn () => bx_team_alert($teamShop, $boss, $boss['id'], 'pausa', ''), 'not to the owner');
+    ok(bx_team_red_until($teamShop['id'], $clerk['id']) !== null, 'red now');
+    eq(null, bx_team_red_until($teamShop['id'], $clerk['id'], time() + 25 * 3600), 'over after 24 h');
+
+    bx_team_add_task($teamShop, $boss, $clerk['id'], bx_team_today(), 'Extra', true);
+    $overview = bx_team_overview($teamShop, '2026-12');
+    eq([], array_column($overview['rankings']['cards'], 'user_id'), 'out of the rankings');
+    eq([], bx_team_award($teamShop['id'], $clerk['id']), 'no new badges');
+    $me = bx_team_me($teamShop, $clerk, 'staff');
+    ok($me['red_until'] !== null, 'the clerk sees the red card');
+    eq('rosso', $me['alerts'][0]['kind'], 'latest alert first');
+    bx_team_seen_alert($teamShop, $clerk, $red['id']);
+    eq(true, bx_team_me($teamShop, $clerk, 'staff')['alerts'][0]['seen'], 'seen');
+});
+
+test('team: calls to the boss, overtime, rankings and the shop clock', function () use ($teamShop, $boss, $clerk) {
+    $call = bx_team_call($teamShop, $clerk, 'cliente', 'Vuole lo sconto sul Charizard');
+    fails(422, fn () => bx_team_call($teamShop, $clerk, 'gossip', ''), 'unknown topic');
+    bx_team_add_overtime($teamShop, $boss, $clerk['id'], bx_team_today(), 90, 'Inventario');
+    fails(422, fn () => bx_team_add_overtime($teamShop, $boss, $clerk['id'], bx_team_today(), 0, ''), 'no minutes');
+
+    $overview = bx_team_overview($teamShop, substr(bx_team_today(), 0, 7));
+    eq('Borbottii da banco (cliente ostico)', $overview['calls'][0]['topic_name'], 'call');
+    eq($call['id'], $overview['calls'][0]['id'], 'latest first');
+    $clerkRow = array_values(array_filter($overview['members'], fn ($m) => $m['user_id'] === $clerk['id']))[0];
+    eq(90, $clerkRow['figures']['overtime_minutes'], 'overtime');
+    eq(2, $clerkRow['staff_no'], 'staff number');
+    ok($overview['shop_recent_scans'] >= 0, 'shop activity');
+
+    $rank = bx_team_rankings(['a' => ['margin_cents' => 10, 'cards' => 50, 'cards_per_hour' => 900.0, 'shipments' => 0, 'tasks_done' => 1],
+        'b' => ['margin_cents' => 30, 'cards' => 200, 'cards_per_hour' => 400.0, 'shipments' => 2, 'tasks_done' => 0]]);
+    eq(['b', 'a'], array_column($rank['margin_cents'], 'user_id'), 'margin');
+    eq(['b'], array_column($rank['cards_per_hour'], 'user_id'), 'speed needs 100 cards');
+    eq(['a'], array_column($rank['tasks_done'], 'user_id'), 'zeros left out');
+});
+
+test('team: shipping an order records who shipped it', function () use ($teamShop, $clerk) {
+    $orderId = bx_id();
+    run("INSERT INTO biz_orders (id, shop_id, channel, number, status, placed_at, created_at, updated_at) VALUES (?, ?, 'banco', ?, 'pagato', ?, ?, ?)",
+        [$orderId, $teamShop['id'], 'V-T-3', time(), time(), time()]);
+    bx_set_order_status($teamShop['id'], $orderId, 'spedito', $clerk['id'], ['carrier' => 'poste', 'tracking_number' => 'X1']);
+    eq($clerk['id'], row('SELECT shipped_by FROM biz_orders WHERE id = ?', [$orderId])['shipped_by'], 'shipped_by');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

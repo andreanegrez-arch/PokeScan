@@ -9,6 +9,8 @@ const it = {
   intro:
     'Per fumetterie e grandi collezionisti: scansiona lotti interi con il tuo staff, controlla prezzi e condizioni ed esporta tutto per Cardmarket e CardTrader.',
   signInFirst: 'Accedi con la tua email per creare o raggiungere il tuo negozio.',
+  signInBoxTitle: 'Accedi a Cardoscope Business',
+  signInBoxPitch: 'Niente password: ti mandiamo un codice per email. Se hai ricevuto un invito, usa l’indirizzo a cui è arrivato.',
   signInForInvite: 'Hai aperto un invito: accedi con l’indirizzo email a cui è arrivato, poi premi «Entra nel negozio».',
   unavailable: 'Il servizio del negozio non risponde. Riprova tra poco.',
   createTitle: 'Crea il tuo negozio',
@@ -110,6 +112,8 @@ const en: BusinessStrings = {
   intro:
     'For comic shops and big collectors: scan whole lots with your staff, check prices and conditions, and export everything for Cardmarket and CardTrader.',
   signInFirst: 'Sign in with your e-mail to create or join your shop.',
+  signInBoxTitle: 'Sign in to Cardoscope Business',
+  signInBoxPitch: 'No password: we e-mail you a code. If you got an invite, use the address it was sent to.',
   signInForInvite: 'You opened an invite: sign in with the e-mail address it was sent to, then press “Join the shop”.',
   unavailable: 'The shop service is not answering. Try again shortly.',
   createTitle: 'Create your shop',

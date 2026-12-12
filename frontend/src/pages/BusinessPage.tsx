@@ -22,6 +22,7 @@ import {
 import { useBusinessStrings, type BusinessStrings } from '../businessStrings'
 import { AccountPanel } from '../components/AccountPanel'
 import { navigate, paths, useTitle } from '../router'
+import { StaffDesk, TeamButton, TeamPanel } from './BusinessTeam'
 
 /** What to tell the user about a failed call. */
 export function businessError(b: BusinessStrings, error: unknown): string {
@@ -84,7 +85,7 @@ export function BusinessPage() {
       ) : business.status === 'signed-out' ? (
         <div className="panel biz-signin">
           <p>{inviteFromLink() ? b.signInForInvite : b.signInFirst}</p>
-          <AccountPanel />
+          <AccountPanel title={b.signInBoxTitle} pitch={b.signInBoxPitch} />
         </div>
       ) : business.status === 'no-shop' ? (
         <NoShop />
@@ -172,15 +173,20 @@ function NoShop() {
 
 function ShopHome({ shop }: { shop: Shop }) {
   const { b } = useBusinessStrings()
+  const [team, setTeam] = useState(false)
+  const owner = shop.role === 'owner'
   return (
     <>
       <p className="biz-role">
-        <span className={`badge biz-badge-${shop.role}`}>{shop.role === 'owner' ? b.owner : b.staff}</span>
+        <span className={`badge biz-badge-${shop.role}`}>{owner ? b.owner : b.staff}</span>
         <span className={`badge biz-plan-${shop.plan}`}>{b.planNames[shop.plan]}</span>
+        {owner && <TeamButton open={team} onToggle={() => setTeam(!team)} />}
       </p>
+      {owner && team && <TeamPanel shop={shop} />}
       <div className="biz-grid wide">
         <Sessions shop={shop} />
         <div className="biz-side">
+          {!owner && <StaffDesk shop={shop} />}
           <PlanCard shop={shop} />
           <Staff shop={shop} />
         </div>

@@ -32,6 +32,7 @@
 //              POST     /connector/{id}/retry          stopped events back in the queue                       (owner)
 //              GET      /connector/{id}/reconcile      stock differences between the two sides
 //              DELETE   /connector/{id}                                                                      (owner)
+// Team         see biz/team.php (staff: /team/me...; owner: /team, alerts, agenda, overtime)
 // Social       GET      /social/options
 //              POST     /social/posts                  {goal, style, platforms, product_ids, ...} -> drafts
 //              GET      /social/posts?batch=
@@ -56,6 +57,7 @@ require __DIR__ . '/connector.php';
 require __DIR__ . '/channels.php';
 require __DIR__ . '/social.php';
 require __DIR__ . '/support.php';
+require __DIR__ . '/team.php';
 
 function bx_ops_migrate(PDO $db): void
 {
@@ -64,6 +66,7 @@ function bx_ops_migrate(PDO $db): void
     bx_channels_migrate($db);
     bx_social_migrate($db);
     bx_support_migrate($db);
+    bx_team_migrate($db);
 }
 
 /** What each plan unlocks besides the limits in business_plans(). */
@@ -108,6 +111,9 @@ function route_business_ops(string $method, string $path): bool
     $is = function (string $verb, string $pattern) use ($method, $p, &$m): bool {
         return $method === $verb && (bool) preg_match("~^$pattern$~", $p, $m);
     };
+    if (bx_team_route($method, $p)) {
+        return true;
+    }
 
     // Public: no session.
     if ($is('GET', '/media/([0-9a-f]{32})\.png')) {

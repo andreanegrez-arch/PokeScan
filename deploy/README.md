@@ -259,7 +259,8 @@ Versione per fumetterie e grandi collezionisti: negozio con staff, sessioni di s
    - di nuovo Gratis: `... shop-plan.php free titolare@esempio.it` (chi è già nel negozio resta; si bloccano solo i nuovi inviti).
 
    Gli inviti partono da Brevo con mittente "Cardoscope Business" e l'indirizzo di supporto (`SUPPORT_EMAIL`, di base info@cardoscope.app): se il commesso risponde, scrive al supporto. L'indirizzo dev'essere tra i mittenti approvati in Brevo (Impostazioni → Mittenti, domini, IP). Nella mail ci sono il link che apre l'invito (`https://<sito>/business?invito=<codice>`), il codice da scrivere a mano e l'email del titolare.
-4. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
+4. Team: il titolare apre "Team" nella pagina del negozio (numeri e classifiche dello staff, cartellini, caffè, agenda, straordinari, chiamate); ogni commesso vede "La mia giornata". Le tabelle `biz_team_*` si creano da sole all'avvio del servizio `account`. Le chiamate "Chiama il capo" arrivano anche per email al titolare, dal mittente di supporto.
+5. Per tornare all'app di prima: `git checkout main` e di nuovo `up -d --build`. Le tabelle nuove restano, ma non danno fastidio.
 
 ## Accesso con chiave SSH (consigliato)
 

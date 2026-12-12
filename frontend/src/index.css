@@ -2827,3 +2827,215 @@ nav a[aria-current='page'] {
     font-size: 12px;
   }
 }
+
+/* ------------------------------------------------------------------ Business team */
+
+.team-desk h3,
+.team-panel h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+
+.team-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.team-alert .button {
+  margin-left: auto;
+}
+
+.team-alert-giallo {
+  border-color: rgb(255 203 5 / 0.6);
+  background: rgb(255 203 5 / 0.14);
+}
+
+.team-alert-rosso {
+  border-color: rgb(227 53 13 / 0.6);
+  background: rgb(227 53 13 / 0.14);
+}
+
+.team-alert-pausa,
+.team-alert-badge {
+  border-color: rgb(79 210 255 / 0.6);
+  background: rgb(79 210 255 / 0.12);
+}
+
+.team-agenda,
+.team-calls,
+.team-badges {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team-agenda li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.team-agenda label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-agenda .done {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.badge.team-extra {
+  background: rgb(255 203 5 / 0.16);
+  color: var(--yellow);
+}
+
+.badge.team-red {
+  background: rgb(227 53 13 / 0.18);
+  color: var(--ball-red);
+}
+
+.team-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.team-figures div {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.team-figures dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.team-figures dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+
+.team-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-badges li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(79 210 255 / 0.14);
+  color: var(--scan);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.team-badges li.ironic {
+  background: rgb(255 203 5 / 0.16);
+  color: var(--yellow);
+}
+
+.team-call,
+.team-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.team-call {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.team-call select,
+.team-call textarea {
+  width: 100%;
+}
+
+.team-actions,
+.team-period,
+.team-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.team-panel {
+  margin-bottom: 16px;
+}
+
+.team-calls li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.team-calls li.seen {
+  color: var(--muted);
+}
+
+.team-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.team-table th,
+.team-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.team-panel .table-scroll {
+  overflow-x: auto;
+}
+
+.team-rankings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.team-rankings h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.team-rankings ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.team-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.button.team-yellow {
+  background: rgb(255 203 5 / 0.2);
+  color: var(--yellow);
+}
+
+.button.team-redbtn {
+  background: rgb(227 53 13 / 0.2);
+  color: var(--ball-red);
+}

@@ -847,9 +847,9 @@ function bx_set_order_status(string $shopId, string $orderId, string $status, ?s
             }
             run('UPDATE biz_orders SET status = ?, cancelled_at = ?, updated_at = ? WHERE id = ?', ['annullato', $now, $now, $orderId]);
         } elseif ($status === 'spedito') {
-            run('UPDATE biz_orders SET status = ?, shipped_at = ?, carrier = COALESCE(?, carrier), tracking_number = COALESCE(?, tracking_number),
+            run('UPDATE biz_orders SET status = ?, shipped_at = ?, shipped_by = COALESCE(?, shipped_by), carrier = COALESCE(?, carrier), tracking_number = COALESCE(?, tracking_number),
                  tracking_url = COALESCE(?, tracking_url), updated_at = ? WHERE id = ?',
-                ['spedito', $now, $extra['carrier'] ?? null, $extra['tracking_number'] ?? null, $extra['tracking_url'] ?? null, $now, $orderId]);
+                ['spedito', $now, $userId, $extra['carrier'] ?? null, $extra['tracking_number'] ?? null, $extra['tracking_url'] ?? null, $now, $orderId]);
         } elseif ($status === 'consegnato') {
             run('UPDATE biz_orders SET status = ?, delivered_at = ?, updated_at = ? WHERE id = ?', ['consegnato', $now, $now, $orderId]);
         } elseif ($status === 'rimborsato') {
