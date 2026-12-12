@@ -510,14 +510,14 @@ test('invite e-mail: link with the code, code, owner, support to answer', functi
     eq('Invito a La Tana del Drago su Cardoscope Business', $it['subject'], 'subject');
     $link = 'https://app.esempio.test/business?invito=482913';
     foreach (['titolare@esempio.test', '"La Tana del Drago"', $link, "\n\n482913\n\n", '72 ore',
-              'Rispondi a questa email', 'info@cardoscope.app'] as $part) {
+              'Problemi con l\'app? Scrivi a: info@cardoscope.app'] as $part) {
         ok(str_contains($it['text'], $part), "it text has $part");
     }
     ok(!str_contains($it['text'], 'noreply'), 'no noreply in the text');
     ok(str_contains($it['html'], 'href="' . $link . '"'), 'html button');
     ok(str_contains($it['html'], 'La Tana del Drago') && str_contains($it['html'], '&quot;La Tana del Drago&quot;'), 'html escaped');
     $en = business_invite_message('<b>Shop</b>', 'titolare@esempio.test', '482913', 'en');
-    ok(str_contains($en['text'], 'Reply to this e-mail') && str_contains($en['text'], '72 hours'), 'en text');
+    ok(str_contains($en['text'], 'Write to: info@cardoscope.app') && str_contains($en['text'], '72 hours'), 'en text');
     ok(!str_contains($en['html'], '<b>Shop</b>'), 'shop name escaped in html');
 });
 

@@ -387,7 +387,7 @@ function business_invite_message(string $shopName, string $ownerEmail, string $c
         'button' => 'Accept the invite',
         'code' => "Or type this invite code in the Business section of the app:",
         'valid' => "The invite is valid for $hours hours.",
-        'help' => "Questions about the shop? Write to $ownerEmail. Trouble with the app? Reply to this e-mail: it reaches Cardoscope support ($support).",
+        'help' => "Questions about the shop? Write to $ownerEmail. Trouble with the app? Write to: $support",
     ] : [
         'hello' => 'Ciao!',
         'invites' => "$ownerEmail ti invita a far parte di \"$shopName\" su Cardoscope Business.",
@@ -395,7 +395,7 @@ function business_invite_message(string $shopName, string $ownerEmail, string $c
         'button' => "Accetta l'invito",
         'code' => "Oppure scrivi questo codice d'invito nella sezione Business dell'app:",
         'valid' => "L'invito vale $hours ore.",
-        'help' => "Domande sul negozio? Scrivi a $ownerEmail. Problemi con l'app? Rispondi a questa email: arriva al supporto di Cardoscope ($support).",
+        'help' => "Domande sul negozio? Scrivi a $ownerEmail. Problemi con l'app? Scrivi a: $support",
     ];
     $text = "{$lines['hello']}\n\n{$lines['invites']}\n\n{$lines['open']}\n$link\n\n{$lines['code']}\n\n$code\n\n{$lines['valid']}\n\n{$lines['help']}";
     $e = fn (string $value): string => htmlspecialchars($value, ENT_QUOTES);
