@@ -3,7 +3,7 @@
 // the bottom. Every business page sits inside it.
 import type { ReactNode } from 'react'
 import { useState } from 'react'
-import { acceptBusinessTerms, useBusiness } from '../business'
+import { acceptBusinessTerms, requestClausesCode, signClauses, useBusiness, type Shop } from '../business'
 import { BUSINESS_TERMS_VERSION } from '../legal'
 import { paths } from '../router'
 
@@ -40,7 +40,10 @@ export function BizShell({ section, title, actions, children }: { section: BizSe
           <h1>{title}</h1>
           {actions && <div className="bx-head-actions">{actions}</div>}
         </header>
-        {business.status === 'member' && business.shop.role === 'owner' && !business.shop.terms?.accepted && <TermsBanner />}
+        {business.status === 'member' && business.shop.role === 'owner' && business.shop.terms && !business.shop.terms.accepted && <TermsBanner />}
+        {business.status === 'member' && business.shop.role === 'owner' && business.shop.terms?.accepted && !business.shop.terms.clauses_signed && (
+          <ClausesBanner shop={business.shop} />
+        )}
         {business.status === 'checking' ? null : business.status !== 'member' ? (
           <p className="bx-empty">
             Per usare questa sezione entra nel tuo negozio. <a href={paths.business}>Vai a Cardoscope Business</a>
@@ -115,6 +118,68 @@ function TermsBanner() {
       >
         Ho letto e accetto
       </button>
+    </div>
+  )
+}
+
+/**
+ * The onerous clauses (art. 1341 c.c.): between businesses a tick is not
+ * enough, so the owner approves them with a code sent to their e-mail.
+ */
+function ClausesBanner({ shop }: { shop: Shop }) {
+  const [sent, setSent] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const act = async (what: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await what()
+    } catch (e) {
+      setError(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="bx-terms-banner clauses" role="region" aria-label="Approvazione specifica delle clausole">
+      <div className="bx-clauses">
+        <p>
+          <strong>Ultimo passo: approva le clausole specifiche.</strong> Tra imprese, queste clausole valgono solo con un’approvazione specifica (artt. 1341 e 1342 c.c.),
+          firmata con un codice che ti mandiamo via email:
+        </p>
+        <ol>
+          {shop.terms.clauses.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ol>
+        {error && <p className="error">{error}</p>}
+        {sent === null ? (
+          <button type="button" className="button small" disabled={busy} onClick={() => act(async () => setSent((await requestClausesCode()).sent_to))}>
+            Mandami il codice
+          </button>
+        ) : (
+          <form
+            className="bx-row"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void act(() => signClauses(code))
+            }}
+          >
+            <label className="biz-field">
+              <span>Codice mandato a {sent}</span>
+              <input value={code} inputMode="numeric" autoComplete="one-time-code" maxLength={7} onChange={(e) => setCode(e.target.value)} required />
+            </label>
+            <button type="submit" className="button small" disabled={busy || code.replace(/\D/g, '').length !== 6}>
+              Approvo e firmo
+            </button>
+            <button type="button" className="text-button" disabled={busy} onClick={() => act(async () => setSent((await requestClausesCode()).sent_to))}>
+              Mandane un altro
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   )
 }

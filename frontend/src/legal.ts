@@ -202,10 +202,7 @@ const privacyIt: LegalDoc = {
           'Sendinblue SAS – Brevo (Francia): l’invio delle email con il codice di accesso; ' +
             'riceve il tuo indirizzo email e il testo del messaggio;',
           'Cloudflare, Inc. (Stati Uniti): la protezione del sito e il controllo anti-robot ' +
-            'Turnstile (vedi “Sicurezza e protezione dagli abusi”);',
-          'RevenueCat, Inc. (Stati Uniti): solo per gli abbonamenti a Cardoscope Business ' +
-            'acquistati su App Store o Google Play; riceve l’identificativo del negozio e lo stato ' +
-            'dell’abbonamento (il pagamento lo gestiscono Apple e Google, con le loro informative).',
+            'Turnstile (vedi “Sicurezza e protezione dagli abusi”).',
         ],
         'Per Cardoscope Business, le piattaforme che il negozio decide di collegare (eBay, ' +
           'Cardmarket, CardTrader, Instagram, Facebook, Discord, Twitch, YouTube e il gestionale ' +
@@ -215,8 +212,8 @@ const privacyIt: LegalDoc = {
           '(https://tcgdex.dev), un catalogo indipendente: come ogni sito, TCGdex riceve il ' +
           'tuo indirizzo IP e i dati tecnici del browser. I pulsanti “Apri su Cardmarket” ' +
           'portano al sito di Cardmarket, che ha una sua informativa.',
-        'Il server e il database sono nell’Unione europea. Cloudflare e RevenueCat sono ' +
-          'aziende statunitensi: i dati che trattano possono passare negli Stati Uniti, con le garanzie ' +
+        'Il server e il database sono nell’Unione europea. Cloudflare è un’azienda ' +
+          'statunitense: i dati che tratta possono passare negli Stati Uniti, con le garanzie ' +
           'previste dal GDPR (EU-U.S. Data Privacy Framework e clausole contrattuali standard). ' +
           'Non vendiamo né cediamo i tuoi dati a nessuno.',
       ],
@@ -477,10 +474,7 @@ const privacyEn: LegalDoc = {
           'Sendinblue SAS – Brevo (France): sending the e-mails with the sign-in code; it ' +
             'receives your e-mail address and the message;',
           'Cloudflare, Inc. (United States): protecting the website and the Turnstile robot ' +
-            'check (see “Security and protection from abuse”);',
-          'RevenueCat, Inc. (United States): only for Cardoscope Business subscriptions bought ' +
-            'on the App Store or Google Play; it receives the shop’s identifier and the state of ' +
-            'the subscription (Apple and Google handle the payment, under their own policies).',
+            'check (see “Security and protection from abuse”).',
         ],
         'For Cardoscope Business, the platforms a shop chooses to connect (eBay, Cardmarket, ' +
           'CardTrader, Instagram, Facebook, Discord, Twitch, YouTube and the shop’s management ' +
@@ -490,8 +484,8 @@ const privacyEn: LegalDoc = {
           'independent catalog: like any website, TCGdex receives your IP address and your ' +
           'browser’s technical data. The “Open on Cardmarket” buttons take you to Cardmarket’s ' +
           'website, which has its own privacy policy.',
-        'The server and the database are in the European Union. Cloudflare and RevenueCat are US companies: ' +
-          'the data they process may go to the United States, with the safeguards the GDPR ' +
+        'The server and the database are in the European Union. Cloudflare is a US company: ' +
+          'the data it processes may go to the United States, with the safeguards the GDPR ' +
           'requires (EU-U.S. Data Privacy Framework and standard contractual clauses). We never ' +
           'sell or hand over your data.',
       ],
@@ -690,6 +684,13 @@ const termsIt: LegalDoc = {
           'rispondiamo per dolo o colpa grave e, negli altri casi, fino a quanto il negozio ha ' +
           'pagato per Business nei 12 mesi precedenti. Non rispondiamo delle decisioni prese in ' +
           'base a prezzi o numeri mostrati dall’app, né di ciò che fanno le piattaforme collegate.',
+        'Approvazione specifica. Le clausole che limitano la nostra responsabilità o ci permettono ' +
+          'di sospendere il servizio o di cambiare i termini (“Il servizio”, “Responsabilità per ' +
+          'Business”, “Modifiche ai termini”) e quella sul foro (Accordo, punto 14) valgono per il ' +
+          'negozio solo se il titolare le approva specificamente, ai sensi degli artt. 1341 e 1342 ' +
+          'del codice civile: lo fa nell’app con un codice mandato alla sua email, che vale come ' +
+          'firma elettronica semplice. Ne conserviamo la prova: data, ora, indirizzo email e testo ' +
+          'delle clausole.',
       ],
     },
     {
@@ -738,11 +739,12 @@ const termsIt: LegalDoc = {
           'entro 30 giorni, salvo obblighi di legge.',
           '12. Verifiche. Il Responsabile mette a disposizione le informazioni per dimostrare il ' +
           'rispetto di questo accordo e consente verifiche concordate, con preavviso di 30 giorni.',
-          '13. Trasferimenti fuori dall’UE. Server e database sono nell’UE. Cloudflare e RevenueCat ' +
-          'possono trattare dati negli Stati Uniti, con l’EU-U.S. Data Privacy Framework e clausole ' +
-          'contrattuali standard.',
-          '14. Legge e foro. Legge italiana; per le controversie tra il Titolare e il Responsabile ' +
-          'è competente il foro di Busto Arsizio.',
+          '13. Trasferimenti fuori dall’UE. Server e database sono nell’UE. Cloudflare può trattare ' +
+          'dati negli Stati Uniti, con l’EU-U.S. Data Privacy Framework e clausole contrattuali ' +
+          'standard.',
+          '14. Legge e foro. Legge italiana; per le controversie tra il Titolare e il Responsabile, ' +
+          'e per ogni controversia su Cardoscope Business, è competente in via esclusiva il ' +
+          'Tribunale di Milano.',
         ],
       ],
     },
@@ -917,6 +919,12 @@ const termsEn: LegalDoc = {
           'wilful misconduct or gross negligence and, in other cases, up to what the shop paid for ' +
           'Business in the previous 12 months. We are not liable for decisions based on prices or ' +
           'figures shown by the app, nor for what connected platforms do.',
+        'Specific approval. The clauses that limit our liability or let us suspend the service or ' +
+          'change the terms (“The service”, “Liability for Business”, “Changes to the terms”) and ' +
+          'the one on the court (Agreement, point 14) bind the shop only if its owner approves them ' +
+          'specifically, under Articles 1341 and 1342 of the Italian civil code: they do it in the ' +
+          'app with a code sent to their e-mail, which counts as a simple electronic signature. We ' +
+          'keep the proof: date, time, e-mail address and the clauses’ text.',
       ],
     },
     {
@@ -964,11 +972,12 @@ const termsEn: LegalDoc = {
           'requires otherwise.',
           '12. Audits. The Processor makes available the information needed to show compliance with ' +
           'this agreement and allows agreed audits, with 30 days’ notice.',
-          '13. Transfers outside the EU. Server and database are in the EU. Cloudflare and ' +
-          'RevenueCat may process data in the United States, under the EU-U.S. Data Privacy ' +
-          'Framework and standard contractual clauses.',
-          '14. Law and court. Italian law; the court of Busto Arsizio has jurisdiction over ' +
-          'disputes between Controller and Processor.',
+          '13. Transfers outside the EU. Server and database are in the EU. Cloudflare may process ' +
+          'data in the United States, under the EU-U.S. Data Privacy Framework and standard ' +
+          'contractual clauses.',
+          '14. Law and court. Italian law; the Court of Milan (Tribunale di Milano) has exclusive ' +
+          'jurisdiction over disputes between Controller and Processor and over any dispute about ' +
+          'Cardoscope Business.',
         ],
       ],
     },

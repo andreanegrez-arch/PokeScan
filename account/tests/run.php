@@ -1570,6 +1570,31 @@ test('imported files: their rows go 30 days after the import; stock, summary and
     eq(0, bx_import_undo($shop, $user, $imp['id'])['copies_taken_back'] - 4, 'undo still works');
 });
 
+test('onerous clauses: approved with a code by e-mail, proof kept; a wrong code or other clauses refused', function () {
+    [$shop, $owner] = make_shop('clausole');
+    run('UPDATE biz_shops SET terms_version = NULL WHERE id = ?', [$shop['id']]);
+    $shop = row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]);
+    fails(409, fn () => bx_clauses_send_code($shop, $owner), 'terms first');
+    run('UPDATE biz_shops SET terms_version = ? WHERE id = ?', [BUSINESS_TERMS_VERSION, $shop['id']]);
+    $shop = row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]);
+    eq(false, bx_clauses_signed($shop), 'not yet');
+    $sent = bx_clauses_send_code($shop, $owner);
+    ok(str_contains($sent['sent_to'], '@esempio.test'), 'masked address');
+    // The code went by e-mail; here a known one replaces it.
+    $id = row('SELECT id FROM biz_clause_codes WHERE shop_id = ? AND used_at IS NULL', [$shop['id']])['id'];
+    run('UPDATE biz_clause_codes SET code_hash = ? WHERE id = ?', [code_hash($id, '123456'), $id]);
+    $e = fails(400, fn () => bx_clauses_sign($shop, $owner, '000000'), 'wrong code');
+    eq(BX_CLAUSE_CODE_ATTEMPTS - 1, $e->extra['attempts_left'], 'attempts left');
+    bx_clauses_sign($shop, $owner, '123 456');
+    $shop = row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]);
+    eq(true, bx_clauses_signed($shop), 'signed');
+    $proof = row('SELECT * FROM biz_clause_signatures WHERE shop_id = ?', [$shop['id']]);
+    eq([$owner['email'], BUSINESS_TERMS_VERSION, bx_clauses_hash()], [$proof['email'], $proof['version'], $proof['clauses_hash']], 'proof: who, version, fingerprint');
+    ok(str_contains($proof['clauses'], 'Tribunale di Milano'), 'the clauses\' text kept');
+    fails(410, fn () => bx_clauses_sign($shop, $owner, '123456'), 'a code works once');
+    eq(true, business_shop_out($shop, 'owner')['terms']['clauses_signed'], 'told to the app');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

@@ -72,6 +72,7 @@ require __DIR__ . '/overview.php';
 require __DIR__ . '/import.php';
 require __DIR__ . '/archive.php';
 require __DIR__ . '/retention.php';
+require __DIR__ . '/terms.php';
 require __DIR__ . '/rls.php';
 
 function bx_ops_migrate(PDO $db): void
@@ -85,6 +86,7 @@ function bx_ops_migrate(PDO $db): void
     bx_ct_migrate($db);
     bx_import_migrate($db);
     bx_archive_migrate($db);
+    bx_terms_migrate($db);
     area_migrate($db);
     bx_rls_migrate($db);  // last: every table exists
 }

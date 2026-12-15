@@ -4975,3 +4975,17 @@ nav a[aria-current='page'] {
   flex: 1 1 320px;
   margin: 0;
 }
+
+.bx-clauses {
+  flex: 1 1 100%;
+}
+
+.bx-clauses ol {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.bx-clauses li + li {
+  margin-top: 4px;
+}

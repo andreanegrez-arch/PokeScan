@@ -30,7 +30,15 @@ export type Shop = {
   limits: PlanLimits
   members: number
   /** The Business terms (with the data processing agreement): accepted by the owner in the version in force? */
-  terms: { version: string; accepted: boolean; accepted_at: number | null }
+  terms: {
+    version: string
+    accepted: boolean
+    accepted_at: number | null
+    /** The onerous clauses (art. 1341 c.c.), approved by the owner with a code sent by e-mail. */
+    clauses: string[]
+    clauses_signed: boolean
+    clauses_signed_at: number | null
+  }
 }
 
 export type Member = { user_id: string; email: string; role: 'owner' | 'staff'; since: number }
@@ -150,6 +158,17 @@ export async function acceptBusinessTerms(version: string): Promise<Shop> {
   const shop = await request<Shop>('POST', '/business/terms', { version })
   await refreshBusiness()
   return shop
+}
+
+/** Sends the owner the code that approves the onerous clauses; the e-mail lists them. */
+export function requestClausesCode() {
+  return request<{ sent_to: string; expires_at: number }>('POST', '/business/terms/clauses/code')
+}
+
+/** The owner types the code: the clauses are approved (a simple electronic signature). */
+export async function signClauses(code: string) {
+  await request<{ signed_at: number }>('POST', '/business/terms/clauses/sign', { code })
+  await refreshBusiness()
 }
 
 export async function updateShop(change: { name?: string; vat?: string | null }): Promise<Shop> {

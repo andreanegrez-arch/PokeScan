@@ -269,7 +269,10 @@ function business_shop_out(array $shop, string $role): array
     $plan = business_plan($shop);
     return [
         'terms' => ['version' => BUSINESS_TERMS_VERSION, 'accepted' => ($shop['terms_version'] ?? null) === BUSINESS_TERMS_VERSION,
-            'accepted_at' => isset($shop['terms_accepted_at']) ? (int) $shop['terms_accepted_at'] : null],
+            'accepted_at' => isset($shop['terms_accepted_at']) ? (int) $shop['terms_accepted_at'] : null,
+            // The onerous clauses, approved with a code by e-mail (biz/terms.php).
+            'clauses' => bx_clauses(), 'clauses_signed' => bx_clauses_signed($shop),
+            'clauses_signed_at' => isset($shop['clauses_signed_at']) && bx_clauses_signed($shop) ? (int) $shop['clauses_signed_at'] : null],
         'id' => $shop['id'],
         'name' => $shop['name'],
         'vat' => $shop['vat'],
@@ -1001,6 +1004,14 @@ function route_business(string $method, string $path): bool
         $method === 'POST' && $path === '/business/shops' => business_create_shop(),
         $method === 'PATCH' && $path === '/business/shops' => business_update_shop(),
         $method === 'POST' && $path === '/business/terms' => business_accept_terms(),
+        $method === 'POST' && $path === '/business/terms/clauses/code' => (function (): never {
+            [$user, $shop] = business_member(true);
+            json_answer(200, bx_clauses_send_code($shop, $user));
+        })(),
+        $method === 'POST' && $path === '/business/terms/clauses/sign' => (function (): never {
+            [$user, $shop] = business_member(true);
+            json_answer(200, bx_clauses_sign($shop, $user, json_body()['code'] ?? '') + ['shop' => business_shop_out(row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]), 'owner')]);
+        })(),
         $method === 'GET' && $path === '/business/members' => business_members(),
         $method === 'POST' && $path === '/business/invites' => business_invite(),
         $method === 'POST' && $path === '/business/invites/accept' => business_accept_invite(),
