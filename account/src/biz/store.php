@@ -234,6 +234,16 @@ function bx_migrate(PDO $db): void
             PRIMARY KEY (move_id, lot_id)
         )
         SQL,
+        // Copies coming back into a lot they had left (a cancelled sale, a return, a restore): which move, which lot.
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS biz_lot_returns (
+            move_id  TEXT    NOT NULL,
+            lot_id   TEXT    NOT NULL REFERENCES biz_lots (id) ON DELETE CASCADE,
+            shop_id  TEXT    NOT NULL,
+            qty      INTEGER NOT NULL,
+            PRIMARY KEY (move_id, lot_id)
+        )
+        SQL,
         // Category, and the slab of a graded card (company, grade, certificate).
         "ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'carta'",
         'ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS grader TEXT',
@@ -497,6 +507,8 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
                 }
                 if (isset($lotLine[4])) {  // copies coming back to the lot they left
                     run('UPDATE biz_lots SET qty_left = qty_left + ? WHERE id = ?', [(int) $n, $lotLine[4]]);
+                    run('INSERT INTO biz_lot_returns (move_id, lot_id, shop_id, qty) VALUES (?, ?, ?, ?)
+                         ON CONFLICT (move_id, lot_id) DO UPDATE SET qty = biz_lot_returns.qty + excluded.qty', [$id, $lotLine[4], $shopId, (int) $n]);
                     $totalCost += (int) $n * (int) ($cost ?? 0);
                     continue;
                 }

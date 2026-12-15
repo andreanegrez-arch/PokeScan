@@ -1089,6 +1089,14 @@ function bx_import_evaluate(array $shop, array $imp): array
         $cells[] = $c;
     }
     $lines = bx_import_match($cells);
+    // A row with the exact code of a product the shop already has is that product (a backup of Cardoscope loaded again).
+    $codes = array_values(array_unique(array_filter(array_map(fn ($l) => $l['code'] ?? '', $lines), fn ($c) => $c !== '')));
+    $own = [];
+    foreach (array_chunk($codes, 2000) as $chunk) {
+        foreach (rows('SELECT * FROM biz_products WHERE shop_id = ? AND sku IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb)))', [$shop['id'], json_encode($chunk)]) as $known) {
+            $own[$known['sku']] = $known;
+        }
+    }
 
     // Same product twice (two binders, two rows): one product, but every row is its own lot with its own cost.
     $products = [];
@@ -1098,6 +1106,12 @@ function bx_import_evaluate(array $shop, array $imp): array
         }
         $p = bx_import_product($line);
         $sku = $p['sku'] ?? bx_sku($p);
+        if (($line['code'] ?? '') !== '' && isset($own[$line['code']])) {
+            $known = $own[$line['code']];
+            $sku = $known['sku'];
+            $p = ['sku' => $sku] + array_intersect_key($known, array_flip(['card_id', 'game', 'name', 'set_code', 'number', 'lang', 'card_condition', 'variant', 'category', 'grader', 'grade', 'cert']));
+            $line['status'] = $line['status'] === 'saltata' ? 'carta' : ($known['card_id'] !== null ? 'carta' : $line['status']);
+        }
         if (!isset($products[$sku])) {
             $products[$sku] = ['sku' => $sku, 'product' => $p, 'qty' => 0, 'rows' => [], 'price' => null, 'lots' => [],
                 'location' => '', 'status' => $line['status'], 'card' => $line['card']];
@@ -1576,6 +1590,9 @@ function bx_import_confirm(array $shop, array $user, string $id): array
     $products = $stored['products'] ?? [];
     $options = json_decode($imp['options'], true) ?: BX_IMPORT_DEFAULT_OPTIONS;
     $tally = $stored['tally'] ?? ['created' => 0, 'loaded_copies' => 0, 'removed_copies' => 0, 'prices_set' => 0, 'unchanged' => 0, 'not_lowered' => []];
+    if ($imp['status'] === 'anteprima' && row('SELECT 1 AS x FROM biz_snapshots WHERE shop_id = ? AND import_id = ?', [$shop['id'], $id]) === null) {
+        bx_snapshot_take($shop['id'], 'prima_import', $user['id'], $id);  // "back to before this file" in one click (biz/archive.php)
+    }
     run("UPDATE biz_imports SET status = 'in_corso' WHERE id = ? AND status = 'anteprima'", [$id]);
     $start = (int) $imp['applied'];
     $end = min(count($products), $start + BX_IMPORT_CHUNK);

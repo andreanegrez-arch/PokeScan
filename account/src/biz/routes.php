@@ -10,6 +10,9 @@
 //              GET      /products/{id}/moves           its ledger
 //              GET      /purchases                     purchases (which sessions are already in stock)
 //              POST     /sessions/{id}/purchase        {total, seller_name, seller_kind, ...} session -> stock
+// Archive      GET|POST /files, GET /files/{n}[/download], POST /files/{n}/ack, DELETE /files/{n}   (biz/archive.php)
+// Restore      GET /restore, POST /restore-points|/snapshots|/restores, POST /restores/{n}/apply|discard,
+//              POST /backups, POST /backups/{n}/import, PUT /backup-plan                            (owner; biz/archive.php)
 // Import       GET      /imports                       recent imports of the inventory              (owner, Pro; biz/import.php)
 //              POST     /imports                       {file_name, content (base64) | text, options} -> preview
 //              GET|PUT  /imports/{id}                  preview | {sheet, header_row, mapping, options, filter}
@@ -67,6 +70,7 @@ require __DIR__ . '/team.php';
 require __DIR__ . '/cardtrader.php';
 require __DIR__ . '/overview.php';
 require __DIR__ . '/import.php';
+require __DIR__ . '/archive.php';
 require __DIR__ . '/rls.php';
 
 function bx_ops_migrate(PDO $db): void
@@ -79,6 +83,7 @@ function bx_ops_migrate(PDO $db): void
     bx_team_migrate($db);
     bx_ct_migrate($db);
     bx_import_migrate($db);
+    bx_archive_migrate($db);
     area_migrate($db);
     bx_rls_migrate($db);  // last: every table exists
 }
@@ -87,7 +92,7 @@ function bx_ops_migrate(PDO $db): void
 function bx_plan_features(string $plan): array
 {
     $free = ['magazzino', 'vendite', 'ordini', 'help', 'social_bozze', 'simulazione'];
-    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'cardtrader', 'social_pubblica', 'piano_comunicazione', 'import_inventario']) : $free;
+    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'cardtrader', 'social_pubblica', 'piano_comunicazione', 'import_inventario', 'backup_automatico']) : $free;
 }
 
 function bx_require(array $shop, string $feature): void
@@ -126,6 +131,9 @@ function route_business_ops(string $method, string $path): bool
         return $method === $verb && (bool) preg_match("~^$pattern$~", $p, $m);
     };
     if (bx_team_route($method, $p)) {
+        return true;
+    }
+    if (bx_archive_route($method, $p)) {  // archive, backup and restore (biz/archive.php)
         return true;
     }
 
@@ -249,8 +257,9 @@ function route_business_ops(string $method, string $path): bool
                                             GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id']]), 'n', 'grader')]);
     }
     if ($is('PATCH', "/products/$id")) {
-        [, $shop] = business_member();
+        [$user, $shop] = business_member();
         $body = json_body();
+        $before = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Product not found.');
         if (array_key_exists('price', $body)) {
             bx_set_price($shop['id'], $m[1], bx_cents($body['price'], 'price'));
         }
@@ -271,6 +280,7 @@ function route_business_ops(string $method, string $path): bool
             run('UPDATE biz_products SET location = ?, updated_at = ? WHERE id = ? AND shop_id = ?', [mb_substr(trim((string) $body['location']), 0, 60) ?: null, time(), $m[1], $shop['id']]);
         }
         $product = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Product not found.');
+        bx_product_changes($shop['id'], $before, $product, $user['id']);  // kept for restores (biz/archive.php)
         bx_answer(200, bx_product_out($product), $shop['id']);
     }
     if ($is('POST', "/products/$id/adjust")) {

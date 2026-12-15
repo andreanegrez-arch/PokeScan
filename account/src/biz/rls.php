@@ -34,6 +34,7 @@ const BX_RLS_CHILDREN = [
     'biz_order_lines' => ['biz_orders', 'order_id'],
     'biz_price_history' => ['biz_products', 'product_id'],
     'biz_refunds' => ['biz_orders', 'order_id'],
+    'biz_snapshot_rows' => ['biz_snapshots', 'snapshot_id'],
     'biz_social_metrics' => ['biz_social_posts', 'post_id'],
     'biz_team_target_bonuses' => ['biz_team_targets', 'target_id'],
     'biz_tracking_events' => ['biz_orders', 'order_id'],

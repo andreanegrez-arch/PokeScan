@@ -4,6 +4,7 @@
 //   - sends new quantities to eBay
 //   - every 5 minutes: new eBay orders, inquiries, returns and payment disputes; new CardTrader orders
 //   - every 10 minutes: the numbers of published social posts
+//   - every hour: the shops' backups that are due (biz/archive.php)
 //
 //   php bin/worker.php            runs forever (the "account-worker" container)
 //   php bin/worker.php --once     one round (cron, tests)
@@ -15,6 +16,7 @@ require __DIR__ . '/../src/business.php';
 $once = in_array('--once', $argv, true);
 $lastEbay = 0;
 $lastSocial = 0;
+$lastBackup = 0;
 do {
     $started = time();
     try {
@@ -39,6 +41,13 @@ do {
                 }
             }
             $lastEbay = time();
+        }
+        if ($once || time() - $lastBackup >= 3600) {
+            $backups = bx_backups_due();
+            if ($backups > 0) {
+                echo date('c'), " backup dei negozi: $backups\n";
+            }
+            $lastBackup = time();
         }
         if ($once || time() - $lastSocial >= 600) {
             bx_social_refresh();

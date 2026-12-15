@@ -1273,6 +1273,203 @@ test('employee pass: Pro, a VAT number and work in the last 30 days; gone when o
     db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
 });
 
+// ---------------------------------------------------------------- archive, backup and restore
+function arch_qty(string $shopId, string $sku): int
+{
+    return (int) (row('SELECT qty_on_hand FROM biz_products WHERE shop_id = ? AND sku = ?', [$shopId, $sku])['qty_on_hand'] ?? -1);
+}
+/** Everything the shop has so far happened $seconds ago (restores work by time). */
+function arch_age(string $shopId, int $seconds): void
+{
+    run('UPDATE biz_moves SET created_at = created_at - ? WHERE shop_id = ?', [$seconds, $shopId]);
+    run('UPDATE biz_lots SET created_at = created_at - ? WHERE shop_id = ?', [$seconds, $shopId]);
+    run('UPDATE biz_price_history SET valid_from = valid_from - ? WHERE product_id IN (SELECT id FROM biz_products WHERE shop_id = ?)', [$seconds, $shopId]);
+    run('UPDATE biz_product_changes SET at = at - ? WHERE shop_id = ?', [$seconds, $shopId]);
+}
+function arch_shop(string $suffix): array
+{
+    [$shop, $user] = make_shop($suffix);
+    $imp = bx_import_create($shop, $user, ['file_name' => 'magazzino.csv', 'text' => "Nome;Codice;Qta;Costo;Prezzo;Categoria\nBustina Alfa;BA1;10;2,00;4,00;sigillato\nBox Beta;BB2;3;50,00;90,00;sigillato\nRaccoglitore;RC3;5;Gratis;12,00;accessorio\n"]);
+    $done = bx_import_confirm($shop, $user, $imp['id']);
+    ok($done['finished'], 'stock loaded');
+    return [$shop, $user, $imp['id']];
+}
+
+test('archive: numbers per shop, versions, search, files for the staff and who read them, keeping dates', function () {
+    [$shop, $owner] = make_shop('archivio');
+    [$other] = make_shop('archivio2');
+    $a = bx_file_store($shop['id'], $owner['id'], ['folder' => 'legale', 'kind' => 'dpa', 'title' => 'Accordo sul trattamento', 'file_name' => 'dpa.txt', 'retain_until' => '2099-12-31'],
+        "Accordo ai sensi dell'art. 28 GDPR tra La Tana del Drago e Cardoscope");
+    $b = bx_file_store($shop['id'], $owner['id'], ['folder' => 'legale', 'kind' => 'informativa_dipendenti', 'title' => 'Informativa', 'file_name' => 'informativa.txt', 'for_staff' => true], 'Informativa per i dipendenti, art. 13');
+    $x = bx_file_store($other['id'], null, ['folder' => 'altro', 'file_name' => 'x.txt'], 'altro negozio');
+    eq([1, 2, 1], [(int) $a['number'], (int) $b['number'], (int) $x['number']], 'numbers count per shop');
+    eq(hash('sha256', 'Informativa per i dipendenti, art. 13'), $b['sha256'], 'fingerprint');
+    eq('Informativa per i dipendenti, art. 13', bx_file_bytes($b), 'content back intact');
+    // A new version: same folder and kind, version 2, the old one still there.
+    $b2 = bx_file_store($shop['id'], $owner['id'], ['replaces' => 2, 'file_name' => 'informativa-2027.txt'], 'Informativa aggiornata, art. 13 e videosorveglianza');
+    eq([3, 2, 'legale', true], [(int) $b2['number'], (int) $b2['version'], $b2['folder'], (bool) $b2['for_staff']], 'version 2');
+    fails(409, fn () => bx_file_store($shop['id'], $owner['id'], ['replaces' => 2, 'file_name' => 'z.txt'], 'z'), 'a version of an old version');
+    $list = bx_files_list($shop, [], false)['files'];
+    eq([3, 1], array_column($list, 'number'), 'latest versions only');
+    eq([1], array_column(bx_files_list($shop, ['q' => 'GDPR'], false)['files'], 'number'), 'found by a word inside');
+    eq([3], array_column(bx_files_list($shop, ['q' => 'videosorveglianza'], false)['files'], 'number'), 'and inside the new version');
+    eq(2, count(bx_files_list($shop, ['all_versions' => 1, 'folder' => 'legale'], false)['files']) - 1, 'all versions on request');
+    // The staff: only what is meant for them; they confirm reading.
+    $staff = bin2hex(random_bytes(16));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$staff, 'lettore@esempio.test', 'it', time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shop['id'], $staff, 'staff', time()]);
+    $seen = bx_files_list($shop, [], true, $staff)['files'];
+    eq([3], array_column($seen, 'number'), 'staff see the notice only');
+    eq(false, $seen[0]['acked'], 'not read yet');
+    fails(404, fn () => bx_file_get($shop, 1, true), 'staff and the agreement');
+    bx_file_ack($shop, ['id' => $staff], 3);
+    eq(true, bx_files_list($shop, [], true, $staff)['files'][0]['acked'], 'read');
+    eq('lettore@esempio.test', bx_file_acks($shop, bx_file_get($shop, 3))[0]['email'], 'the owner sees who');
+    // Keeping dates.
+    fails(409, fn () => bx_file_delete($shop, 1), 'kept until 2099');
+    bx_file_delete($shop, 3);
+    fails(404, fn () => bx_file_get($shop, 3), 'gone');
+    fails(413, fn () => bx_file_store($shop['id'], null, ['file_name' => 'big.bin'], str_repeat('x', BX_FILE_MAX_BYTES + 1)), 'too big');
+    db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
+});
+
+test('restore to a moment: purchases, adjustments and gifts undone, sales kept, prices and category back; then the restore undone', function () {
+    [$shop, $user] = arch_shop('ripristino');
+    $alfa = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BA1'", [$shop['id']]);
+    arch_age($shop['id'], 300);
+    $point = bx_restore_point_add($shop, $user, ['label' => 'Prima di sabato']);
+    run('UPDATE biz_restore_points SET at = ? WHERE id = ?', [time() - 200, $point['id']]);
+    // After the point: a purchase, a loss, a gift, a sale, a new price, a new category.
+    bx_move($shop['id'], $alfa['id'], 'carico_acquisto', 6, ['unit_cost_cents' => 150, 'doc_type' => 'acquisto', 'doc_id' => 'A-1']);
+    bx_move($shop['id'], $alfa['id'], 'rettifica', -2, ['note' => 'rovinate']);
+    $box = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BB2'", [$shop['id']]);
+    bx_move($shop['id'], $box['id'], 'scarico_omaggio', -1);
+    bx_record_order($shop, $user, ['channel' => 'banco', 'lines' => [['product_id' => $alfa['id'], 'qty' => 3, 'unit_price' => 4]]]);
+    bx_set_price($shop['id'], $alfa['id'], 550);
+    run("UPDATE biz_products SET category = 'altro' WHERE id = ?", [$alfa['id']]);
+    bx_product_changes($shop['id'], $alfa, row('SELECT * FROM biz_products WHERE id = ?', [$alfa['id']]), $user['id']);
+    eq(11, arch_qty($shop['id'], 'GEN-BA1'), '10 + 6 - 2 - 3');
+    eq(2, arch_qty($shop['id'], 'GEN-BB2'), '3 - 1');
+
+    $preview = bx_restore_preview($shop, $user, ['point' => $point['id']]);
+    eq('anteprima', $preview['status'], 'a preview first');
+    eq([6, 3], [$preview['copies_out'], $preview['copies_in']], 'the purchase out; the loss and the gift back');
+    eq([1, 1], [$preview['prices'], $preview['fields']], 'a price and a category');
+    eq(11, arch_qty($shop['id'], 'GEN-BA1'), 'nothing changed by the preview');
+    $other = bx_restore_preview($shop, $user, ['at' => time() - 100]);  // two previews may wait side by side
+    eq('scartato', bx_restore_discard($shop, $other['number'])['status'], 'a preview discarded');
+    $done = bx_restore_apply($shop, $user, $preview['number']);
+    ok($done['finished'], 'applied');
+    // Back to 10, minus the 3 sold (they stay sold) = 7. The purchase's lot is gone; the lost copies are back in their lot.
+    eq(7, arch_qty($shop['id'], 'GEN-BA1'), 'Bustina Alfa back, sales kept');
+    eq(3, arch_qty($shop['id'], 'GEN-BB2'), 'the gift back');
+    $alfaNow = row('SELECT * FROM biz_products WHERE id = ?', [$alfa['id']]);
+    eq([400, 'sigillato'], [(int) $alfaNow['price_cents'], $alfaNow['category']], 'price and category back');
+    eq(0, (int) row("SELECT COALESCE(SUM(qty_left), 0) AS n FROM biz_lots WHERE product_id = ? AND unit_cost_cents = 150", [$alfa['id']])['n'], 'no copies left from the purchase');
+    fails(409, fn () => bx_restore_apply($shop, $user, $preview['number']), 'not twice');
+    eq(true, bx_stock_check($shop['id'])['ok'], 'ledger still adds up');
+
+    // Undo the restore: everything as before it.
+    $undo = bx_restore_preview($shop, $user, ['doc' => 'ripristino:' . $preview['number']]);
+    bx_restore_apply($shop, $user, $undo['number']);
+    eq([11, 2], [arch_qty($shop['id'], 'GEN-BA1'), arch_qty($shop['id'], 'GEN-BB2')], 'the restore undone');
+    $alfaNow = row('SELECT * FROM biz_products WHERE id = ?', [$alfa['id']]);
+    eq([550, 'altro'], [(int) $alfaNow['price_cents'], $alfaNow['category']], 'price and category as after');
+    eq(true, bx_stock_check($shop['id'])['ok'], 'ledger adds up');
+});
+
+test('restore: one document undone; copies already sold listed, never taken from other lots', function () {
+    [$shop, $user, $importId] = arch_shop('undodoc');
+    $alfa = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BA1'", [$shop['id']]);
+    bx_move($shop['id'], $alfa['id'], 'carico_acquisto', 4, ['unit_cost_cents' => 100, 'doc_type' => 'acquisto', 'doc_id' => 'A-9']);
+    bx_record_order($shop, $user, ['channel' => 'banco', 'lines' => [['product_id' => $alfa['id'], 'qty' => 12, 'unit_price' => 4]]]);  // FIFO: all 10 from the import, 2 from the purchase
+    $p = bx_restore_preview($shop, $user, ['doc' => 'acquisto:A-9']);
+    eq([4, 2], [$p['copies_out'], $p['short_copies']], 'undo 4, but 2 are sold');
+    bx_restore_apply($shop, $user, $p['number']);
+    eq(0, arch_qty($shop['id'], 'GEN-BA1'), 'only the 2 left of that purchase taken out');
+    $r = bx_restore_out(row('SELECT * FROM biz_restores WHERE shop_id = ? AND number = ?', [$shop['id'], $p['number']]));
+    eq(2, $r['result']['already_gone'][0]['copies'] ?? null, 'listed as already gone');
+    // An import undone as a document: what is left of it.
+    $q = bx_restore_preview($shop, $user, ['doc' => "import:$importId"]);
+    bx_restore_apply($shop, $user, $q['number']);
+    eq([0, 0, 0], [arch_qty($shop['id'], 'GEN-BA1'), arch_qty($shop['id'], 'GEN-BB2'), arch_qty($shop['id'], 'GEN-RC3')], 'import undone');
+    fails(404, fn () => bx_restore_preview($shop, $user, ['doc' => 'acquisto:NESSUNO']), 'unknown document');
+});
+
+test('snapshot before every import, and a snapshot restore that aligns a stock the ledger lost track of', function () {
+    [$shop, $user, $importId] = arch_shop('foto');
+    $snap = row('SELECT * FROM biz_snapshots WHERE shop_id = ? AND import_id = ?', [$shop['id'], $importId]);
+    ok($snap !== null, 'taken before the import');
+    eq(0, (int) $snap['copies'], 'empty shop then');
+    arch_age($shop['id'], 300);
+    run('UPDATE biz_snapshots SET created_at = created_at - 400 WHERE shop_id = ?', [$shop['id']]);
+    $manual = bx_snapshot_take($shop['id'], 'manuale', $user['id']);
+    run('UPDATE biz_snapshots SET created_at = ? WHERE shop_id = ? AND number = ?', [time() - 200, $shop['id'], $manual['number']]);
+    eq([3, 18], [$manual['products'], $manual['copies']], '3 products, 10 + 3 + 5 copies');
+    $alfa = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BA1'", [$shop['id']]);
+    bx_move($shop['id'], $alfa['id'], 'carico_acquisto', 5, ['unit_cost_cents' => 100]);
+    run("UPDATE biz_products SET qty_on_hand = qty_on_hand + 7 WHERE id = ?", [$alfa['id']]);  // changed without a move
+    $check = bx_stock_check($shop['id']);
+    eq(false, $check['ok'], 'the check sees it');
+    eq(['GEN-BA1', 22, 15], [$check['differences'][0]['sku'], $check['differences'][0]['stock'], $check['differences'][0]['moves']], 'stock 22, moves 15');
+    $p = bx_restore_preview($shop, $user, ['snapshot' => $manual['number']]);
+    bx_restore_apply($shop, $user, $p['number']);
+    eq(10, arch_qty($shop['id'], 'GEN-BA1'), 'back to what the snapshot recorded');
+    // Only the last BX_SNAPSHOTS_KEPT stay.
+    for ($i = 0; $i < BX_SNAPSHOTS_KEPT + 2; $i++) {
+        bx_snapshot_take($shop['id'], 'manuale', null);
+    }
+    eq(BX_SNAPSHOTS_KEPT, (int) row('SELECT COUNT(*) AS n FROM biz_snapshots WHERE shop_id = ?', [$shop['id']])['n'], 'old snapshots go');
+});
+
+test('backup: a .zip in the archive, loaded back through the import to the same quantities; monthly by the worker for Pro', function () use ($ishop) {
+    [$shop, $user] = arch_shop('backup');
+    $alfa = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BA1'", [$shop['id']]);
+    bx_move($shop['id'], $alfa['id'], 'carico_acquisto', 4, ['unit_cost_cents' => 150]);  // a second lot, another cost
+    $file = bx_backup_export($shop, $user['id']);
+    eq(['backup', 'backup_magazzino'], [$file['folder'], $file['kind']], 'in the backup folder');
+    $tmp = tempnam(sys_get_temp_dir(), 't');
+    file_put_contents($tmp, bx_file_bytes(bx_file_get($shop, $file['number'])));
+    $zip = new ZipArchive();
+    $zip->open($tmp);
+    $names = [];
+    for ($i = 0; $i < $zip->numFiles; $i++) {
+        $names[] = $zip->getNameIndex($i);
+    }
+    $products = $zip->getFromName('prodotti.csv');
+    $zip->close();
+    unlink($tmp);
+    sort($names);
+    eq(['LEGGIMI.txt', 'lotti.csv', 'movimenti.csv', 'prezzi.csv', 'prodotti.csv'], $names, 'the files inside');
+    ok(str_contains($products, 'GEN-BA1;"Bustina Alfa"') || str_contains($products, 'GEN-BA1;Bustina Alfa;'), 'rows by product code');
+    ok(str_contains($products, ';Gratis;'), 'a free lot written as Gratis');
+    eq(2, substr_count($products, "\nGEN-BA1;"), 'two lots, two rows');
+    // Stock changes, then back to the backup's quantities through the import.
+    bx_move($shop['id'], $alfa['id'], 'rettifica', -9, ['note' => 'contate male']);
+    $box = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-BB2'", [$shop['id']]);
+    bx_move($shop['id'], $box['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 5000]);
+    $imp = bx_backup_to_import($shop, $user, $file['number']);
+    eq('allinea', $imp['options']['mode'] ?? null, 'set to bring quantities to the file');
+    do {
+        $r = bx_import_confirm($shop, $user, $imp['id']);
+    } while (!$r['finished']);
+    eq([14, 3, 5], [arch_qty($shop['id'], 'GEN-BA1'), arch_qty($shop['id'], 'GEN-BB2'), arch_qty($shop['id'], 'GEN-RC3')], 'quantities of the backup');
+    eq(3, (int) row('SELECT COUNT(*) AS n FROM biz_products WHERE shop_id = ?', [$shop['id']])['n'], 'the same products, none new');
+    // The plan: monthly for Pro; Free shops by hand only.
+    eq('mese', bx_backup_plan($shop)['every'], 'Pro: monthly');
+    run('UPDATE biz_backup_plans SET last_run_at = ? WHERE shop_id = ?', [time() - 31 * 86400, $shop['id']]);
+    ok(bx_backups_due(500) >= 1, 'the worker makes the due one');
+    eq(0, count(array_filter(rows("SELECT shop_id FROM biz_backup_plans WHERE shop_id = ? AND last_run_at < ?", [$shop['id'], time() - 60]))), 'and it is recent now');
+    bx_backup_plan_save($shop, ['every' => 'mese', 'keep_last' => 2]);
+    bx_backup_export($shop, $user['id']);
+    bx_backup_export($shop, $user['id']);
+    eq(2, count(bx_files_list($shop, ['kind' => 'backup_magazzino'], false)['files']), 'only the last 2 kept');
+    [$free] = make_shop('backupfree', 'free');
+    eq('mai', bx_backup_plan($free)['every'], 'Free: none by default');
+    fails(402, fn () => bx_backup_plan_save($free, ['every' => 'mese']), 'automatic is Pro');
+    eq('backup_magazzino', bx_backup_export($free, null)['kind'], 'by hand: Free too');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());
