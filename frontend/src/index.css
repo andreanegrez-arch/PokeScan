@@ -4214,3 +4214,363 @@ nav a[aria-current='page'] {
 .team-target-form .grow {
   flex: 1 1 200px;
 }
+
+/*
+ * La stanza dei tesori: a shop owner's own collection, apart from the shop.
+ * Porphyry and gold, the cards in arched niches, the most precious on the
+ * throne. Always this room's colors, in light and dark alike; the app's
+ * variables are set again inside it so the chart, panels and buttons match.
+ */
+.treasury {
+  --porphyry: #3b0d2c;
+  --porphyry-deep: #22071a;
+  --gold: #cfa94a;
+  --gold-light: #ecd9a3;
+  --ivory: #f4ead6;
+  --roman: 'Palatino Linotype', Palatino, 'Book Antiqua', 'URW Palladio L', Georgia, serif;
+
+  --text: var(--ivory);
+  --muted: #cdb9a8;
+  --surface: #2c0a22;
+  --surface-2: #4a1538;
+  --border: #6b3a52;
+  --grid: #4f2040;
+  --axis: #8a5a6e;
+  --series: var(--gold);
+  --accent: #9c7a22;
+  --accent-shadow: #5e4510;
+  --accent-text: #fffaf0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  margin: -8px -4px 0;
+  padding: 0 clamp(16px, 4vw, 40px) 40px;
+  border-radius: 6px 6px 16px 16px;
+  color: var(--text);
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgb(207 169 74 / 0.16), transparent 70%),
+    linear-gradient(var(--porphyry), var(--porphyry-deep));
+  box-shadow: inset 0 0 0 1px rgb(207 169 74 / 0.35);
+}
+
+.treasury a {
+  color: var(--gold-light);
+}
+
+.treasury .button {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.treasury .button.secondary {
+  background: transparent;
+  color: var(--gold-light);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.treasury-hall {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.treasury-pediment {
+  width: min(560px, 100%);
+  height: 56px;
+  color: var(--gold);
+}
+
+.treasury-inscription {
+  margin: -6px 0 0;
+  font-family: var(--roman);
+  font-weight: 400;
+  font-size: clamp(30px, 6vw, 52px);
+  line-height: 1.05;
+  font-variant: small-caps;
+  letter-spacing: 0.14em;
+  color: var(--gold-light);
+  text-shadow: 0 1px 0 rgb(0 0 0 / 0.5);
+}
+
+.treasury-note {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.treasury-worth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 14px;
+  padding: 14px 28px 12px;
+  border-block: 1px solid rgb(207 169 74 / 0.45);
+}
+
+.treasury-worth-label {
+  font-family: var(--roman);
+  font-style: italic;
+  color: var(--muted);
+}
+
+.treasury-worth-value {
+  font-family: var(--roman);
+  font-size: clamp(34px, 7vw, 56px);
+  line-height: 1.1;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--gold);
+}
+
+.treasury-worth-sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.treasury .gain {
+  color: #8fd3ac;
+}
+
+.treasury .loss {
+  color: #f2a08e;
+}
+
+.treasury-alert {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgb(0 0 0 / 0.25);
+  color: #f2a08e;
+}
+
+.treasury-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 28px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.treasury-piece {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.treasury-niche {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 3 / 4.3;
+  padding: 22% 12% 10%;
+  border-radius: 999px 999px 4px 4px;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 55%, rgb(236 217 163 / 0.22), transparent 70%),
+    linear-gradient(#170412, #2a0a20);
+  box-shadow:
+    inset 0 0 0 1px var(--gold),
+    inset 0 0 0 5px #2a0a20,
+    inset 0 0 0 6px rgb(207 169 74 / 0.45),
+    inset 0 18px 30px rgb(0 0 0 / 0.55);
+}
+
+.treasury-niche img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 4.5% / 3.2%;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.6);
+}
+
+.treasury-niche.ghost {
+  width: 150px;
+  opacity: 0.7;
+}
+
+.treasury-count {
+  position: absolute;
+  right: 10%;
+  bottom: 6%;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--porphyry-deep);
+  box-shadow: inset 0 0 0 1px var(--gold);
+  color: var(--gold-light);
+  font-family: var(--roman);
+  font-size: 15px;
+}
+
+.treasury-plinth {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 3px double rgb(207 169 74 / 0.6);
+  text-align: center;
+}
+
+.treasury-name {
+  font-family: var(--roman);
+  font-size: 17px;
+  line-height: 1.25;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.treasury-name:hover {
+  text-decoration: underline;
+}
+
+.treasury-meta {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.treasury-meta abbr {
+  text-decoration: none;
+}
+
+.treasury-value {
+  color: var(--gold);
+  font-family: var(--roman);
+  font-size: 17px;
+  font-variant-numeric: lining-nums;
+}
+
+.treasury-value small {
+  color: var(--muted);
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-size: 12px;
+}
+
+.treasury .collection-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+
+.treasury .stepper {
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 0 0 1px rgb(207 169 74 / 0.4);
+}
+
+.treasury .stepper button:hover {
+  background: rgb(207 169 74 / 0.2);
+}
+
+.treasury .text-button {
+  color: var(--muted);
+}
+
+.treasury-sell {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  text-align: left;
+}
+
+/* The throne: the most precious piece, larger, in the first place. */
+.treasury-piece.throne {
+  grid-column: span 2;
+  grid-row: span 2;
+  align-self: center;
+}
+
+.treasury-piece.throne .treasury-niche {
+  max-width: 340px;
+  box-shadow:
+    inset 0 0 0 2px var(--gold-light),
+    inset 0 0 0 7px #2a0a20,
+    inset 0 0 0 8px var(--gold),
+    inset 0 18px 30px rgb(0 0 0 / 0.55),
+    0 0 40px rgb(207 169 74 / 0.18);
+}
+
+.treasury-piece.throne .treasury-plinth {
+  max-width: 340px;
+}
+
+.treasury-piece.throne .treasury-name {
+  font-size: 22px;
+}
+
+.treasury-piece.throne .treasury-value {
+  font-size: 22px;
+}
+
+.treasury-throne-label {
+  margin: 0;
+  font-family: var(--roman);
+  font-style: italic;
+  color: var(--gold-light);
+}
+
+@media (max-width: 440px) {
+  .treasury-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 12px;
+  }
+
+  .treasury-piece.throne {
+    grid-row: auto;
+  }
+}
+
+.treasury-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.treasury-empty h2 {
+  margin: 8px 0 0;
+  font-family: var(--roman);
+  font-weight: 400;
+  color: var(--gold-light);
+}
+
+.treasury-empty p {
+  max-width: 44ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+.treasury-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid rgb(207 169 74 / 0.35);
+}
+
+.treasury .panel {
+  border-color: rgb(207 169 74 / 0.3);
+  background: rgb(0 0 0 / 0.22);
+}
+
+.treasury-ledger h2 {
+  margin: 0;
+  font-family: var(--roman);
+  font-weight: 400;
+  color: var(--gold-light);
+}
+
+.treasury-ledger .small,
+.treasury-shop {
+  margin: 0;
+  color: var(--muted);
+}

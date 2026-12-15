@@ -20,15 +20,10 @@ import { useImageFallback } from '../useImageFallback'
 
 const SHORT = Object.fromEntries(CONDITION_SCALE)
 
-/** The cards saved on this device, their value at today's Cardmarket prices, and a CSV export. */
-export function CollectionPage() {
-  const { lang, t } = useLang()
-  useTitle(t.collectionTitle)
-  const items = useCollection()
-  const account = useAccount()
+/** Today's Cardmarket prices of the cards in a collection, fetched again when a card is added or removed. */
+export function useCollectionPrices(items: CollectionItem[]) {
+  const { lang } = useLang()
   const cardIds = [...new Set(items.map((item) => item.cardId))].sort()
-
-  // Today's prices of every card in the collection, fetched again when a card is added or removed.
   const { data, error, loading } = useApi(
     cardIds.length > 0 ? `${lang}|${cardIds.join(',')}` : null,
     async (signal) => {
@@ -37,6 +32,33 @@ export function CollectionPage() {
     },
   )
   const trend = (item: CollectionItem) => trendOf(data?.get(item.cardId), item.variant)
+  return { data, error, loading, trend }
+}
+
+/** Copies, market value, what was paid and the difference on the cards with a price paid. */
+export function collectionTotals(items: CollectionItem[], trend: (item: CollectionItem) => number | null) {
+  const copies = items.reduce((total, item) => total + item.quantity, 0)
+  let value = 0
+  let spent = 0
+  let paidValue = 0
+  for (const item of items) {
+    const unit = trend(item)
+    if (unit != null) value += unit * item.quantity
+    if (item.purchasePrice != null) {
+      spent += item.purchasePrice * item.quantity
+      if (unit != null) paidValue += (unit - item.purchasePrice) * item.quantity
+    }
+  }
+  return { copies, value, spent, paidValue, hasPaid: items.some((item) => item.purchasePrice != null) }
+}
+
+/** The cards saved on this device, their value at today's Cardmarket prices, and a CSV export. */
+export function CollectionPage() {
+  const { t } = useLang()
+  useTitle(t.collectionTitle)
+  const items = useCollection()
+  const account = useAccount()
+  const { data, error, loading, trend } = useCollectionPrices(items)
 
   if (items.length === 0) {
     return (
@@ -56,19 +78,7 @@ export function CollectionPage() {
     )
   }
 
-  const copies = items.reduce((total, item) => total + item.quantity, 0)
-  let value = 0
-  let spent = 0
-  let paidValue = 0
-  for (const item of items) {
-    const unit = trend(item)
-    if (unit != null) value += unit * item.quantity
-    if (item.purchasePrice != null) {
-      spent += item.purchasePrice * item.quantity
-      if (unit != null) paidValue += (unit - item.purchasePrice) * item.quantity
-    }
-  }
-  const hasPaid = items.some((item) => item.purchasePrice != null)
+  const { copies, value, spent, paidValue, hasPaid } = collectionTotals(items, trend)
   const sorted = [...items].sort((a, b) => b.addedAt.localeCompare(a.addedAt))
 
   return (
@@ -189,37 +199,7 @@ function Row({
           </div>
         )}
       </dl>
-      <div className="collection-actions">
-        <div className="stepper" role="group" aria-label={t.quantity}>
-          <button
-            type="button"
-            aria-label={t.less}
-            onClick={() =>
-              item.quantity > 1
-                ? setQuantity(item.id, item.quantity - 1)
-                : confirm(t.removeConfirm(item.name)) && removeFromCollection(item.id)
-            }
-          >
-            −
-          </button>
-          <output aria-live="polite">{item.quantity}</output>
-          <button type="button" aria-label={t.more} onClick={() => setQuantity(item.id, item.quantity + 1)}>
-            +
-          </button>
-        </div>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => confirm(t.removeConfirm(item.name)) && removeFromCollection(item.id)}
-        >
-          {t.remove}
-        </button>
-        {canSell && !selling && (
-          <button type="button" className="text-button" onClick={() => setSelling(true)}>
-            {t.sell}
-          </button>
-        )}
-      </div>
+      <ItemControls item={item} canSell={canSell && !selling} onSell={() => setSelling(true)} />
       {selling && (
         <div className="collection-sell">
           <SellForm item={item} trend={unit} onDone={() => setSelling(false)} />
@@ -229,7 +209,45 @@ function Row({
   )
 }
 
-function trendOf(prices: CardPrices | null | undefined, variant: string): number | null {
+/** One card's quantity, remove and sell: the same in the collection and in the treasure room. */
+export function ItemControls({ item, canSell, onSell }: { item: CollectionItem; canSell: boolean; onSell: () => void }) {
+  const { t } = useLang()
+  return (
+    <div className="collection-actions">
+      <div className="stepper" role="group" aria-label={t.quantity}>
+        <button
+          type="button"
+          aria-label={t.less}
+          onClick={() =>
+            item.quantity > 1
+              ? setQuantity(item.id, item.quantity - 1)
+              : confirm(t.removeConfirm(item.name)) && removeFromCollection(item.id)
+          }
+        >
+          −
+        </button>
+        <output aria-live="polite">{item.quantity}</output>
+        <button type="button" aria-label={t.more} onClick={() => setQuantity(item.id, item.quantity + 1)}>
+          +
+        </button>
+      </div>
+      <button
+        type="button"
+        className="text-button"
+        onClick={() => confirm(t.removeConfirm(item.name)) && removeFromCollection(item.id)}
+      >
+        {t.remove}
+      </button>
+      {canSell && (
+        <button type="button" className="text-button" onClick={onSell}>
+          {t.sell}
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function trendOf(prices: CardPrices | null | undefined, variant: string): number | null {
   return prices?.[priceVariant(variant)]?.trend ?? null
 }
 
@@ -240,7 +258,7 @@ function csvCell(value: string | number | null): string {
 }
 
 /** Semicolons and a BOM, so Excel opens it in columns with the accents right. */
-function downloadCsv(
+export function downloadCsv(
   t: Strings,
   items: CollectionItem[],
   trend: (item: CollectionItem) => number | null,

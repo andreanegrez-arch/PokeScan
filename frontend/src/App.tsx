@@ -20,11 +20,13 @@ import { BizSalesPage } from './pages/BizSalesPage'
 import { BizSocialPage } from './pages/BizSocialPage'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
+import { TreasuryPage } from './pages/TreasuryPage'
 import { LegalPage } from './pages/LegalPage'
 import { QuickScanPage } from './pages/QuickScanPage'
 import { ScanPage, type ScanState } from './pages/ScanPage'
 import { SearchPage } from './pages/SearchPage'
-import { paths, useRoute } from './router'
+import { navigate, paths, useRoute } from './router'
+import { useBusiness } from './business'
 import './scanCounter'
 
 const LANG_KEY = 'pokescan.lang'
@@ -89,7 +91,8 @@ export default function App() {
       page = <CardPage cardId={route.id} condition={scannedCondition(scan, route.id)} />
       break
     case 'collection':
-      page = <CollectionPage />
+    case 'treasury':
+      page = <CollectionRoom asked={route.page} />
       break
     case 'privacy':
     case 'terms':
@@ -153,12 +156,7 @@ export default function App() {
             >
               {t.navSearch}
             </a>
-            <a
-              href={paths.collection}
-              aria-current={route.page === 'collection' ? 'page' : undefined}
-            >
-              {t.navCollection}
-            </a>
+            <CollectionNavLink current={route.page === 'collection' || route.page === 'treasury'} />
             <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')} />
             <a href={paths.help} aria-current={route.page === 'help' ? 'page' : undefined}>
               {t.navHelp}
@@ -198,6 +196,38 @@ function scannedCondition({ result }: ScanState, cardId: string): ConditionEstim
   if (!result?.condition) return null
   const ids = [result.match?.card_id, ...result.candidates.map((card) => card.card_id)]
   return ids.includes(cardId) ? result.condition : null
+}
+
+/** A shop's owner keeps the collection in the treasure room, apart from the shop. */
+function isOwner(business: ReturnType<typeof useBusiness>): boolean {
+  return business.status === 'member' && business.shop.role === 'owner'
+}
+
+/**
+ * /collection and /tesori show the same cards: for a shop's owner the treasure
+ * room, for everyone else the collection. The address follows the room.
+ */
+function CollectionRoom({ asked }: { asked: 'collection' | 'treasury' }) {
+  const business = useBusiness()
+  const owner = isOwner(business)
+  const settled = business.status !== 'checking'
+  useEffect(() => {
+    if (!settled) return
+    if (owner && asked === 'collection') navigate(paths.treasury, { replace: true })
+    if (!owner && asked === 'treasury') navigate(paths.collection, { replace: true })
+  }, [settled, owner, asked])
+  if (!settled) return null
+  return owner ? <TreasuryPage /> : <CollectionPage />
+}
+
+function CollectionNavLink({ current }: { current: boolean }) {
+  const { lang, t } = useLang()
+  const owner = isOwner(useBusiness())
+  return (
+    <a href={owner ? paths.treasury : paths.collection} aria-current={current ? 'page' : undefined}>
+      {owner ? (lang === 'en' ? 'Treasures' : 'Tesori') : t.navCollection}
+    </a>
+  )
 }
 
 /** The shop's link; inside LangContext, so it reads the language like the rest. */
