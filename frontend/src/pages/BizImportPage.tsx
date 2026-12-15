@@ -50,6 +50,13 @@ export function BizImportPage() {
   const [tally, setTally] = useState<ImportTally | null>(null)
   const [filter, setFilter] = useState<Filter>('tutte')
 
+  // Opened with ?id=: an import made elsewhere (a backup loaded back from the archive).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('id')
+    if (!id || !/^[0-9a-f]{24}$/.test(id)) return
+    ops.importGet(id).then(setPreview, () => undefined)
+  }, [])
+
   const fail = (e: unknown) => setNotice({ text: errorText(e), tone: 'error' })
 
   const upload = async (body: { file_name: string; content?: string; text?: string }) => {

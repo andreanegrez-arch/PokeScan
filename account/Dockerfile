@@ -20,7 +20,7 @@ RUN { echo 'FallbackResource /index.php'; echo 'ServerTokens Prod'; echo 'Server
  && ln -sf /dev/null /var/log/apache2/access.log \
  && ln -sf /dev/null /var/log/apache2/other_vhosts_access.log \
  && echo 'expose_php = Off' > /usr/local/etc/php/conf.d/cardoscope.ini \
- && echo 'post_max_size = 10M' >> /usr/local/etc/php/conf.d/cardoscope.ini \
+ && echo 'post_max_size = 16M' >> /usr/local/etc/php/conf.d/cardoscope.ini \
  && echo 'memory_limit = 384M' >> /usr/local/etc/php/conf.d/cardoscope.ini
 
 COPY src/ /var/www/src/

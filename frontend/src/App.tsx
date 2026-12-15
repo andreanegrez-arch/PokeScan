@@ -14,6 +14,7 @@ import { BusinessSessionPage } from './pages/BusinessSessionPage'
 import { BizHelpPage } from './pages/BizHelpPage'
 import { BizInventoryPage } from './pages/BizInventoryPage'
 import { BizImportPage } from './pages/BizImportPage'
+import { BizArchivePage } from './pages/BizArchivePage'
 import { BizOverviewPage } from './pages/BizOverviewPage'
 import { BizOrdersPage } from './pages/BizOrdersPage'
 import { BizProfilePage } from './pages/BizProfilePage'
@@ -137,6 +138,9 @@ export default function App() {
       break
     case 'bizInventory':
       page = <BizInventoryPage />
+      break
+    case 'bizArchive':
+      page = <BizArchivePage tab={route.tab} />
       break
     case 'bizImport':
       page = <BizImportPage />

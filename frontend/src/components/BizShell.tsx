@@ -1,11 +1,11 @@
 // The fixed menu of Cardoscope Business: Riepilogo, Profilo, Vendite, Inventario,
-// Ordini, Help. On a wide screen a column on the left, on a phone a bar at
+// Ordini, Archivio, Help. On a wide screen a column on the left, on a phone a bar at
 // the bottom. Every business page sits inside it.
 import type { ReactNode } from 'react'
 import { useBusiness } from '../business'
 import { paths } from '../router'
 
-export type BizSection = 'riepilogo' | 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'help'
+export type BizSection = 'riepilogo' | 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'archivio' | 'help'
 
 const ITEMS: { id: BizSection; label: string; href: string; icon: ReactNode }[] = [
   { id: 'riepilogo', label: 'Riepilogo', href: paths.bizOverview, icon: <path d="M4 4h7v7H4V4Zm9 0h7v4h-7V4Zm0 6h7v10h-7V10ZM4 13h7v7H4v-7Z" /> },
@@ -13,6 +13,7 @@ const ITEMS: { id: BizSection; label: string; href: string; icon: ReactNode }[] 
   { id: 'vendite', label: 'Vendite', href: paths.bizSales, icon: <path d="M4 19V9m6 10V5m6 14v-7m4 7H2" /> },
   { id: 'inventario', label: 'Inventario', href: paths.bizInventory, icon: <path d="M4 7l8-4 8 4v10l-8 4-8-4V7Zm0 0l8 4 8-4m-8 4v10" /> },
   { id: 'ordini', label: 'Ordini', href: paths.bizOrders(), icon: <path d="M3 7h11v9H3V7Zm11 3h4l3 3v3h-7m-9 3a2 2 0 1 0 0-.1M17 19a2 2 0 1 0 0-.1" /> },
+  { id: 'archivio', label: 'Archivio', href: paths.bizArchive(), icon: <path d="M3 5h18v4H3V5Zm2 4h14v10H5V9Zm5 4h4" /> },
   { id: 'help', label: 'Help', href: paths.bizHelp(), icon: <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-2.5-11.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7m0 3h.01" /> },
 ]
 
