@@ -4,7 +4,8 @@
 //   GET    /config                      public settings for the app (Turnstile, ads)
 //   POST   /login       {email, lang, turnstile}   e-mails a 6-digit sign-in code
 //   POST   /verify      {email, code}   the code -> session cookie
-//   GET    /me                          who is signed in (401 if nobody)
+//   GET    /me                          who is signed in (401 if nobody), the area and the employee pass
+//   POST   /area        {area}          personale | lavoro, once per session (src/areas.php)
 //   POST   /logout                      ends this session
 //   DELETE /me                          deletes the account and its data
 //   GET    /collection                  the saved collection
@@ -18,6 +19,10 @@ declare(strict_types=1);
 require __DIR__ . '/../src/lib.php';
 require __DIR__ . '/../src/listings.php';
 require __DIR__ . '/../src/business.php';
+
+// Before the routing below: a constant declared further down the file does not exist yet when a request is answered.
+const MAX_SCANS = 1_000_000_000;
+const MAX_AD_FREE = 10;
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 $path = '/' . trim((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH), '/');
@@ -39,6 +44,7 @@ try {
         ['POST', '/login'] => login(),
         ['POST', '/verify'] => verify(),
         ['GET', '/me'] => me(),
+        ['POST', '/area'] => choose_area(),
         ['POST', '/logout'] => logout(),
         ['DELETE', '/me'] => delete_account(),
         ['GET', '/collection'] => get_collection(),
@@ -90,7 +96,7 @@ function current_user(): array
 {
     $token = $_COOKIE[COOKIE_NAME] ?? '';
     $user = $token === '' ? null : row(
-        'SELECT u.id, u.email, u.lang, u.created_at FROM acct_sessions s
+        'SELECT u.id, u.email, u.lang, u.created_at, s.token_hash AS session, s.area FROM acct_sessions s
          JOIN acct_users u ON u.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > ?',
         [token_hash($token), time()],
@@ -181,13 +187,21 @@ function verify(): never
     $db->commit();
 
     set_session_cookie($session, $expires);
-    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']]);
+    // A new session has no area yet: a shop member chooses Personale or Lavoro next (src/areas.php).
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state(['id' => $user['id'], 'area' => null]));
 }
 
 function me(): never
 {
     $user = current_user();
-    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']]);
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user));
+}
+
+/** Personale or Lavoro, once per session (src/areas.php). */
+function choose_area(): never
+{
+    $user = area_choose(current_user(), json_body()['area'] ?? null);
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user));
 }
 
 function logout(): never
@@ -220,7 +234,7 @@ function delete_account(): never
 
 function get_collection(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $saved = row('SELECT items, updated_at FROM acct_collections WHERE user_id = ?', [$user['id']]);
     json_answer(200, [
         'items' => $saved === null ? [] : json_decode($saved['items'], true),
@@ -230,7 +244,7 @@ function get_collection(): never
 
 function put_collection(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $items = json_body()['items'] ?? null;
     if (!is_array($items) || !array_is_list($items) || count($items) > MAX_ITEMS) {
         throw new HttpError(422, 'items must be a list of at most ' . MAX_ITEMS . ' cards.');
@@ -276,12 +290,9 @@ function ads_config(): ?array
     ];
 }
 
-const MAX_SCANS = 1_000_000_000;
-const MAX_AD_FREE = 10;
-
 function get_scans(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $saved = row('SELECT scans, ad_free FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
     json_answer(200, [
         'scans' => $saved === null ? 0 : (int) $saved['scans'],
@@ -291,7 +302,7 @@ function get_scans(): never
 
 function put_scans(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $body = json_body();
     $scans = $body['scans'] ?? null;
     $adFree = $body['ad_free'] ?? null;

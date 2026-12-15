@@ -79,6 +79,7 @@ function bx_ops_migrate(PDO $db): void
     bx_team_migrate($db);
     bx_ct_migrate($db);
     bx_import_migrate($db);
+    area_migrate($db);
     bx_rls_migrate($db);  // last: every table exists
 }
 
@@ -569,14 +570,14 @@ function route_business_ops(string $method, string $path): bool
     // Help
     if ($is('GET', '/help/kinds')) {
         $user = current_user();
-        if (business_membership($user) === null) {  // no shop: only reports about the app
+        if (business_membership($user) === null || ($user['area'] ?? null) !== AREA_WORK) {  // no shop, or the personal area: only reports about the app
             json_answer(200, ['member' => false, 'disputes' => (object) [], 'tickets' => BX_REPORT_CATEGORIES, 'outcomes' => []]);
         }
         json_answer(200, ['member' => true, 'disputes' => bx_dispute_kinds(), 'tickets' => BX_TICKET_CATEGORIES, 'outcomes' => BX_DISPUTE_OUTCOMES]);
     }
     if ($is('POST', '/support')) {  // any signed-in user; a shop member's report becomes a shop ticket
         $user = current_user();
-        $membership = business_membership($user);
+        $membership = ($user['area'] ?? null) === AREA_WORK ? business_membership($user) : null;  // a shop ticket only from Lavoro
         if ($membership !== null) {
             json_answer(201, bx_open_ticket($membership, $user, json_body()));
         }

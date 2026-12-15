@@ -145,7 +145,7 @@ function card_listings(): never
 
 function my_listings(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $statement = db()->prepare('SELECT * FROM acct_listings WHERE user_id = ? ORDER BY created_at DESC');
     $statement->execute([$user['id']]);
     json_answer(200, ['listings' => array_map(
@@ -158,7 +158,7 @@ function my_listings(): never
 
 function create_listing(): never
 {
-    $user = current_user();
+    $user = personal_user();
     $body = json_body();
     [$platform, $url] = listing_link($body['url'] ?? '');
 
@@ -206,7 +206,7 @@ function create_listing(): never
 /** renew, sold or remove, by the seller. */
 function change_listing(string $id, string $action): never
 {
-    $user = current_user();
+    $user = personal_user();
     $listing = row('SELECT * FROM acct_listings WHERE id = ? AND user_id = ?', [$id, $user['id']]);
     if ($listing === null) {
         throw new HttpError(404, 'Listing not found.');
@@ -231,7 +231,7 @@ function change_listing(string $id, string $action): never
 /** Any signed-in user but the seller; enough reports hide the listing until checked. */
 function report_listing(string $id): never
 {
-    $user = current_user();
+    $user = personal_user();
     $reason = (string) (json_body()['reason'] ?? '');
     if (!in_array($reason, REPORT_REASONS, true)) {
         throw new HttpError(422, 'Unknown reason.');

@@ -30,6 +30,8 @@ declare(strict_types=1);
 
 // Stock, sales, orders, channels, the management database, social studio, Help.
 require __DIR__ . '/biz/routes.php';
+// Personale and Lavoro: the area chosen at sign-in, checked at every request.
+require __DIR__ . '/areas.php';
 
 const BIZ_INVITE_HOURS = 72;
 const BIZ_INVITE_ATTEMPTS = 5;
@@ -218,6 +220,7 @@ function business_member(bool $ownerOnly = false): array
     if ($ownerOnly && $found['role'] !== 'owner') {
         throw new HttpError(403, 'Only the shop owner can do this.');
     }
+    area_require($user, AREA_WORK);  // the shop only in the Lavoro area (areas.php)
     bx_rls_enter_shop($found['id']);  // from here on PostgreSQL itself keeps this request inside the shop (biz/rls.php)
     $role = $found['role'];
     unset($found['role']);
@@ -302,6 +305,7 @@ function business_create_shop(): never
     $db->beginTransaction();
     run('INSERT INTO biz_shops (id, name, plan, created_at) VALUES (?, ?, ?, ?)', [$id, $name, 'free', $now]);
     run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$id, $user['id'], 'owner', $now]);
+    area_join_work($user);
     $db->commit();
     json_answer(201, business_shop_out(row('SELECT * FROM biz_shops WHERE id = ?', [$id]), 'owner'));
 }
@@ -488,6 +492,7 @@ function business_accept_invite(): never
     $db->beginTransaction();
     run('UPDATE biz_invites SET used_at = ? WHERE id = ?', [$now, $invite['id']]);
     run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shop['id'], $user['id'], 'staff', $now]);
+    area_join_work($user);
     $db->commit();
     json_answer(200, business_shop_out($shop, 'staff'));
 }

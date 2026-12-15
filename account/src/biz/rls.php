@@ -12,6 +12,9 @@
 // through its lot...). Reading and writing alike: a row for another shop is
 // neither returned nor accepted.
 //
+// The personal area has a role of its own (areas.php, AREA_ROLE_PERSONAL),
+// set up here too, so that the two can never reach each other's tables.
+//
 // Everything else keeps the owner role and is not restricted: migrations, the
 // worker, the command-line tools, the public hooks (tracking, eBay), sign-in,
 // creating a shop and accepting an invite. The catalogue and the account
@@ -44,27 +47,71 @@ const BX_RLS_CHILDREN = [
  */
 function bx_rls_migrate(PDO $db): void
 {
-    $role = BX_RLS_ROLE;
+    $roles = [BX_RLS_ROLE, AREA_ROLE_PERSONAL];
     try {
-        $db->exec("DO \$\$ BEGIN
-            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$role') THEN
-                CREATE ROLE $role NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
-            END IF;
-        END \$\$");
-        $db->exec("GRANT $role TO CURRENT_USER");
+        foreach ($roles as $role) {
+            $db->exec("DO \$\$ BEGIN
+                IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '$role') THEN
+                    CREATE ROLE $role NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT;
+                END IF;
+            END \$\$");
+            $db->exec("GRANT $role TO CURRENT_USER");
+        }
     } catch (Throwable $e) {
         error_log('[cardoscope] row-level security not set up: ' . $e->getMessage());
         return;
     }
-    $db->exec("GRANT USAGE ON SCHEMA public TO $role");
-    $db->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO $role");
-    $db->exec("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO $role");
-    $db->exec("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO $role");
-    $db->exec("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO $role");
+    bx_rls_grants($db);
     foreach (bx_rls_tables($db) as $table => $rule) {
         $db->exec("ALTER TABLE $table ENABLE ROW LEVEL SECURITY");
         $db->exec("DROP POLICY IF EXISTS shop_rows ON $table");
-        $db->exec("CREATE POLICY shop_rows ON $table FOR ALL TO $role USING ($rule) WITH CHECK ($rule)");
+        $db->exec('CREATE POLICY shop_rows ON ' . $table . ' FOR ALL TO ' . BX_RLS_ROLE . " USING ($rule) WITH CHECK ($rule)");
+    }
+    // The personal area: in the collection and the scan counts, only the person's own row.
+    $me = "user_id = current_setting('app.user_id', true)";
+    foreach (BX_RLS_PERSONAL_OWN as $table) {
+        $db->exec("ALTER TABLE $table ENABLE ROW LEVEL SECURITY");
+        $db->exec("DROP POLICY IF EXISTS own_rows ON $table");
+        $db->exec("CREATE POLICY own_rows ON $table FOR ALL TO " . AREA_ROLE_PERSONAL . " USING ($me) WITH CHECK ($me)");
+    }
+}
+
+/** Personal tables where the personal area sees only the signed-in person's row. */
+const BX_RLS_PERSONAL_OWN = ['acct_collections', 'acct_scan_counts'];
+/** Personal tables the personal area writes (listings: everyone's to read, the code checks the seller). */
+const BX_RLS_PERSONAL_TABLES = ['acct_collections', 'acct_scan_counts', 'acct_listings', 'acct_listing_reports', 'acct_reports'];
+
+/**
+ * What each role may touch, table by table, rebuilt at every start:
+ *   cardoscope_shop      the shop tables (biz_), the card catalogue to read,
+ *                        people's e-mail addresses (acct_users) to read. No
+ *                        personal table: a Lavoro request cannot see a
+ *                        collection, a scan count or a listing.
+ *   cardoscope_personal  the personal tables above, the catalogue and
+ *                        acct_users to read. No shop table at all.
+ * Sign-in data (sessions, codes) belongs to neither.
+ */
+function bx_rls_grants(PDO $db): void
+{
+    $shop = BX_RLS_ROLE;
+    $personal = AREA_ROLE_PERSONAL;
+    foreach ([$shop, $personal] as $role) {
+        $db->exec("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM $role");
+        $db->exec("ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM $role");
+        $db->exec("GRANT USAGE ON SCHEMA public TO $role");
+        $db->exec("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO $role");
+    }
+    $tables = $db->query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($tables as $table) {
+        if (str_starts_with($table, 'biz_')) {
+            $db->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON $table TO $shop");
+        } elseif (in_array($table, BX_RLS_PERSONAL_TABLES, true)) {
+            $db->exec("GRANT SELECT, INSERT, UPDATE, DELETE ON $table TO $personal");
+        } elseif ($table === 'acct_users') {
+            $db->exec("GRANT SELECT ON $table TO $shop, $personal");
+        } elseif (!str_starts_with($table, 'acct_')) {
+            $db->exec("GRANT SELECT ON $table TO $shop, $personal");  // the card catalogue and prices
+        }
     }
 }
 

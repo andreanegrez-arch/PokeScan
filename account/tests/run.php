@@ -1172,6 +1172,107 @@ test('row-level security: inside a shop, PostgreSQL itself shows and accepts onl
     ok((int) row('SELECT COUNT(*) AS n FROM biz_products')['n'] > $mine, 'back outside: everything visible again');
 });
 
+test('areas: a shop member chooses Personale or Lavoro once per session, and each area refuses the other', function () {
+    [$ashop, $owner] = make_shop('area');
+    $loose = bin2hex(random_bytes(16));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$loose, 'sciolto@esempio.test', 'it', time()]);
+    $session = function (string $userId): array {
+        $hash = bin2hex(random_bytes(32));
+        run('INSERT INTO acct_sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)', [$hash, $userId, time(), time() + 3600]);
+        return row('SELECT u.*, s.token_hash AS session, s.area FROM acct_sessions s JOIN acct_users u ON u.id = s.user_id WHERE s.token_hash = ?', [$hash]);
+    };
+    // Someone with no shop: never asked, always personal.
+    $l = $session($loose);
+    eq(false, area_state($l)['needs_area'], 'no shop: no choice');
+    area_require($l, AREA_PERSONAL);
+    fails(403, fn () => area_choose($l, AREA_WORK), 'Lavoro without a shop');
+    // A member: must choose first.
+    $o = $session($owner['id']);
+    ok(area_state($o)['needs_area'], 'member: choice needed');
+    eq('owner', area_state($o)['shop']['role'], 'role told');
+    fails(409, fn () => area_require($o, AREA_PERSONAL), 'collection before choosing');
+    fails(409, fn () => area_require($o, AREA_WORK), 'shop before choosing');
+    fails(422, fn () => area_choose($o, 'tutti'), 'unknown area');
+    $o = area_choose($o, AREA_PERSONAL);
+    eq(AREA_PERSONAL, row('SELECT area FROM acct_sessions WHERE token_hash = ?', [$o['session']])['area'], 'saved on the session');
+    area_require($o, AREA_PERSONAL);
+    $e = fails(403, fn () => area_require($o, AREA_WORK), 'shop from Personale');
+    eq(AREA_PERSONAL, $e->extra['area'], 'says where it is');
+    fails(409, fn () => area_choose($o, AREA_WORK), 'switching without signing out');
+    area_choose($o, AREA_PERSONAL);  // the same again: harmless
+    // A new sign-in: a new choice.
+    $w = area_choose($session($owner['id']), AREA_WORK);
+    area_require($w, AREA_WORK);
+    fails(403, fn () => area_require($w, AREA_PERSONAL), 'collection from Lavoro');
+    // Creating or joining a shop: that session goes on in Lavoro.
+    $l2 = $session($loose);
+    area_join_work($l2);
+    eq(AREA_WORK, row('SELECT area FROM acct_sessions WHERE token_hash = ?', [$l2['session']])['area'], 'joined: Lavoro');
+    db()->exec("DELETE FROM acct_users WHERE id = '$loose'");
+});
+
+test('areas: the database keeps Personale and Lavoro apart, and the collection to its owner', function () use ($ishop) {
+    $a = bin2hex(random_bytes(16));
+    $b = bin2hex(random_bytes(16));
+    foreach ([$a, $b] as $i => $u) {
+        run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$u, "pers$i@esempio.test", 'it', time()]);
+        run('INSERT INTO acct_collections (user_id, items, updated_at) VALUES (?, ?, ?)', [$u, '[{"id":"x","cardId":"tst-013","quantity":' . ($i + 1) . '}]', time()]);
+    }
+    $refused = function (string $sql, array $args = []): bool {
+        try {
+            run($sql, $args);
+        } catch (PDOException $e) {
+            return $e->getCode() === '42501';
+        }
+        return false;
+    };
+    area_enter_personal($a);
+    try {
+        eq(1, (int) row('SELECT COUNT(*) AS n FROM acct_collections')['n'], 'only my collection');
+        eq($a, row('SELECT user_id FROM acct_collections')['user_id'], 'and it is mine');
+        ok($refused('SELECT 1 FROM biz_products LIMIT 1'), 'no shop table from Personale');
+        ok($refused('SELECT 1 FROM biz_shops LIMIT 1'), 'not even the shops');
+        ok($refused('SELECT 1 FROM acct_sessions LIMIT 1'), 'no sign-in data');
+        ok($refused('UPDATE acct_collections SET items = ? WHERE user_id = ?', ['[]', $b]) || (int) row("SELECT COUNT(*) AS n FROM acct_collections WHERE items = '[]'")['n'] === 0, 'someone else\'s collection untouched');
+        run('UPDATE acct_collections SET updated_at = updated_at + 1 WHERE user_id = ?', [$a]);
+        ok(row('SELECT COUNT(*) AS n FROM cards')['n'] >= 0, 'catalogue readable');
+    } finally {
+        area_leave_personal();
+    }
+    eq('[{"id":"x","cardId":"tst-013","quantity":2}]', str_replace(' ', '', row('SELECT items FROM acct_collections WHERE user_id = ?', [$b])['items']), 'b intact');
+    bx_rls_enter_shop($ishop['id']);
+    try {
+        ok($refused('SELECT 1 FROM acct_collections LIMIT 1'), 'no collection from Lavoro');
+        ok($refused('SELECT 1 FROM acct_scan_counts LIMIT 1'), 'no scan counts from Lavoro');
+        ok($refused('SELECT 1 FROM acct_listings LIMIT 1'), 'no listings from Lavoro');
+        ok((int) row('SELECT COUNT(*) AS n FROM acct_users')['n'] > 0, 'e-mail addresses for the team');
+    } finally {
+        bx_rls_leave();
+    }
+    db()->exec("DELETE FROM acct_users WHERE id IN ('$a', '$b')");
+});
+
+test('employee pass: Pro, a VAT number and work in the last 30 days; gone when one is missing', function () {
+    [$pshop, $powner] = make_shop('pass');
+    $staff = bin2hex(random_bytes(16));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$staff, 'commesso.pass@esempio.test', 'it', time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$pshop['id'], $staff, 'staff', time()]);
+    eq(null, area_pass($staff), 'no VAT number: no pass');
+    run('UPDATE biz_shops SET vat = ? WHERE id = ?', ['IT01234567890', $pshop['id']]);
+    eq(null, area_pass($staff), 'no work yet: no pass');
+    make_session($pshop, $powner);
+    eq('La Tana del Drago', area_pass($staff)['shop'] ?? null, 'pass');
+    ok(area_pass($powner['id']) !== null, 'the owner too');
+    run("UPDATE biz_shops SET plan = 'free' WHERE id = ?", [$pshop['id']]);
+    eq(null, area_pass($staff), 'Free: no pass');
+    run("UPDATE biz_shops SET plan = 'pro', plan_until = ? WHERE id = ?", [time() - 10, $pshop['id']]);
+    eq(null, area_pass($staff), 'Pro expired: no pass');
+    run('UPDATE biz_shops SET plan_until = NULL WHERE id = ?', [$pshop['id']]);
+    run('DELETE FROM biz_members WHERE user_id = ?', [$staff]);
+    eq(null, area_pass($staff), 'left the shop: no pass');
+    db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());
