@@ -1135,6 +1135,43 @@ test('import: a gift costs 0 (not unknown); hand corrections: choose the card, p
     eq(['sigillato', 110.0, 110.0, 1], [$listed['category'], $listed['cost_min'], $listed['cost_max'], $listed['lots']], 'listed with category and lot costs');
 });
 
+test('row-level security: inside a shop, PostgreSQL itself shows and accepts only that shop\'s rows', function () use ($ishop, $iuser, $shop) {
+    $tables = rows("SELECT c.relname, c.relrowsecurity, EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'shop_rows') AS policy
+                    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'biz\\_%'");
+    $open = array_column(array_filter($tables, fn ($t) => !$t['relrowsecurity'] || !$t['policy']), 'relname');
+    eq([], $open, 'every biz_ table is locked (a new table without a rule shows up here)');
+    $mine = (int) row('SELECT COUNT(*) AS n FROM biz_products WHERE shop_id = ?', [$ishop['id']])['n'];
+    $lines = (int) row('SELECT COUNT(*) AS n FROM biz_order_lines l JOIN biz_orders o ON o.id = l.order_id WHERE o.shop_id = ?', [$ishop['id']])['n'];
+    ok((int) row('SELECT COUNT(*) AS n FROM biz_products')['n'] > $mine, 'outside a shop (worker, tools) every row is there');
+    bx_rls_enter_shop($ishop['id']);
+    try {
+        eq($mine, (int) row('SELECT COUNT(*) AS n FROM biz_products')['n'], 'no WHERE, still only this shop');
+        eq($lines, (int) row('SELECT COUNT(*) AS n FROM biz_order_lines')['n'], 'order lines through their orders');
+        eq(0, (int) row('SELECT COUNT(*) AS n FROM biz_shops WHERE id = ?', [$shop['id']])['n'], 'another shop does not exist');
+        $refused = false;
+        try {
+            run("INSERT INTO biz_products (id, shop_id, sku, name, created_at, updated_at) VALUES (?, ?, 'X-RLS', 'Intruso', 0, 0)", [bx_id(), $shop['id']]);
+        } catch (PDOException $e) {
+            $refused = $e->getCode() === '42501';
+        }
+        ok($refused, 'a row for another shop is refused');
+        $stmt = db()->prepare('UPDATE biz_products SET name = name WHERE shop_id = ?');
+        $stmt->execute([$shop['id']]);
+        eq(0, $stmt->rowCount(), 'another shop\'s rows cannot be changed');
+        // The shop's own work runs as before under the lock.
+        $p = bx_import_create($ishop, $iuser, ['file_name' => 'rls.csv', 'text' => "Nome;Set;Numero;Qta;Costo\nSprigatito;OBF;13;2;0,20\n"]);
+        $r = bx_import_confirm($ishop, $iuser, $p['id']);
+        ok($r['finished'] && $r['tally']['loaded_copies'] === 2, 'import under the lock');
+        $sprig = row("SELECT * FROM biz_products WHERE card_id = 'tst-013' AND lang = 'it' AND grader IS NULL");
+        $sale = bx_record_order($ishop, $iuser, ['channel' => 'banco', 'lines' => [['product_id' => $sprig['id'], 'qty' => 1, 'unit_price' => 1]]]);
+        eq('consegnato', $sale['status'], 'counter sale under the lock');
+        ok(bx_overview($ishop)['stock']['products'] > 0, 'overview under the lock');
+    } finally {
+        bx_rls_leave();
+    }
+    ok((int) row('SELECT COUNT(*) AS n FROM biz_products')['n'] > $mine, 'back outside: everything visible again');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

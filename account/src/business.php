@@ -218,6 +218,7 @@ function business_member(bool $ownerOnly = false): array
     if ($ownerOnly && $found['role'] !== 'owner') {
         throw new HttpError(403, 'Only the shop owner can do this.');
     }
+    bx_rls_enter_shop($found['id']);  // from here on PostgreSQL itself keeps this request inside the shop (biz/rls.php)
     $role = $found['role'];
     unset($found['role']);
     return [$user, $found, $role];

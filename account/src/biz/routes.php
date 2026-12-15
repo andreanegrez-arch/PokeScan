@@ -67,6 +67,7 @@ require __DIR__ . '/team.php';
 require __DIR__ . '/cardtrader.php';
 require __DIR__ . '/overview.php';
 require __DIR__ . '/import.php';
+require __DIR__ . '/rls.php';
 
 function bx_ops_migrate(PDO $db): void
 {
@@ -78,6 +79,7 @@ function bx_ops_migrate(PDO $db): void
     bx_team_migrate($db);
     bx_ct_migrate($db);
     bx_import_migrate($db);
+    bx_rls_migrate($db);  // last: every table exists
 }
 
 /** What each plan unlocks besides the limits in business_plans(). */
