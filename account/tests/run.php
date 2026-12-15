@@ -859,6 +859,35 @@ test('CardTrader: account report for a period', function () use ($ctShop) {
     ok($r['listings']['products'] >= 1, 'listings');
 });
 
+test('overview: stock, shipments in progress and closed, channels, what to watch', function () {
+    [$shop] = make_shop('overview');
+    $now = time();
+    $old = bx_product_for($shop['id'], ['card_id' => 'tst-125', 'set_code' => 'OBF', 'number' => '125', 'name' => 'Charizard ex', 'price_cents' => 5000]);
+    bx_move($shop['id'], $old['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 2000]);
+    run('UPDATE biz_products SET first_in_at = ? WHERE id = ?', [$now - 100 * 86400, $old['id']]);
+    $new = bx_product_for($shop['id'], ['card_id' => 'tst-057', 'set_code' => 'OBF', 'number' => '057', 'name' => 'Pikachu ex']);
+    bx_move($shop['id'], $new['id'], 'carico_acquisto', 3, ['unit_cost_cents' => 100]);
+    $order = fn (string $status, ?string $track, int $placed, string $channel = 'ebay') => run(
+        'INSERT INTO biz_orders (id, shop_id, channel, number, status, tracking_status, goods_cents, placed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [bx_id(), $shop['id'], $channel, 'O-' . random_int(1000, 99999), $status, $track, 1000, $placed, $now, $now]);
+    $order('pagato', null, $now - 3 * 86400);           // late
+    $order('pagato', null, $now - 3600, 'cardtrader');  // to ship
+    $order('da_pagare', null, $now - 3600);
+    $order('spedito', 'in_transito', $now - 86400);
+    $order('spedito', 'in_giacenza', $now - 5 * 86400); // trouble
+    $order('consegnato', 'consegnato', $now - 10 * 86400);
+    $order('annullato', null, $now - 86400);
+
+    $o = bx_overview($shop, $now);
+    eq([2, 5, 4300.0 / 100, 100.0], [$o['stock']['products'], $o['stock']['cards'], $o['stock']['value_at_cost'], $o['stock']['value_at_price']], 'stock');
+    eq(['products' => 1, 'cards' => 2], array_intersect_key($o['stock']['aging'], ['products' => 0, 'cards' => 0]), 'over 90 days');
+    eq(1, $o['stock']['no_price'], 'no price');
+    eq(['da_pagare' => 1, 'da_spedire' => 2, 'in_ritardo' => 1, 'in_viaggio' => 1, 'problemi' => 1, 'open' => 5], $o['shipments'], 'in progress');
+    eq([1, 1], [$o['closed_this_month']['delivered'], $o['closed_this_month']['cancelled']], 'closed');
+    eq(['cardtrader', 'ebay'], array_column($o['channels'], 'channel'), 'channels');
+    ok($o['to_watch'][0]['trouble'] && $o['to_watch'][1]['late'], 'problems first, then late');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

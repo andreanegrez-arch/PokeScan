@@ -72,6 +72,7 @@ export function BusinessPage() {
         {business.status !== 'member' && <p className="lead">{b.intro}</p>}
         {business.status === 'member' && (
           <nav className="bx-quick" aria-label="Gestione del negozio">
+            <a href={paths.bizOverview}>Riepilogo</a>
             <a href={paths.bizSales}>Vendite</a>
             <a href={paths.bizInventory}>Inventario</a>
             <a href={paths.bizOrders()}>Ordini</a>

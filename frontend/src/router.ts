@@ -9,7 +9,7 @@
 //   /help              Help for everyone: report a problem (shops: also disputes)
 //   /business          Cardoscope Business: the shop (sessions, staff, plan)
 //   /business/session/ID   one scanning session of the shop
-//   /business/profilo, /vendite, /social, /inventario, /ordini?id=, /help?tab=
+//   /business/riepilogo, /profilo, /vendite, /social, /inventario, /ordini?id=, /help?tab=
 //                      the shop's fixed menu (stock, sales, orders, channels, Help)
 // The server answers index.html for any of these (Caddy: try_files), and the
 // app picks the page from the address. Old links with # (#/card/...) are
@@ -31,6 +31,7 @@ export type Route =
   | { page: 'bizSales' }
   | { page: 'bizSocial' }
   | { page: 'bizInventory' }
+  | { page: 'bizOverview' }
   | { page: 'bizOrders'; id: string | null }
   | { page: 'bizHelp'; tab: string; order: string | null }
   | { page: 'missing' }
@@ -50,6 +51,7 @@ export const paths = {
   bizSales: '/business/vendite',
   bizSocial: '/business/social',
   bizInventory: '/business/inventario',
+  bizOverview: '/business/riepilogo',
   bizOrders: (id?: string) => (id ? `/business/ordini?${new URLSearchParams({ id })}` : '/business/ordini'),
   bizHelp: (tab?: string, order?: string) => {
     const query = new URLSearchParams()
@@ -88,6 +90,8 @@ export function parseRoute(location: string): Route {
         return { page: 'bizSocial' }
       case 'inventario':
         return { page: 'bizInventory' }
+      case 'riepilogo':
+        return { page: 'bizOverview' }
       case 'ordini':
         return { page: 'bizOrders', id: params.get('id') }
       case 'help':

@@ -1,13 +1,14 @@
-// The fixed menu of Cardoscope Business: Profilo, Vendite, Inventario,
+// The fixed menu of Cardoscope Business: Riepilogo, Profilo, Vendite, Inventario,
 // Ordini, Help. On a wide screen a column on the left, on a phone a bar at
 // the bottom. Every business page sits inside it.
 import type { ReactNode } from 'react'
 import { useBusiness } from '../business'
 import { paths } from '../router'
 
-export type BizSection = 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'help'
+export type BizSection = 'riepilogo' | 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'help'
 
 const ITEMS: { id: BizSection; label: string; href: string; icon: ReactNode }[] = [
+  { id: 'riepilogo', label: 'Riepilogo', href: paths.bizOverview, icon: <path d="M4 4h7v7H4V4Zm9 0h7v4h-7V4Zm0 6h7v10h-7V10ZM4 13h7v7H4v-7Z" /> },
   { id: 'profilo', label: 'Profilo', href: paths.bizProfile, icon: <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8c0-3.3 3.1-5.5 7-5.5s7 2.2 7 5.5" /> },
   { id: 'vendite', label: 'Vendite', href: paths.bizSales, icon: <path d="M4 19V9m6 10V5m6 14v-7m4 7H2" /> },
   { id: 'inventario', label: 'Inventario', href: paths.bizInventory, icon: <path d="M4 7l8-4 8 4v10l-8 4-8-4V7Zm0 0l8 4 8-4m-8 4v10" /> },

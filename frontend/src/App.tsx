@@ -12,6 +12,7 @@ import { HelpPage } from './pages/HelpPage'
 import { BusinessSessionPage } from './pages/BusinessSessionPage'
 import { BizHelpPage } from './pages/BizHelpPage'
 import { BizInventoryPage } from './pages/BizInventoryPage'
+import { BizOverviewPage } from './pages/BizOverviewPage'
 import { BizOrdersPage } from './pages/BizOrdersPage'
 import { BizProfilePage } from './pages/BizProfilePage'
 import { BizSalesPage } from './pages/BizSalesPage'
@@ -110,6 +111,9 @@ export default function App() {
       break
     case 'bizSocial':
       page = <BizSocialPage />
+      break
+    case 'bizOverview':
+      page = <BizOverviewPage />
       break
     case 'bizInventory':
       page = <BizInventoryPage />

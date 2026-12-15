@@ -60,6 +60,7 @@ require __DIR__ . '/social.php';
 require __DIR__ . '/support.php';
 require __DIR__ . '/team.php';
 require __DIR__ . '/cardtrader.php';
+require __DIR__ . '/overview.php';
 
 function bx_ops_migrate(PDO $db): void
 {
@@ -159,6 +160,10 @@ function route_business_ops(string $method, string $path): bool
     }
 
     // Stock
+    if ($is('GET', '/overview')) {
+        [, $shop] = business_member();
+        json_answer(200, bx_overview($shop));
+    }
     if ($is('GET', '/products')) {
         [, $shop] = business_member();
         $where = ['shop_id = ?'];

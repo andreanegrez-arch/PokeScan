@@ -3559,3 +3559,116 @@ nav a[aria-current='page'] {
 .member-card h4 {
   margin: 12px 0 6px;
 }
+
+/* ------------------------------------------------------------------ Riepilogo */
+
+.ov-notes {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.ov-notes li {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.ov-flow {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.ov-flow li {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr) 3em;
+  align-items: center;
+  gap: 10px;
+}
+
+.ov-flow-bar {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.ov-flow-bar span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  background: var(--scan);
+}
+
+.ov-flow-value {
+  text-align: right;
+}
+
+.ov-good .ov-flow-bar span {
+  background: #2e9e5b;
+}
+
+.ov-warn .ov-flow-bar span {
+  background: var(--yellow);
+}
+
+.ov-bad .ov-flow-bar span {
+  background: var(--ball-red);
+}
+
+.ov-notes li.ov-warn,
+.ov-watch tr.ov-warn td {
+  background: rgb(255 203 5 / 0.12);
+}
+
+.ov-watch tr.ov-bad td {
+  background: rgb(227 53 13 / 0.14);
+}
+
+.ov-two {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+@media (max-width: 600px) {
+  .ov-flow li {
+    grid-template-columns: minmax(0, 1fr) 3em;
+  }
+
+  .ov-flow-bar {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+
+.ov-scroll {
+  overflow-x: auto;
+}
+
+@media (max-width: 720px) {
+  /* Six entries on a phone's bottom bar: labels shrink rather than push it wider. */
+  .bx-menu {
+    width: auto;
+    box-sizing: border-box;
+  }
+
+  .bx-menu a {
+    min-width: 0;
+    padding-inline: 1px;
+    font-size: 0.64rem;
+  }
+
+  .bx-menu a span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

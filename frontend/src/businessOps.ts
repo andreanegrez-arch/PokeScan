@@ -234,7 +234,38 @@ const q = (params: Record<string, string | number | undefined>) => {
   return text ? `?${text}` : ''
 }
 
+export type Overview = {
+  stock: {
+    products: number
+    cards: number
+    reserved: number
+    value_at_cost: number
+    value_at_price: number
+    potential_margin: number
+    aging: { days: number; products: number; cards: number; value_at_cost: number }
+    no_price: number
+    sold_out: number
+  }
+  shipments: { da_pagare: number; da_spedire: number; in_ritardo: number; in_viaggio: number; problemi: number; open: number }
+  closed_this_month: { delivered: number; cancelled: number; refunded: number; delivered_total: number }
+  channels: { channel: Channel; month_orders: number; month_total: number; open: number }[]
+  to_watch: {
+    id: string
+    number: string
+    channel: Channel
+    buyer: string | null
+    country: string | null
+    status: OrderStatus
+    tracking_status: string | null
+    placed_at: number
+    total: number
+    late: boolean
+    trouble: boolean
+  }[]
+}
+
 export const ops = {
+  overview: () => request<Overview>('GET', `${B}/overview`),
   company: () => request<Company>('GET', `${B}/company`),
   saveCompany: (c: Partial<Company>) => request<Company>('PUT', `${B}/company`, c),
 
