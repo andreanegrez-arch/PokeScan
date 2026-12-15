@@ -3672,3 +3672,39 @@ nav a[aria-current='page'] {
     white-space: nowrap;
   }
 }
+
+@media (min-width: 721px) and (max-width: 880px) {
+  /* Too narrow for the menu beside the page: it becomes a strip above it,
+     and stops following the scroll so it never covers the cards. */
+  .bx-menu {
+    position: static;
+    flex: 1 1 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    padding: 10px 12px;
+  }
+
+  /* First row: shop name with its plan beside it; the links below. */
+  .bx-menu-shop {
+    flex: 1 1 calc(100% - 120px);
+    margin: 0 0 4px;
+  }
+
+  .bx-menu-plan {
+    order: -1;
+    flex: 0 0 auto;
+    margin: 0 0 4px;
+  }
+
+  .bx-menu-shop {
+    order: -2;
+  }
+
+  .bx-menu a {
+    min-height: 40px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+}
