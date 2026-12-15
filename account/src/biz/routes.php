@@ -176,6 +176,9 @@ function route_business_ops(string $method, string $path): bool
         if ($is('POST', '/imports')) {
             json_answer(201, bx_import_create($shop, $user, json_body()));
         }
+        if ($is('GET', '/imports/sets')) {
+            json_answer(200, ['sets' => bx_import_sets()]);
+        }
         if ($is('GET', "/imports/$id")) {
             json_answer(200, bx_import_out(bx_import_get($shop, $m[1]), null, null, (string) ($_GET['filter'] ?? 'tutte')));
         }
@@ -198,8 +201,24 @@ function route_business_ops(string $method, string $path): bool
         $where = ['shop_id = ?'];
         $params = [$shop['id']];
         if (($q = trim((string) ($_GET['q'] ?? ''))) !== '') {
-            $where[] = '(name ILIKE ? OR sku ILIKE ? OR set_code ILIKE ?)';
-            array_push($params, "%$q%", "%$q%", "%$q%");
+            $where[] = "(name ILIKE ? OR sku ILIKE ? OR set_code ILIKE ? OR number ILIKE ? OR cert ILIKE ? OR (set_code || ' ' || number) ILIKE ?)";
+            array_push($params, "%$q%", "%$q%", "%$q%", "$q%", "%$q%", "%$q%");
+        }
+        if (isset($_GET['category']) && isset(BX_CATEGORIES[(string) $_GET['category']])) {
+            $where[] = 'category = ?';
+            $params[] = (string) $_GET['category'];
+        }
+        if (($graders = array_values(array_filter(explode(',', (string) ($_GET['grader'] ?? ''))))) !== []) {
+            $where[] = 'grader IN (' . implode(',', array_fill(0, count($graders), '?')) . ')';
+            array_push($params, ...array_map(fn ($g) => mb_strtoupper(mb_substr($g, 0, 20)), array_slice($graders, 0, 30)));
+        }
+        if (isset($_GET['min']) && is_numeric($_GET['min'])) {  // value band, on the sale price
+            $where[] = 'price_cents >= ?';
+            $params[] = (int) round((float) $_GET['min'] * 100);
+        }
+        if (isset($_GET['max']) && is_numeric($_GET['max'])) {
+            $where[] = 'price_cents < ?';
+            $params[] = (int) round((float) $_GET['max'] * 100);
         }
         if (($_GET['stock'] ?? '') === '1') {
             $where[] = 'qty_on_hand > 0';
@@ -213,16 +232,37 @@ function route_business_ops(string $method, string $path): bool
         $sql = 'FROM biz_products WHERE ' . implode(' AND ', $where);
         $total = (int) row("SELECT COUNT(*) AS n $sql", $params)['n'];
         $list = rows("SELECT * $sql ORDER BY updated_at DESC LIMIT $limit OFFSET $offset", $params);
-        $value = row('SELECT COALESCE(SUM(qty_on_hand * cost_cents), 0) AS c, COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
-                      FROM biz_products WHERE shop_id = ?', [$shop['id']]);
-        json_answer(200, ['total' => $total, 'products' => array_map('bx_product_out', $list),
-            'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])]]);
+        $value = row('SELECT (SELECT COALESCE(SUM(qty_left * COALESCE(unit_cost_cents, 0)), 0) FROM biz_lots WHERE shop_id = ?) AS c,
+                             COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
+                      FROM biz_products WHERE shop_id = ?', [$shop['id'], $shop['id']]);
+        $categories = [];
+        foreach (rows('SELECT category, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS n FROM biz_products WHERE shop_id = ? GROUP BY category', [$shop['id']]) as $c) {
+            $categories[$c['category']] = (int) $c['n'];
+        }
+        json_answer(200, ['total' => $total, 'products' => bx_products_with_costs($list),
+            'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])],
+            'categories' => $categories,
+            'graders' => array_column(rows("SELECT grader, COUNT(*) AS n FROM biz_products WHERE shop_id = ? AND grader IS NOT NULL AND qty_on_hand > 0
+                                            GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id']]), 'n', 'grader')]);
     }
     if ($is('PATCH', "/products/$id")) {
         [, $shop] = business_member();
         $body = json_body();
         if (array_key_exists('price', $body)) {
             bx_set_price($shop['id'], $m[1], bx_cents($body['price'], 'price'));
+        }
+        if (isset($body['category'])) {
+            if (!isset(BX_CATEGORIES[$body['category']])) {
+                throw new HttpError(422, 'Categoria sconosciuta.', ['field' => 'category']);
+            }
+            run('UPDATE biz_products SET category = ?, updated_at = ? WHERE id = ? AND shop_id = ?', [$body['category'], time(), $m[1], $shop['id']]);
+        }
+        if (array_key_exists('grader', $body)) {  // the slab: company, grade, certificate
+            run('UPDATE biz_products SET grader = ?, grade = ?, cert = ?, updated_at = ? WHERE id = ? AND shop_id = ?', [
+                trim((string) $body['grader']) === '' ? null : mb_strtoupper(mb_substr(trim((string) $body['grader']), 0, 20)),
+                isset($body['grade']) && trim((string) $body['grade']) !== '' ? mb_substr(trim((string) $body['grade']), 0, 6) : null,
+                isset($body['cert']) && trim((string) $body['cert']) !== '' ? mb_substr(trim((string) $body['cert']), 0, 30) : null,
+                time(), $m[1], $shop['id']]);
         }
         if (array_key_exists('location', $body)) {
             run('UPDATE biz_products SET location = ?, updated_at = ? WHERE id = ? AND shop_id = ?', [mb_substr(trim((string) $body['location']), 0, 60) ?: null, time(), $m[1], $shop['id']]);
@@ -242,10 +282,15 @@ function route_business_ops(string $method, string $path): bool
     if ($is('GET', "/products/$id/moves")) {
         [, $shop] = business_member();
         $product = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]) ?? throw new HttpError(404, 'Product not found.');
-        json_answer(200, ['product' => bx_product_out($product),
+        json_answer(200, ['product' => bx_products_with_costs([$product])[0], 'lots' => bx_lots_of($m[1]),
             'moves' => array_map(fn ($mv) => bx_move_out($mv, $product), rows('SELECT * FROM biz_moves WHERE product_id = ? ORDER BY created_at DESC LIMIT 200', [$m[1]])),
             'prices' => array_map(fn ($h) => ['price' => bx_eur($h['price_cents']), 'from' => (int) $h['valid_from']],
                 rows('SELECT * FROM biz_price_history WHERE product_id = ? ORDER BY valid_from DESC LIMIT 50', [$m[1]]))]);
+    }
+    if ($is('PATCH', "/lots/$id")) {  // a lot's purchase cost: "3,50", "Gratis", or empty when not known
+        [, $shop] = business_member(true);
+        $body = json_body();
+        json_answer(200, ['lots' => bx_set_lot_cost($shop['id'], $m[1], $body['cost'] ?? null)]);
     }
     if ($is('GET', '/purchases')) {
         [, $shop] = business_member();

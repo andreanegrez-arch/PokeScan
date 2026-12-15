@@ -16,14 +16,16 @@ function bx_overview(array $shop, ?int $now = null): array
 
     $stock = row(
         'SELECT COUNT(*) FILTER (WHERE qty_on_hand > 0) AS products, COALESCE(SUM(qty_on_hand), 0) AS cards, COALESCE(SUM(qty_reserved), 0) AS reserved,'
-        . ' COALESCE(SUM(qty_on_hand * cost_cents), 0) AS at_cost, COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS at_price,'
+        . ' (SELECT COALESCE(SUM(qty_left * COALESCE(unit_cost_cents, 0)), 0) FROM biz_lots WHERE shop_id = ?) AS at_cost,'
+        . ' COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS at_price,'
         . ' COUNT(*) FILTER (WHERE qty_on_hand > 0 AND first_in_at < ?) AS aging_products,'
         . ' COALESCE(SUM(qty_on_hand) FILTER (WHERE qty_on_hand > 0 AND first_in_at < ?), 0) AS aging_cards,'
-        . ' COALESCE(SUM(qty_on_hand * cost_cents) FILTER (WHERE qty_on_hand > 0 AND first_in_at < ?), 0) AS aging_cost,'
+        . ' (SELECT COALESCE(SUM(l.qty_left * COALESCE(l.unit_cost_cents, 0)), 0) FROM biz_lots l JOIN biz_products p ON p.id = l.product_id'
+        . '   WHERE l.shop_id = ? AND p.qty_on_hand > 0 AND p.first_in_at < ?) AS aging_cost,'
         . ' COUNT(*) FILTER (WHERE qty_on_hand > 0 AND price_cents IS NULL) AS no_price,'
         . ' COUNT(*) FILTER (WHERE qty_on_hand = 0) AS sold_out'
         . ' FROM biz_products WHERE shop_id = ?',
-        [$now - 90 * 86400, $now - 90 * 86400, $now - 90 * 86400, $shopId],
+        [$shopId, $now - 90 * 86400, $now - 90 * 86400, $shopId, $now - 90 * 86400, $shopId],
     );
 
     $open = rows(

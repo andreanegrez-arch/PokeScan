@@ -47,7 +47,10 @@ const BX_IMPORT_FIELDS = [
         'averagecostpaid', 'costounitario', 'pagato', 'paid', 'costomedio'],
     'code' => ['sku', 'codice', 'cod', 'codicearticolo', 'codarticolo', 'code', 'articlecode', 'idarticle', 'ean', 'barcode', 'codicebarre'],
     'game' => ['game', 'gioco', 'productline'],
-    'grade' => ['grade', 'gradazione', 'voto', 'graded', 'gradingcompany', 'grading', 'psa'],
+    'grader' => ['gradingcompany', 'grader', 'casadigrading', 'societadigrading', 'grading', 'ente', 'enteGrading'],
+    'grade' => ['grade', 'gradazione', 'voto', 'graded', 'psa'],
+    'cert' => ['cert', 'certnumber', 'certno', 'certificato', 'numerocertificato', 'certificationnumber', 'serialnumber', 'seriale'],
+    'category' => ['categoria', 'category', 'tipologia', 'tipo', 'reparto', 'famiglia'],
     'location' => ['location', 'ubicazione', 'posizione', 'scaffale', 'raccoglitore', 'binder', 'foldername', 'cartella', 'box'],
 ];
 
@@ -56,9 +59,17 @@ const BX_IMPORT_FIELD_LABELS = [
     'cardmarket_id' => 'Id prodotto Cardmarket', 'name' => 'Nome o descrizione', 'set_code' => 'Sigla del set',
     'set_name' => 'Nome del set', 'number' => 'Numero della carta', 'qty' => 'Quantità', 'condition' => 'Condizione',
     'lang' => 'Lingua', 'variant' => 'Variante (reverse, holo)', 'first_edition' => 'Prima edizione', 'price' => 'Prezzo di vendita',
-    'cost' => 'Costo d’acquisto', 'code' => 'Codice articolo', 'game' => 'Gioco', 'grade' => 'Gradazione (PSA, BGS…)',
+    'cost' => 'Costo d’acquisto', 'code' => 'Codice articolo', 'game' => 'Gioco', 'grader' => 'Casa di grading', 'grade' => 'Voto (o casa e voto: PSA 10)',
+    'cert' => 'Numero di certificato', 'category' => 'Categoria',
     'location' => 'Posizione (raccoglitore, scaffale)',
 ];
+
+/** Grading companies a slab can come from (others are kept as written). */
+const BX_GRADERS = ['PSA', 'BGS', 'CGC', 'SGC', 'TAG', 'ACE', 'AGS', 'ARS', 'PCA', 'GMA', 'HGA', 'MNT', 'PGS', 'CCC', 'CSG', 'PGI', 'EGS', 'GRAAD'];
+const BX_GRADER_ALIASES = ['BECKETT' => 'BGS', 'BVG' => 'BGS', 'BCCG' => 'BGS', 'CGCCARDS' => 'CGC', 'ACEGRADING' => 'ACE', 'TAGGRADING' => 'TAG', 'PROFESSIONALSPORTSAUTHENTICATOR' => 'PSA'];
+
+/** Categories of the inventory. Cards of the catalogue are 'carta' (or 'graded' when in a slab). */
+const BX_CATEGORIES = ['carta' => 'Carte', 'graded' => 'Graded', 'sigillato' => 'Sigillati (box, bustine, ETB)', 'accessorio' => 'Accessori', 'altro' => 'Da sistemare'];
 
 const BX_IMPORT_FORMATS = [
     'cardmarket' => 'File dello stock di Cardmarket', 'tcgplayer' => 'Export di TCGplayer', 'collectr' => 'Export di Collectr',
@@ -82,6 +93,7 @@ function bx_import_migrate(PDO $db): void
         mapping         TEXT NOT NULL,
         options         TEXT NOT NULL,
         lines           TEXT NOT NULL DEFAULT '[]',
+        overrides       TEXT NOT NULL DEFAULT '{}',
         summary         TEXT NOT NULL DEFAULT '{}',
         status          TEXT NOT NULL DEFAULT 'anteprima',
         applied         INTEGER NOT NULL DEFAULT 0,
@@ -92,6 +104,7 @@ function bx_import_migrate(PDO $db): void
     )
     SQL);
     $db->exec('CREATE INDEX IF NOT EXISTS biz_imports_shop ON biz_imports (shop_id, created_at)');
+    $db->exec("ALTER TABLE biz_imports ADD COLUMN IF NOT EXISTS overrides TEXT NOT NULL DEFAULT '{}'");
     $db->exec(<<<SQL
     CREATE TABLE IF NOT EXISTS biz_import_moves (
         import_id       TEXT NOT NULL REFERENCES biz_imports (id) ON DELETE CASCADE,
@@ -145,6 +158,73 @@ function bx_imp_cents(string $v): ?int
     }
     $cents = (int) round(((float) $v) * 100);
     return $cents >= 0 && $cents <= 10_000_000 ? $cents : null;
+}
+
+/** A purchase cost as written: a gift is 0 ("Gratis", "regalata", "omaggio"), empty is unknown (null). */
+function bx_import_cost(string $v): ?int
+{
+    $n = bx_imp_norm($v);
+    if ($n !== '' && in_array($n, ['gratis', 'regalo', 'regalata', 'regalato', 'omaggio', 'free', 'gift', 'zero', 'gratuita', 'gratuito'], true)) {
+        return 0;
+    }
+    return bx_imp_cents($v);
+}
+
+/**
+ * The slab of a graded card, from the company and grade columns or from the
+ * name ("Charizard ex PSA 10"): [company, grade] or null.
+ */
+function bx_import_grading(string $company, string $grade, string $name): ?array
+{
+    $no = ['', '0', 'no', 'raw', 'ungraded', 'false', 'none', 'nessuna', 'nongradata', 'non', 'n'];
+    if (in_array(bx_imp_norm($company), $no, true) && in_array(bx_imp_norm($grade), $no, true)) {
+        $company = $grade = '';
+    }
+    $pattern = '/\\b(' . implode('|', array_merge(BX_GRADERS, array_keys(BX_GRADER_ALIASES), ['BECKETT'])) . ')\\b\\s*[-:]?\\s*(\\d{1,2}(?:[.,]5)?)?(?!\\d)/i';
+    foreach ([trim("$company $grade"), $name] as $i => $text) {
+        if ($text === '') {
+            continue;
+        }
+        // In a name the company counts only with its grade ("PSA 10"): "TAG TEAM" and "Ace Trainer" are card names.
+        if (preg_match($pattern, $text, $m) && ($i === 0 || (isset($m[2]) && $m[2] !== ''))) {
+            $who = strtoupper(preg_replace('/\\s+/', '', $m[1]) ?? '');
+            $who = BX_GRADER_ALIASES[$who] ?? $who;
+            $vote = isset($m[2]) && $m[2] !== '' ? str_replace(',', '.', $m[2]) : ($i === 0 && preg_match('/(\\d{1,2}(?:[.,]5)?)/', $grade, $g) ? str_replace(',', '.', $g[1]) : null);
+            return [$who, $vote];
+        }
+        if ($i === 0 && $company !== '') {  // a company we don't list: kept as written
+            preg_match('/(\\d{1,2}(?:[.,]5)?)/', $grade, $g);
+            return [mb_strtoupper(mb_substr(trim($company), 0, 20)), isset($g[1]) ? str_replace(',', '.', $g[1]) : null];
+        }
+        if ($i === 0 && preg_match('/^\\d{1,2}(?:[.,]5)?$/', trim($grade))) {
+            return ['?', str_replace(',', '.', trim($grade))];  // a grade without the company: to complete by hand
+        }
+    }
+    return null;
+}
+
+/** The name without the slab ("Charizard ex PSA 10" -> "Charizard ex"), to find the card. */
+function bx_import_strip_grading(string $name): string
+{
+    $pattern = '/\\s*[-–(]?\\s*\\b(' . implode('|', array_merge(BX_GRADERS, array_keys(BX_GRADER_ALIASES))) . ')\\b\\s*[-:]?\\s*\\d{1,2}(?:[.,]5)?(?!\\d)\\)?/i';
+    return trim(preg_replace($pattern, ' ', $name) ?? $name);
+}
+
+/** The category of something that is not a catalogue card, from its category column or its name. */
+function bx_import_guess_category(string $category, string $name): string
+{
+    $t = ' ' . mb_strtolower($category . ' ' . $name) . ' ';
+    foreach (['accessorio' => ['accessori', 'bustine protettive', 'bustina protettiva', 'sleeve', 'toploader', 'top loader', 'raccoglitore', 'binder',
+                  'playmat', 'tappetino', 'deck box', 'porta mazzo', 'portamazzo', 'dadi', 'segnalini', 'proteggi', 'one touch', 'magnetic'],
+              'sigillato' => ['sigillat', 'box', 'bustina', 'bustine', 'booster', 'etb', 'elite trainer', 'allenatore fuoriclasse', 'display',
+                  'tin', 'blister', 'collezione premium', 'collezione speciale', 'mazzo', 'deck', 'bundle', 'set allenatore', 'pack']] as $cat => $words) {
+        foreach ($words as $w) {
+            if (str_contains($t, $w)) {
+                return $cat;
+            }
+        }
+    }
+    return 'altro';
 }
 
 // ---------------------------------------------------------------------------
@@ -523,10 +603,13 @@ function bx_import_cells(array $row, array $mapping, array $options, string $for
     if ($firstEd) {
         $notes[] = 'prima edizione: in Cardoscope resta nel prodotto della carta normale, scrivilo nella posizione se vuoi tenerla separata';
     }
-    $grade = $cell('grade');
-    $graded = $grade !== '' && !in_array(bx_imp_norm($grade), ['0', 'no', 'raw', 'ungraded', 'false', 'none', 'nessuna'], true);
+    $grading = bx_import_grading($cell('grader'), $cell('grade'), $cell('name'));
+    $name = $grading !== null ? bx_import_strip_grading($cell('name')) : $cell('name');
+    if ($grading !== null && $grading[0] === '?') {
+        $notes[] = 'voto senza casa di grading: indicala nella riga';
+    }
     return [
-        'name' => mb_substr($cell('name'), 0, 200),
+        'name' => mb_substr($name, 0, 200),
         'set_code' => $cell('set_code'),
         'set_name' => $cell('set_name'),
         'number' => $cell('number'),
@@ -538,12 +621,16 @@ function bx_import_cells(array $row, array $mapping, array $options, string $for
         'variant' => isset($mapping['variant']) ? bx_import_variant($cell('variant'), in_array($variantField, ['foil', 'isfoil', 'isreverseholo', 'reverse', 'holo'], true)) : 'normal',
         'price' => bx_imp_cents($priceText),
         'price_text' => $priceText,
-        'cost' => bx_imp_cents($costText),
+        'cost' => bx_import_cost($costText),
+        'cost_free' => $costText !== '' && bx_import_cost($costText) === 0,
         'cost_text' => $costText,
         'currency_other' => $currencyOther,
         'code' => mb_substr($cell('code'), 0, 40),
         'game' => bx_import_game($cell('game'), $options['game'] ?? 'pokemon'),
-        'graded' => $graded ? mb_substr($grade, 0, 20) : null,
+        'grader' => $grading[0] ?? null,
+        'grade' => $grading[1] ?? null,
+        'cert' => mb_substr(preg_replace('/\\s+/', '', $cell('cert')) ?? '', 0, 30),
+        'category_text' => mb_substr($cell('category'), 0, 40),
         'location' => mb_substr($cell('location'), 0, 60),
         'notes' => $notes,
     ];
@@ -702,11 +789,31 @@ function bx_import_match(array $cells): array
             $byCm[(int) $c['cardmarket_id']][] = $c;
         }
     }
+    // Cards chosen by hand in the preview.
+    $byId = [];
+    $forced = array_values(array_unique(array_filter(array_map(fn ($l) => $l['override']['card_id'] ?? null, $cells))));
+    if ($forced !== []) {
+        foreach (rows("SELECT c.card_id, c.set_id, c.local_number, c.game, string_agg(t.name, '|') AS names
+                       FROM cards c LEFT JOIN card_translations t ON t.card_id = c.card_id
+                       WHERE c.card_id IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb)))
+                       GROUP BY c.card_id, c.set_id, c.local_number, c.game", [json_encode($forced)]) as $c) {
+            $c['names'] = array_filter(explode('|', (string) $c['names']));
+            $byId[$c['card_id']] = $c;
+        }
+    }
     $out = [];
     foreach ($cells as $line) {
         $line['card'] = null;
         $line['how'] = null;
         $line['problem'] = null;
+        $line['candidates'] = [];
+        $over = $line['override'] ?? [];
+        if (!empty($over['skip'])) {
+            $line['status'] = 'saltata';
+            $line['problem'] = 'esclusa a mano';
+            $out[] = $line;
+            continue;
+        }
         if ($line['qty'] === null) {
             $line['status'] = 'saltata';
             $line['problem'] = 'quantità non leggibile (“' . mb_substr($line['qty_text'], 0, 20) . '”)';
@@ -725,17 +832,25 @@ function bx_import_match(array $cells): array
             $out[] = $line;
             continue;
         }
-        if ($line['graded'] !== null) {
-            $line['status'] = 'generico';
-            $line['problem'] = 'carta gradata (' . $line['graded'] . '): entra come prodotto a parte, non insieme alle copie non gradate';
-            $out[] = $line;
-            continue;
-        }
         $cat = $catalog($line['game']);
         $card = null;
         $doubt = null;
+        if (isset($over['category']) && $over['category'] !== 'carta' && $over['category'] !== 'graded') {
+            $line['status'] = 'generico';
+            $line['category'] = $over['category'];
+            $line['problem'] = 'categoria scelta a mano: ' . mb_strtolower(BX_CATEGORIES[$over['category']]);
+            $out[] = $line;
+            continue;
+        }
+        if (isset($over['card_id']) && isset($byId[$over['card_id']])) {
+            $card = $byId[$over['card_id']];
+            $line['how'] = 'scelta a mano';
+        }
+        if (isset($over['number']) && $over['number'] !== '') {
+            $line['number'] = $over['number'];
+        }
         // 1. Cardmarket id
-        if ($line['cardmarket_id'] !== null && isset($byCm[$line['cardmarket_id']])) {
+        if ($card === null && $line['cardmarket_id'] !== null && isset($byCm[$line['cardmarket_id']])) {
             $card = $byCm[$line['cardmarket_id']][0];
             $line['how'] = 'id Cardmarket';
         }
@@ -749,7 +864,10 @@ function bx_import_match(array $cells): array
             [$number, $total] = $found;
             $line['how'] = 'numero letto nella descrizione';
         }
-        $sets = $cat->setsFor($line['set_code'], $line['set_name']);
+        $sets = isset($over['set_id']) && isset($cat->sets[$over['set_id']]) ? [$over['set_id']] : $cat->setsFor($line['set_code'], $line['set_name']);
+        if (isset($over['set_id']) && $card === null) {
+            $line['how'] = 'set scelto a mano';
+        }
         if ($card === null && $sets === [] && $line['set_code'] === '' && $line['set_name'] === '' && $line['name'] !== '') {
             // A set code written inside the description ("Charizard ex OBF 125").
             foreach (preg_split('/[\s,;()\[\]\-]+/', $line['name']) as $word) {
@@ -790,7 +908,9 @@ function bx_import_match(array $cells): array
                 $line['how'] ??= 'set e numero';
             } elseif (count($candidates) > 1) {
                 $line['status'] = 'generico';
-                $line['problem'] = count($candidates) . ' set hanno la carta ' . $number . ($total ? "/$total" : '') . ': indica il set';
+                $line['candidates'] = array_slice(array_column($candidates, 'card_id'), 0, 8);
+                $line['category'] = $line['grader'] !== null ? 'graded' : 'altro';
+                $line['problem'] = count($candidates) . ' set hanno la carta ' . $number . ($total ? "/$total" : '') . ': scegli quella giusta';
                 $out[] = $line;
                 continue;
             } elseif ($sets !== []) {
@@ -808,7 +928,9 @@ function bx_import_match(array $cells): array
                 $line['how'] = 'nome nel set';
             } elseif (count($found) > 1) {
                 $line['status'] = 'generico';
-                $line['problem'] = count($found) . ' carte con questo nome nel set: aggiungi il numero';
+                $line['candidates'] = array_slice(array_column($found, 'card_id'), 0, 8);
+                $line['category'] = $line['grader'] !== null ? 'graded' : 'altro';
+                $line['problem'] = count($found) . ' carte con questo nome nel set: scegli quella giusta';
                 $out[] = $line;
                 continue;
             }
@@ -822,20 +944,54 @@ function bx_import_match(array $cells): array
                 $number === '' => 'manca il numero della carta',
                 default => 'carta non trovata nel catalogo',
             };
+            $line['category'] = $line['grader'] !== null ? 'graded' : bx_import_guess_category($line['category_text'], $line['name']);
+            if (in_array($line['category'], ['sigillato', 'accessorio'], true) && $number === '' && $sets === []) {
+                $line['problem'] = ($line['category'] === 'sigillato' ? 'entra tra i sigillati (box, bustine, ETB)' : 'entra tra gli accessori') . ', riconosciuto dal nome';
+            }
+            if ($line['grader'] !== null) {
+                $line['problem'] = 'carta gradata non trovata nel catalogo (' . $line['problem'] . '): entra in Graded senza collegamento';
+            }
             $out[] = $line;
             continue;
         }
+        $line['category'] = $line['grader'] !== null ? 'graded' : 'carta';
         $line['card'] = [
             'card_id' => $card['card_id'], 'set_id' => $card['set_id'], 'number' => $card['local_number'],
             'set_code' => $catalog($card['game'] ?? $line['game'])->sets[$card['set_id']]['abbr'] ?? null,
             'name' => bx_import_card_name($card, $line['lang']),
         ];
         $line['status'] = 'carta';
-        if ($line['name'] !== '' && !bx_import_name_fits(preg_replace('/\b[A-Za-z]{0,4}\d{1,4}\s*\/\s*[A-Za-z]{0,4}\d{1,4}\b/', '', $line['name']) ?? '', $card)) {
+        if ($line['how'] !== 'scelta a mano' && $line['name'] !== '' && !bx_import_name_fits(preg_replace('/\b[A-Za-z]{0,4}\d{1,4}\s*\/\s*[A-Za-z]{0,4}\d{1,4}\b/', '', $line['name']) ?? '', $card)) {
             $line['status'] = 'carta_dubbia';
             $line['problem'] = 'nel file c’è “' . mb_substr($line['name'], 0, 40) . '”, nel catalogo “' . $line['card']['name'] . '”';
         }
         $out[] = $line;
+    }
+    // Rows with only a name, that look like single cards: the catalogue's cards with that name, to choose from.
+    $names = [];
+    foreach ($out as $i => $l) {
+        if ($l['status'] === 'generico' && $l['candidates'] === [] && $l['name'] !== '' && in_array($l['category'], ['altro', 'graded'], true)) {
+            $names[mb_strtolower(trim($l['name']))][] = $i;
+        }
+    }
+    foreach (array_chunk(array_keys($names), 2000) as $chunk) {
+        $found = [];
+        foreach (rows("SELECT DISTINCT lower(t.name) AS n, c.card_id, s.release_date FROM card_translations t JOIN cards c ON c.card_id = t.card_id
+                       JOIN sets s ON s.set_id = c.set_id WHERE lower(t.name) IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb)))
+                       ORDER BY s.release_date DESC NULLS LAST", [json_encode($chunk)]) as $r) {
+            if (count($found[$r['n']] ?? []) < 12) {
+                $found[$r['n']][] = $r['card_id'];
+            }
+        }
+        foreach ($found as $n => $ids) {
+            foreach ($names[$n] ?? [] as $i) {
+                $out[$i]['candidates'] = $ids;
+                if (str_starts_with((string) $out[$i]['problem'], 'nessun set né numero')) {
+                    $out[$i]['problem'] = 'nessun set né numero: ' . (count($ids) === 1 ? 'una carta del catalogo ha questo nome, confermala' : count($ids) . ' carte del catalogo hanno questo nome, scegli quella giusta')
+                        . ' o mettila in una categoria';
+                }
+            }
+        }
     }
     return $out;
 }
@@ -858,17 +1014,17 @@ function bx_import_product(array $line): array
     if ($line['card'] !== null) {
         return ['card_id' => $line['card']['card_id'], 'game' => $line['game'], 'name' => $line['card']['name'],
             'set_code' => $line['card']['set_code'] ?? $line['card']['set_id'], 'number' => $line['card']['number'],
-            'lang' => $line['lang'], 'card_condition' => $line['condition'], 'variant' => $line['variant']];
+            'lang' => $line['lang'], 'card_condition' => $line['condition'], 'variant' => $line['variant'],
+            'category' => $line['category'], 'grader' => $line['grader'], 'grade' => $line['grade'], 'cert' => $line['cert'] !== '' ? $line['cert'] : null];
     }
     $name = $line['name'] !== '' ? $line['name'] : ($line['code'] !== '' ? 'Articolo ' . $line['code'] : 'Articolo importato');
-    if ($line['graded'] !== null && !str_contains(mb_strtolower($name), mb_strtolower($line['graded']))) {
-        $name .= ' – ' . $line['graded'];
-    }
     $p = ['card_id' => null, 'game' => $line['game'], 'name' => mb_substr($name, 0, 200), 'set_code' => null, 'number' => null,
-        'lang' => $line['lang'], 'card_condition' => $line['condition'], 'variant' => $line['variant']];
+        'lang' => $line['lang'], 'card_condition' => $line['condition'], 'variant' => $line['variant'], 'category' => $line['category'],
+        'grader' => $line['grader'], 'grade' => $line['grade'], 'cert' => $line['cert'] !== '' ? $line['cert'] : null];
+    $slab = $line['grader'] !== null ? '|' . $line['grader'] . $line['grade'] . '|' . $line['cert'] : '';
     $p['sku'] = $line['code'] !== ''
         ? substr('GEN-' . strtoupper(preg_replace('/[^A-Za-z0-9]+/', '', $line['code']) ?? ''), 0, 64)
-        : substr('GEN-' . strtoupper(substr(hash('sha256', bx_imp_norm($name) . '|' . $line['lang'] . '|' . $line['condition'] . '|' . $line['variant']), 0, 12)), 0, 64);
+        : substr('GEN-' . strtoupper(substr(hash('sha256', bx_imp_norm($name) . '|' . $line['lang'] . '|' . $line['condition'] . '|' . $line['variant'] . $slab), 0, 12)), 0, 64);
     return $p;
 }
 
@@ -917,6 +1073,7 @@ function bx_import_evaluate(array $shop, array $imp): array
     $mapping = json_decode($imp['mapping'], true) ?: [];
     $options = json_decode($imp['options'], true) ?: BX_IMPORT_DEFAULT_OPTIONS;
     $format = $imp['format'];
+    $overrides = json_decode((string) ($imp['overrides'] ?? '{}'), true) ?: [];
     $cells = [];
     foreach (array_slice($rows, $headerRow + 1, null, true) as $i => $row) {
         if (implode('', $row) === '') {
@@ -924,11 +1081,16 @@ function bx_import_evaluate(array $shop, array $imp): array
         }
         $c = bx_import_cells($row, $mapping, $options + ['_header' => $header], $format);
         $c['row'] = $i + 1;  // as the spreadsheet numbers it
+        $c['override'] = $overrides[(string) $c['row']] ?? [];
+        if (isset($c['override']['grader'])) {  // a slab completed by hand
+            $c['grader'] = $c['override']['grader'] === '' ? null : $c['override']['grader'];
+            $c['grade'] = $c['override']['grade'] ?? $c['grade'];
+        }
         $cells[] = $c;
     }
     $lines = bx_import_match($cells);
 
-    // Same product twice (two binders, two rows): one product, quantities added.
+    // Same product twice (two binders, two rows): one product, but every row is its own lot with its own cost.
     $products = [];
     foreach ($lines as $idx => $line) {
         if ($line['status'] === 'saltata') {
@@ -937,17 +1099,14 @@ function bx_import_evaluate(array $shop, array $imp): array
         $p = bx_import_product($line);
         $sku = $p['sku'] ?? bx_sku($p);
         if (!isset($products[$sku])) {
-            $products[$sku] = ['sku' => $sku, 'product' => $p, 'qty' => 0, 'rows' => [], 'price' => null, 'cost_total' => 0, 'cost_qty' => 0,
+            $products[$sku] = ['sku' => $sku, 'product' => $p, 'qty' => 0, 'rows' => [], 'price' => null, 'lots' => [],
                 'location' => '', 'status' => $line['status'], 'card' => $line['card']];
         }
         $e = &$products[$sku];
         $e['qty'] += $line['qty'];
         $e['rows'][] = $line['row'];
         $e['price'] ??= $line['price'];
-        if ($line['cost'] !== null) {
-            $e['cost_total'] += $line['cost'] * $line['qty'];
-            $e['cost_qty'] += $line['qty'];
-        }
+        $e['lots'][] = ['qty' => $line['qty'], 'cost' => $line['cost'], 'location' => $line['location'], 'row' => $line['row']];
         if ($e['location'] === '' && $line['location'] !== '') {
             $e['location'] = $line['location'];
         }
@@ -982,7 +1141,7 @@ function bx_import_evaluate(array $shop, array $imp): array
     }
     $summary = ['rows' => count($lines), 'cards' => 0, 'doubtful' => 0, 'generic' => 0, 'skipped' => 0, 'products' => count($products),
         'copies' => 0, 'merged_rows' => 0, 'value_cost' => 0, 'value_price' => 0, 'no_price' => 0, 'price_from_market' => 0, 'no_cost' => 0,
-        'already_in_stock' => 0, 'qty_after_change' => 0];
+        'already_in_stock' => 0, 'qty_after_change' => 0, 'free_rows' => 0, 'graded' => 0];
     foreach ($lines as $line) {
         $summary[match ($line['status']) { 'carta' => 'cards', 'carta_dubbia' => 'doubtful', 'generico' => 'generic', default => 'skipped' }]++;
     }
@@ -992,19 +1151,27 @@ function bx_import_evaluate(array $shop, array $imp): array
             $e['price_from_market'] = true;
             $summary['price_from_market']++;
         }
-        $e['cost'] = $e['cost_qty'] > 0 ? (int) round($e['cost_total'] / $e['cost_qty']) : null;
-        if ($e['cost'] === null && $options['cost_pct'] !== null && $e['price'] !== null) {
-            $e['cost'] = (int) round($e['price'] * $options['cost_pct'] / 100);
-            $e['cost_from_pct'] = true;
+        foreach ($e['lots'] as &$lot) {
+            if ($lot['cost'] === null && $options['cost_pct'] !== null && $e['price'] !== null) {
+                $lot['cost'] = (int) round($e['price'] * $options['cost_pct'] / 100);  // only where no cost was written: a gift stays 0
+                $lot['cost_from_pct'] = true;
+            }
         }
+        unset($lot);
+        $known = array_filter($e['lots'], fn ($l) => $l['cost'] !== null);
+        $e['cost'] = $known === [] ? null : min(array_column($known, 'cost'));  // shown only; each lot keeps its own
         $e['before'] = isset($existing[$sku]) ? (int) $existing[$sku]['qty_on_hand'] : 0;
         $e['after'] = $options['mode'] === 'allinea' ? $e['qty'] : $e['before'] + $e['qty'];
         $summary['copies'] += $e['qty'];
         $summary['merged_rows'] += count($e['rows']) - 1;
-        $summary['value_cost'] += ($e['cost'] ?? 0) * $e['qty'];
+        foreach ($e['lots'] as $lot) {
+            $summary['value_cost'] += ($lot['cost'] ?? 0) * $lot['qty'];
+            $summary['no_cost'] += $lot['cost'] === null ? 1 : 0;
+            $summary['free_rows'] += $lot['cost'] === 0 ? 1 : 0;
+        }
         $summary['value_price'] += ($e['price'] ?? 0) * $e['qty'];
         $summary['no_price'] += $e['price'] === null ? 1 : 0;
-        $summary['no_cost'] += $e['cost'] === null ? 1 : 0;
+        $summary['graded'] += ($e['product']['grader'] ?? null) !== null ? $e['qty'] : 0;
         if (isset($existing[$sku])) {
             $summary['already_in_stock']++;
             $summary['qty_after_change'] += $e['after'] !== $e['before'] ? 1 : 0;
@@ -1064,9 +1231,17 @@ function bx_import_problems(array $lines, array $products, array $mapping, array
     if (isset($mapping['price']) && in_array(bx_imp_norm((string) ($imp['_header'][$mapping['price']] ?? '')), ['marketprice', 'tcgmarketprice'], true)) {
         $add('prezzo_mercato', 'La colonna del prezzo è il prezzo di mercato dell’app, non il tuo prezzo di vendita: controlla che sia quello che vuoi.', [], 'warn');
     }
-    $noCost = count(array_filter($products, fn ($e) => $e['cost'] === null));
-    if ($noCost > 0 && $options['cost_pct'] === null) {
-        $add('costo', ($noCost === 1 ? '1 prodotto' : "$noCost prodotti") . ' senza costo d’acquisto: il valore a costo e il margine saranno sottostimati. Puoi indicare un costo pari a una percentuale del prezzo.', [], 'info');
+    $noCost = [];
+    foreach ($products as $e) {
+        foreach ($e['lots'] as $lot) {
+            if ($lot['cost'] === null) {
+                $noCost[] = $lot['row'];
+            }
+        }
+    }
+    sort($noCost);
+    if ($noCost !== []) {
+        $add('costo', 'Righe senza costo d’acquisto: restano “costo non indicato” (diverso da Gratis) e il margine di quelle copie non si può calcolare. Puoi scriverlo dopo nell’inventario, o usare una percentuale del prezzo.', $noCost, 'info');
     }
     $noPrice = count(array_filter($products, fn ($e) => $e['price'] === null));
     if ($noPrice > 0) {
@@ -1086,8 +1261,21 @@ function bx_import_problems(array $lines, array $products, array $mapping, array
     if (bx_import_connector_active($shop['id']) && !$options['from_gestionale']) {
         $add('gestionale', 'Hai un gestionale collegato: le quantità importate gli verranno scritte. Se questo file viene proprio dal gestionale, spunta “Il file viene dal mio gestionale” per non raddoppiarle là.', [], 'warn');
     }
-    if (count(array_unique(array_column($lines, 'game'))) > 1) {
-        $add('giochi', 'Il file contiene più giochi: ognuno viene cercato nel suo catalogo.', [], 'info');
+    $graded = array_column(array_filter($lines, fn ($l) => $l['status'] !== 'saltata' && $l['grader'] !== null), 'row');
+    if ($graded !== []) {
+        $add('graded', 'Carte gradate: entrano nella categoria Graded, ognuna con casa di grading e voto, separate dalle copie non gradate.', $graded, 'info');
+    }
+    $free = [];
+    foreach ($products as $e) {
+        foreach ($e['lots'] as $lot) {
+            if ($lot['cost'] === 0) {
+                $free[] = $lot['row'];
+            }
+        }
+    }
+    if ($free !== []) {
+        sort($free);
+        $add('gratis', 'Copie a costo zero (regalate): il margine della loro vendita sarà l’intero prezzo.', $free, 'info');
     }
     return $p;
 }
@@ -1118,8 +1306,22 @@ function bx_import_out(array $imp, ?array $lines = null, ?array $products = null
     }
     $lines ??= json_decode($imp['lines'], true) ?: [];
     $order = ['saltata' => 0, 'generico' => 1, 'carta_dubbia' => 2, 'carta' => 3];
-    $shown = array_filter($lines, fn ($l) => $filter === 'tutte' || $l['status'] === $filter);
+    $shown = array_filter($lines, fn ($l) => $filter === 'tutte' || $l['status'] === $filter || ($filter === 'graded' && ($l['grader'] ?? null) !== null)
+        || ($filter === 'corrette' && ($l['override'] ?? []) !== []));
     usort($shown, fn ($a, $b) => [$order[$a['status']], $a['row']] <=> [$order[$b['status']], $b['row']]);
+    $shown = array_slice($shown, 0, $limit);
+    // The cards to choose from, with their set, for the rows shown.
+    $ids = array_values(array_unique(array_merge(...array_map(fn ($l) => $l['candidates'] ?? [], $shown ?: [[]]))));
+    $info = [];
+    if ($ids !== []) {
+        foreach (rows("SELECT c.card_id, c.local_number, s.abbreviation, s.official_count,
+                              COALESCE((SELECT name FROM set_translations WHERE set_id = s.set_id AND lang = 'it'), (SELECT name FROM set_translations WHERE set_id = s.set_id AND lang = 'en'), s.set_id) AS set_name,
+                              (SELECT name FROM card_translations WHERE card_id = c.card_id ORDER BY (lang = 'it') DESC, (lang = 'en') DESC LIMIT 1) AS name
+                       FROM cards c JOIN sets s ON s.set_id = c.set_id WHERE c.card_id IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb)))", [json_encode($ids)]) as $c) {
+            $info[$c['card_id']] = ['card_id' => $c['card_id'], 'name' => $c['name'] ?? $c['card_id'], 'set_code' => $c['abbreviation'],
+                'set_name' => $c['set_name'], 'number' => $c['local_number'] . ($c['official_count'] ? '/' . $c['official_count'] : '')];
+        }
+    }
     $summary = json_decode($imp['summary'], true) ?: [];
     $money = fn (int $c) => bx_eur($c);
     return [
@@ -1136,8 +1338,14 @@ function bx_import_out(array $imp, ?array $lines = null, ?array $products = null
             'qty' => $l['qty'], 'condition' => $l['condition'], 'lang' => $l['lang'], 'variant' => $l['variant'],
             'price' => $l['price'] === null ? null : bx_eur($l['price']), 'cost' => $l['cost'] === null ? null : bx_eur($l['cost']),
             'card' => $l['card'], 'how' => $l['how'], 'problem' => $l['problem'], 'notes' => $l['notes'],
-        ], array_slice($shown, 0, $limit)),
-        'rows_total' => count($shown),
+            'category' => $l['category'] ?? null, 'grader' => $l['grader'] ?? null, 'grade' => $l['grade'] ?? null, 'cert' => ($l['cert'] ?? '') ?: null,
+            'cost_free' => (bool) ($l['cost_free'] ?? false), 'override' => ($l['override'] ?? []) ?: null,
+            'candidates' => array_values(array_filter(array_map(fn ($id) => $info[$id] ?? null, $l['candidates'] ?? []))),
+        ], $shown),
+        'rows_total' => count(array_filter($lines, fn ($l) => $filter === 'tutte' || $l['status'] === $filter || ($filter === 'graded' && ($l['grader'] ?? null) !== null)
+            || ($filter === 'corrette' && ($l['override'] ?? []) !== []))),
+        'categories' => BX_CATEGORIES,
+        'graders' => BX_GRADERS,
         'applied' => (int) $imp['applied'], 'to_apply' => count($products ?? bx_import_stored_products($imp)),
         'result' => $imp['result'] ? (json_decode($imp['result'], true)['tally'] ?? null) : null,
         'created_at' => (int) $imp['created_at'], 'applied_at' => $imp['applied_at'] === null ? null : (int) $imp['applied_at'],
@@ -1241,11 +1449,85 @@ function bx_import_update(array $shop, string $id, array $body): array
     if (isset($body['options']) && is_array($body['options'])) {
         $set['options'] = json_encode(bx_import_options($body['options'], json_decode($imp['options'], true) ?: []));
     }
+    if (isset($body['overrides']) && is_array($body['overrides'])) {
+        $set['overrides'] = json_encode(bx_import_merge_overrides(json_decode((string) ($imp['overrides'] ?? '{}'), true) ?: [], $body['overrides']));
+    }
+    if (isset($set['sheet']) || isset($set['header_row'])) {
+        $set['overrides'] = '{}';  // other rows: the choices made by hand no longer apply
+    }
     if ($set !== []) {
         $cols = implode(', ', array_map(fn ($k) => "$k = ?", array_keys($set)));
         run("UPDATE biz_imports SET $cols WHERE id = ?", [...array_values($set), $id]);
     }
     return bx_import_refresh($shop, $id, (string) ($body['filter'] ?? 'tutte'));
+}
+
+/**
+ * Choices made by hand, per row of the file: {"12": {card_id} | {set_id, number?} | {category} | {grader, grade} | {skip: true} | null}.
+ * null takes the row back to what the file says.
+ */
+function bx_import_merge_overrides(array $old, array $changes): array
+{
+    if (count($changes) > BX_IMPORT_MAX_ROWS) {
+        throw new HttpError(422, 'Troppe righe in una volta.', ['field' => 'overrides']);
+    }
+    foreach ($changes as $row => $o) {
+        $row = (string) (int) $row;
+        if ($o === null || $o === []) {
+            unset($old[$row]);
+            continue;
+        }
+        if (!is_array($o)) {
+            throw new HttpError(422, 'Correzione non valida.', ['field' => 'overrides']);
+        }
+        $clean = [];
+        if (!empty($o['skip'])) {
+            $clean['skip'] = true;
+        }
+        if (isset($o['card_id']) && is_string($o['card_id']) && strlen($o['card_id']) <= 64) {
+            if (row('SELECT 1 AS x FROM cards WHERE card_id = ?', [$o['card_id']]) === null) {
+                throw new HttpError(422, 'Quella carta non è nel catalogo.', ['field' => 'card_id']);
+            }
+            $clean['card_id'] = $o['card_id'];
+        }
+        if (isset($o['set_id']) && is_string($o['set_id'])) {
+            if (row('SELECT 1 AS x FROM sets WHERE set_id = ?', [$o['set_id']]) === null) {
+                throw new HttpError(422, 'Quel set non è nel catalogo.', ['field' => 'set_id']);
+            }
+            $clean['set_id'] = $o['set_id'];
+            if (isset($o['number']) && trim((string) $o['number']) !== '') {
+                $clean['number'] = mb_substr(trim((string) $o['number']), 0, 12);
+            }
+        }
+        if (isset($o['category'])) {
+            if (!isset(BX_CATEGORIES[$o['category']])) {
+                throw new HttpError(422, 'Categoria sconosciuta.', ['field' => 'category']);
+            }
+            $clean['category'] = $o['category'];
+        }
+        if (array_key_exists('grader', $o)) {
+            $clean['grader'] = mb_strtoupper(mb_substr(trim((string) $o['grader']), 0, 20));
+            $clean['grade'] = isset($o['grade']) ? mb_substr(str_replace(',', '.', trim((string) $o['grade'])), 0, 6) : null;
+        }
+        $old[$row] = array_merge($old[$row] ?? [], $clean);
+        if (isset($clean['card_id'])) {
+            unset($old[$row]['set_id'], $old[$row]['number'], $old[$row]['category'], $old[$row]['skip']);
+        } elseif (isset($clean['set_id'])) {
+            unset($old[$row]['card_id'], $old[$row]['category'], $old[$row]['skip']);
+        } elseif (isset($clean['category'])) {
+            unset($old[$row]['card_id'], $old[$row]['set_id'], $old[$row]['number'], $old[$row]['skip']);
+        }
+    }
+    return $old;
+}
+
+/** Pokémon sets, newest first, to point rows at the right one by hand. */
+function bx_import_sets(string $game = 'pokemon'): array
+{
+    return array_map(fn ($r) => ['set_id' => $r['set_id'], 'code' => $r['abbreviation'], 'name' => $r['name'], 'count' => $r['official_count'] === null ? null : (int) $r['official_count']],
+        rows("SELECT s.set_id, s.abbreviation, s.official_count,
+                     COALESCE((SELECT name FROM set_translations WHERE set_id = s.set_id AND lang = 'it'), (SELECT name FROM set_translations WHERE set_id = s.set_id AND lang = 'en'), s.set_id) AS name
+              FROM sets s WHERE s.game = ? ORDER BY s.release_date DESC NULLS LAST, s.set_id", [$game]));
 }
 
 function bx_import_get(array $shop, string $id): array
@@ -1323,9 +1605,20 @@ function bx_import_confirm(array $shop, array $user, string $id): array
             }
         }
         $moveId = null;
+        // Every row of the file is a lot with its own cost (aligning: the rows in order, up to the copies to add).
+        $lots = [];
+        $left = $delta;
+        foreach ($e['lots'] ?? [] as $lot) {
+            if ($left <= 0) {
+                break;
+            }
+            $n = min($left, (int) $lot['qty']);
+            $lots[] = [$n, $lot['cost'], $lot['location'] ?: null, 'Riga ' . $lot['row'] . ' di ' . mb_substr($imp['file_name'], 0, 60)];
+            $left -= $n;
+        }
         if ($delta !== 0) {
             [$move] = bx_move($shop['id'], $product['id'], $delta > 0 ? 'carico_iniziale' : 'rettifica', $delta, [
-                'unit_cost_cents' => $e['cost'] ?? (int) $product['cost_cents'], 'note' => 'Importato da ' . mb_substr($imp['file_name'], 0, 80),
+                'lots' => $delta > 0 ? $lots : null, 'note' => 'Importato da ' . mb_substr($imp['file_name'], 0, 80),
                 'doc_type' => 'import', 'doc_id' => $id, 'channel' => 'banco', 'user_id' => $user['id'], 'idem' => "import:$id:{$e['sku']}",
                 'no_outbox' => !$outbox,
             ]);
@@ -1365,7 +1658,7 @@ function bx_import_undo(array $shop, array $user, string $id): array
             }
             if ($back > 0) {
                 bx_move($shop['id'], $m['product_id'], 'rettifica', -$back, ['note' => 'Import annullato', 'doc_type' => 'import', 'doc_id' => $id,
-                    'user_id' => $user['id'], 'idem' => "import-undo:$id:{$m['product_id']}"]);
+                    'user_id' => $user['id'], 'idem' => "import-undo:$id:{$m['product_id']}", 'from_doc' => ['import', $id]]);
                 $result['copies_taken_back'] += $back;
             }
         } elseif ($qty < 0) {

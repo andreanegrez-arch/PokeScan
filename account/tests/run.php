@@ -143,15 +143,45 @@ test('purchase: session becomes stock, cost spread by value, numbered document',
     fails(409, fn () => bx_purchase_from_session($shop, $user, $sessionId, ['total' => 60, 'seller_name' => 'Mario Rossi']), 'loading twice');
 });
 
-test('moves: weighted average cost, idempotent key, no negative stock', function () use ($shop, $user) {
+test('moves: every lot keeps its own cost (no average), FIFO out, idempotent key, no negative stock', function () use ($shop, $user) {
     $p = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$shop['id']]);
+    $cents = fn (array $lots) => array_map(fn ($l) => [$l['qty_left'], $l['cost'] === null ? null : (int) round($l['cost'] * 100)], $lots);
+    $before = $cents(bx_lots_of($p['id']));  // the purchase: 2 copies, the cents that don't divide on one of them
+    eq(2, array_sum(array_column($before, 0)), 'two copies from the purchase');
     [$m1, $new1] = bx_move($shop['id'], $p['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 700, 'idem' => 'k1']);
     [$m2, $new2] = bx_move($shop['id'], $p['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 700, 'idem' => 'k1']);
     ok($new1 && !$new2 && $m1['id'] === $m2['id'], 'same key, one move');
     $after = row('SELECT * FROM biz_products WHERE id = ?', [$p['id']]);
     eq(4, (int) $after['qty_on_hand'], 'qty');
-    eq((int) round((2 * (int) $p['cost_cents'] + 2 * 700) / 4), (int) $after['cost_cents'], 'average cost');
+    eq([...$before, [2, 700]], $cents(bx_lots_of($p['id'])), 'the new lot keeps its own cost');
+    eq($before[0][1], (int) $after['cost_cents'], 'shown cost: the next copy out, never an average');
+    [$out] = bx_move($shop['id'], $p['id'], 'rettifica', -3, []);
+    $oldest = array_sum(array_map(fn ($l) => $l[0] * $l[1], $before));
+    eq([$oldest + 700, 0], bx_move_cost($out['id']), 'out: the oldest copies first, then one of the new');
+    eq([[1, 700]], $cents(bx_lots_of($p['id'])), 'what is left');
     fails(409, fn () => bx_move($shop['id'], $p['id'], 'rettifica', -99, []), 'negative stock');
+    bx_move($shop['id'], $p['id'], 'carico_acquisto', 3, ['unit_cost_cents' => 700, 'idem' => 'k2']);  // back to 4 copies for the next tests
+});
+
+test('lots: a gift costs 0, an unknown cost stays empty; the cost can be set later', function () use ($shop) {
+    $p = bx_product_for($shop['id'], ['card_id' => 'tst-086', 'set_code' => 'OBF', 'number' => '086', 'name' => 'Gardevoir ex']);
+    bx_move($shop['id'], $p['id'], 'carico_iniziale', 3, ['lots' => [[1, 5, 'Raccoglitore 1', null], [1, 300, 'Vetrina', null], [1, null, null, null]]]);
+    $lots = bx_lots_of($p['id']);
+    eq([0.05, 3.0, null], array_column($lots, 'cost'), '0,05 € and 3 € kept apart, one unknown');
+    eq([0, 0, 350, null], [bx_lot_cost_from_text('Gratis'), bx_lot_cost_from_text('0'), bx_lot_cost_from_text('3,50'), bx_lot_cost_from_text('')], 'what the shop types');
+    $lots = bx_set_lot_cost($shop['id'], $lots[2]['id'], 'regalata');
+    eq(0.0, $lots[2]['cost'], 'a gift: 0, not unknown');
+    fails(422, fn () => bx_set_lot_cost($shop['id'], $lots[0]['id'], 'boh'), 'not a cost');
+});
+
+test('lots: a sale costs what its copies cost; a return gives the same lots back', function () use ($shop, $user) {
+    $p = bx_product_for($shop['id'], ['card_id' => 'tst-013', 'set_code' => 'OBF', 'number' => '013', 'name' => 'Sprigatito', 'lang' => 'en']);
+    bx_move($shop['id'], $p['id'], 'carico_iniziale', 2, ['lots' => [[1, 5, null, null], [1, 300, null, null]]]);
+    $order = bx_record_order($shop, $user, ['channel' => 'ebay', 'external_id' => 'LOT-1', 'status' => 'pagato', 'placed_at' => time() - 7200, 'lines' => [['sku' => $p['sku'], 'qty' => 1, 'unit_price' => 3.5]]]);
+    $line = row('SELECT * FROM biz_order_lines WHERE order_id = ?', [$order['id']]);
+    eq(5, (int) $line['cost_total_cents'], 'the 0,05 € copy left first: margin 3,45 €, not 3,50 - 1,525 average');
+    bx_refund($shop['id'], $order['id'], 350, 'reso', null, true, $user['id']);
+    eq([0.05, 3.0], array_column(bx_lots_of($p['id']), 'cost'), 'back with its own cost');
 });
 
 test('lowest price of the last 30 days (Omnibus)', function () use ($shop) {
@@ -943,13 +973,13 @@ test('import: own spreadsheet (CSV ;, Windows-1252, title above) recognised with
     $fields = array_column(array_filter($p['columns'], fn ($c) => $c['field'] !== null), 'field', 'title');
     eq('qty', $fields['Quantità'] ?? null, 'Quantità read from Windows-1252');
     $s = $p['summary'];
-    eq([9, 4, 0, 3, 2], [$s['rows'], $s['cards'], $s['doubtful'], $s['generic'], $s['skipped']], 'rows by status');
+    eq([9, 5, 0, 2, 2], [$s['rows'], $s['cards'], $s['doubtful'], $s['generic'], $s['skipped']], 'rows by status (the PSA 10 is a card too)');
     $byRow = array_column($p['rows'], null, 'row');
     eq('tst-125', $byRow[3]['card']['card_id'] ?? null, 'set code + number with total');
     eq('tst-057', $byRow[4]['card']['card_id'] ?? null, 'set name + number without zeros');
     eq(['tst-086', 'set riconosciuto dal numero 086/197'], [$byRow[5]['card']['card_id'] ?? null, $byRow[5]['how']], 'number in the description, set chosen by name among two sets of 197');
     ok(str_contains((string) $byRow[8]['problem'], 'non esiste nel set'), 'unknown number');
-    ok(str_contains((string) $byRow[11]['problem'], 'gradata'), 'graded apart');
+    eq(['tst-125', 'graded', 'PSA', '10'], [$byRow[11]['card']['card_id'] ?? null, $byRow[11]['category'], $byRow[11]['grader'], $byRow[11]['grade']], 'graded: the card, in Graded, with company and grade');
     eq(1, $s['merged_rows'], 'Charizard twice: one product');
     eq(2 + 3 + 1 + 3 + 1 + 1 + 1, $s['copies'], 'copies of the rows that enter (Charizard rows added together)');
     ok(in_array('saltata', array_column($s['problems'], 'code'), true), 'skipped rows listed');
@@ -960,7 +990,11 @@ test('import: confirm in chunks, opening stock with cost and price, idempotent; 
     $r = bx_import_confirm($ishop, $iuser, $imp['id']);
     ok($r['finished'], 'small file in one call');
     $char = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125' AND variant = 'normal' AND lang = 'it'", [$ishop['id']]);
-    eq([3, 3150, 4500], [(int) $char['qty_on_hand'], (int) $char['cost_cents'], (int) $char['price_cents']], 'Charizard: 2+1 copies, average cost of the rows, price');
+    eq([3, 4500], [(int) $char['qty_on_hand'], (int) $char['price_cents']], 'Charizard: 2+1 copies, price');
+    eq([[2, 30.0, 'Riga 3 di magazzino.csv'], [1, 34.5, 'Riga 7 di magazzino.csv']], array_map(fn ($l) => [$l['qty_left'], $l['cost'], $l['note']], bx_lots_of($char['id'])),
+        'one lot per row, each with what it cost: no average');
+    $slab = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125' AND grader = 'PSA'", [$ishop['id']]);
+    eq(['graded', '10', 1], [$slab['category'], $slab['grade'], (int) $slab['qty_on_hand']], 'the slab: its own product, in Graded');
     $pika = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$ishop['id']]);
     eq(['en', 'excellent', 3], [$pika['lang'], $pika['card_condition'], (int) $pika['qty_on_hand']], 'Pikachu');
     $box = row("SELECT * FROM biz_products WHERE shop_id = ? AND name = 'Box Scarlatto e Violetto'", [$ishop['id']]);
@@ -991,7 +1025,7 @@ test('import: same file twice -> warned; "align to the file" does not double', f
     $b = bx_import_update($ishop, $b['id'], ['options' => ['mode' => 'allinea']]);
     ok(!in_array('doppio', array_column($b['summary']['problems'], 'code'), true), 'align: no warning');
     bx_import_confirm($ishop, $iuser, $b['id']);
-    $char = row("SELECT qty_on_hand FROM biz_products WHERE shop_id = ? AND sku LIKE 'POKEMON-OBF-125-IT-NM-N%'", [$ishop['id']]);
+    $char = row("SELECT qty_on_hand FROM biz_products WHERE shop_id = ? AND sku = 'POKEMON-OBF-125-IT-NM-N'", [$ishop['id']]);
     eq(3, (int) $char['qty_on_hand'], 'aligned to 3 (it was 3 + 3 = 6)');
 });
 
@@ -1043,6 +1077,43 @@ test('import: from the gestionale -> not written back; undo takes back what is s
     eq(null, row("SELECT id FROM biz_products WHERE shop_id = ? AND card_id = 'tsi-200' AND lang = 'it' AND card_condition = 'near_mint' AND variant = 'normal'", [$ishop['id']]), 'product created by the import and untouched: deleted');
     ok(row("SELECT id FROM biz_products WHERE id = ?", [$sleeves['id']]) !== null, 'product with a sale: kept');
     eq('annullato', row('SELECT status FROM biz_imports WHERE id = ?', [$p['id']])['status'], 'status');
+});
+
+test('import: a gift costs 0 (not unknown); hand corrections: choose the card, point to the set, category, exclude', function () use ($ishop, $iuser) {
+    $csv = "Nome;Set;Numero;Qta;Costo;Prezzo\n"
+        . ";;086/197;1;Gratis;12\n"                     // 2: two sets have 086/197, no name to tell -> choose
+        . "Charizard ex;;;2;;40\n"                      // 3: only a name -> candidates by name
+        . "Pidgey;;;1;0;1\n"                            // 4: only a name; point it to the set
+        . "Display Ossidiana Infuocata;;;1;110;160\n"   // 5: sealed
+        . "Carta rovinata;;;1;;\n"                      // 6: to exclude
+        . "Pikachu & Zekrom GX TAG TEAM;;;1;;\n"        // 7: a card name, not a slab
+        . "Mew ex;TSI;200;1;;30\n";                     // 8: no cost written
+    $p = bx_import_create($ishop, $iuser, ['file_name' => 'misto.csv', 'text' => $csv, 'options' => ['cost_pct' => 50]]);
+    $row = fn (array $p, int $n) => array_values(array_filter($p['rows'], fn ($r) => $r['row'] === $n))[0];
+    eq([0.0, true], [$row($p, 2)['cost'], $row($p, 2)['cost_free']], 'Gratis read as 0');
+    $ids = array_column($row($p, 2)['candidates'], 'card_id');
+    sort($ids);
+    eq(['tsi-086', 'tst-086'], $ids, 'two cards to choose from');
+    ok(in_array('tst-125', array_column($row($p, 3)['candidates'], 'card_id'), true), 'a name alone: the cards with that name');
+    eq(['sigillato', null], [$row($p, 5)['category'], $row($p, 7)['grader']], 'a display is sealed; TAG TEAM is a name');
+    $p = bx_import_update($ishop, $p['id'], ['overrides' => [
+        '2' => ['card_id' => 'tst-086'], '3' => ['card_id' => 'tst-125'], '4' => ['set_id' => 'tsi'], '6' => ['skip' => true],
+        '7' => ['category' => 'altro'],
+    ]]);
+    eq(['carta', 'tst-086', 'scelta a mano'], [$row($p, 2)['status'], $row($p, 2)['card']['card_id'], $row($p, 2)['how']], 'chosen card');
+    eq(['carta', 'tsi-086'], [$row($p, 4)['status'], $row($p, 4)['card']['card_id'] ?? null], 'set pointed by hand, found by name');
+    eq(['saltata', 'esclusa a mano'], [$row($p, 6)['status'], $row($p, 6)['problem']], 'excluded');
+    $p = bx_import_update($ishop, $p['id'], ['overrides' => ['6' => null]]);
+    eq('generico', $row($p, 6)['status'], 'back to what the file says');
+    fails(422, fn () => bx_import_update($ishop, $p['id'], ['overrides' => ['2' => ['card_id' => 'non-esiste']]]), 'unknown card');
+    bx_import_confirm($ishop, $iuser, $p['id']);
+    $garde = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-086' AND lang = 'it' AND grader IS NULL AND sku LIKE '%OBF%'", [$ishop['id']]);
+    $costs = array_column(bx_lots_of($garde['id']), 'cost');
+    eq(0.0, end($costs), 'the gift stays 0 (the 50% rule only fills missing costs)');
+    $mew = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tsi-200' AND sku LIKE '%TSI-200-IT-NM-N'", [$ishop['id']]);
+    eq([15.0], array_column(bx_lots_of($mew['id']), 'cost'), 'missing cost: 50% of the price, as asked');
+    $listed = bx_products_with_costs([row("SELECT * FROM biz_products WHERE shop_id = ? AND name = 'Display Ossidiana Infuocata'", [$ishop['id']])])[0];
+    eq(['sigillato', 110.0, 110.0, 1], [$listed['category'], $listed['cost_min'], $listed['cost_max'], $listed['lots']], 'listed with category and lot costs');
 });
 
 test('migrations run twice', function () {

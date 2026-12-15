@@ -22,7 +22,23 @@ export type Product = {
   cost: number
   price: number | null
   days_in_stock: number | null
+  category: Category
+  grader: string | null
+  grade: string | null
+  cert: string | null
+  /** From the lots still in stock: each lot keeps its own purchase cost (never an average). */
+  lots?: number
+  cost_min?: number | null
+  cost_max?: number | null
+  cost_unknown?: number
 }
+
+export type Category = 'carta' | 'graded' | 'sigillato' | 'accessorio' | 'altro'
+export const CATEGORY_LABEL: Record<Category, string> = {
+  carta: 'Carte', graded: 'Graded', sigillato: 'Sigillati', accessorio: 'Accessori', altro: 'Da sistemare',
+}
+/** A lot: copies that came in together, with what one of them cost (null: not written; 0: a gift). */
+export type Lot = { id: string; qty_in: number; qty_left: number; cost: number | null; source: string; doc: string | null; location: string | null; note: string | null; at: number }
 
 export type Move = {
   id: string
@@ -267,7 +283,7 @@ export type Overview = {
 export type ImportStatus = 'carta' | 'carta_dubbia' | 'generico' | 'saltata'
 export type ImportField =
   | 'cardmarket_id' | 'name' | 'set_code' | 'set_name' | 'number' | 'qty' | 'condition' | 'lang' | 'variant'
-  | 'first_edition' | 'price' | 'cost' | 'code' | 'game' | 'grade' | 'location'
+  | 'first_edition' | 'price' | 'cost' | 'code' | 'game' | 'grader' | 'grade' | 'cert' | 'category' | 'location'
 export type ImportOptions = {
   lang: string
   condition: string
@@ -293,13 +309,18 @@ export type ImportPreview = {
   summary: {
     rows: number; cards: number; doubtful: number; generic: number; skipped: number; products: number; copies: number; merged_rows: number
     value_cost: number; value_price: number; no_price: number; price_from_market: number; no_cost: number; already_in_stock: number
-    qty_after_change: number; problems: ImportProblem[]
+    qty_after_change: number; free_rows: number; graded: number; problems: ImportProblem[]
   }
   rows: {
     row: number; status: ImportStatus; name: string; set: string; number: string; qty: number | null; condition: string; lang: string
     variant: string; price: number | null; cost: number | null; card: { card_id: string; name: string; set_code: string | null; number: string } | null
     how: string | null; problem: string | null; notes: string[]
+    category: Category | null; grader: string | null; grade: string | null; cert: string | null; cost_free: boolean
+    override: ImportOverride | null
+    candidates: { card_id: string; name: string; set_code: string | null; set_name: string; number: string }[]
   }[]
+  categories: Record<Category, string>
+  graders: string[]
   rows_total: number
   applied: number
   to_apply: number
@@ -307,6 +328,9 @@ export type ImportPreview = {
   created_at: number
   applied_at: number | null
 }
+/** A choice made by hand on one row of the file. */
+export type ImportOverride = { card_id?: string; set_id?: string; number?: string; category?: Category; grader?: string; grade?: string; skip?: boolean }
+export type ImportSet = { set_id: string; code: string | null; name: string; count: number | null }
 export type ImportListItem = {
   id: string; file_name: string; status: ImportPreview['status']; format: string; summary: ImportPreview['summary'] | null
   applied: number; created_at: number; applied_at: number | null; undone_at: number | null
@@ -318,7 +342,8 @@ export const ops = {
   imports: () => request<{ imports: ImportListItem[] }>('GET', `${B}/imports`),
   importCreate: (body: { file_name: string; content?: string; text?: string }) => request<ImportPreview>('POST', `${B}/imports`, body),
   importGet: (id: string, filter = 'tutte') => request<ImportPreview>('GET', `${B}/imports/${id}${q({ filter })}`),
-  importUpdate: (id: string, body: { sheet?: string; header_row?: number; mapping?: Partial<Record<ImportField, number>>; options?: Partial<ImportOptions>; filter?: string }) =>
+  importSets: () => request<{ sets: ImportSet[] }>('GET', `${B}/imports/sets`),
+  importUpdate: (id: string, body: { sheet?: string; header_row?: number; mapping?: Partial<Record<ImportField, number>>; options?: Partial<ImportOptions>; filter?: string; overrides?: Record<string, ImportOverride | null> }) =>
     request<ImportPreview>('PUT', `${B}/imports/${id}`, body),
   importConfirm: (id: string) => request<{ done: number; total: number; finished: boolean; tally: ImportTally }>('POST', `${B}/imports/${id}/confirm`),
   importUndo: (id: string) =>
@@ -326,11 +351,13 @@ export const ops = {
   company: () => request<Company>('GET', `${B}/company`),
   saveCompany: (c: Partial<Company>) => request<Company>('PUT', `${B}/company`, c),
 
-  products: (params: { q?: string; stock?: 1; aging?: number; limit?: number; offset?: number } = {}) =>
-    request<{ total: number; products: Product[]; stock: Report['stock'] }>('GET', `${B}/products${q(params)}`),
-  setProduct: (id: string, body: { price?: number; location?: string }) => request<Product>('PATCH', `${B}/products/${id}`, body),
+  products: (params: { q?: string; stock?: 1; aging?: number; limit?: number; offset?: number; category?: Category; grader?: string; min?: number; max?: number } = {}) =>
+    request<{ total: number; products: Product[]; stock: Report['stock']; categories: Partial<Record<Category, number>>; graders: Record<string, number> }>('GET', `${B}/products${q(params)}`),
+  setProduct: (id: string, body: { price?: number; location?: string; category?: Category; grader?: string; grade?: string; cert?: string }) =>
+    request<Product>('PATCH', `${B}/products/${id}`, body),
+  setLotCost: (id: string, cost: string) => request<{ lots: Lot[] }>('PATCH', `${B}/lots/${id}`, { cost }),
   adjust: (id: string, qty: number, note: string) => request<Move>('POST', `${B}/products/${id}/adjust`, { qty, note }),
-  moves: (id: string) => request<{ product: Product; moves: Move[]; prices: { price: number; from: number }[] }>('GET', `${B}/products/${id}/moves`),
+  moves: (id: string) => request<{ product: Product; lots: Lot[]; moves: Move[]; prices: { price: number; from: number }[] }>('GET', `${B}/products/${id}/moves`),
   purchases: () => request<{ purchases: { id: string; number: string; session_id: string | null; seller_name: string; total: number; at: number }[] }>('GET', `${B}/purchases`),
   purchase: (sessionId: string, body: { total: number; seller_name: string; seller_kind: 'privato' | 'azienda'; seller_document?: string; payment_method?: string }) =>
     request<{ number: string; total: number }>('POST', `${B}/sessions/${sessionId}/purchase`, body),

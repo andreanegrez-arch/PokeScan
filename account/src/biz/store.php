@@ -202,10 +202,58 @@ function bx_migrate(PDO $db): void
             PRIMARY KEY (shop_id, name, year)
         )
         SQL,
+        // Every arrival of copies is a lot with its own purchase cost: nothing is averaged.
+        // unit_cost_cents NULL: the cost was never given; 0: the copies cost nothing (a gift).
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS biz_lots (
+            id              TEXT PRIMARY KEY,
+            shop_id         TEXT NOT NULL REFERENCES biz_shops (id) ON DELETE CASCADE,
+            product_id      TEXT NOT NULL REFERENCES biz_products (id) ON DELETE CASCADE,
+            move_id         TEXT,
+            qty_in          INTEGER NOT NULL,
+            qty_left        INTEGER NOT NULL,
+            unit_cost_cents INTEGER,
+            source          TEXT NOT NULL,
+            doc_type        TEXT,
+            doc_id          TEXT,
+            location        TEXT,
+            note            TEXT,
+            created_at      BIGINT NOT NULL,
+            seq             BIGSERIAL
+        )
+        SQL,
+        'ALTER TABLE biz_lots ADD COLUMN IF NOT EXISTS seq BIGSERIAL',
+        'CREATE INDEX IF NOT EXISTS biz_lots_product ON biz_lots (product_id, created_at)',
+        'CREATE INDEX IF NOT EXISTS biz_lots_shop ON biz_lots (shop_id) WHERE qty_left > 0',
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS biz_lot_uses (
+            move_id         TEXT NOT NULL,
+            lot_id          TEXT NOT NULL REFERENCES biz_lots (id) ON DELETE CASCADE,
+            qty             INTEGER NOT NULL,
+            unit_cost_cents INTEGER,
+            PRIMARY KEY (move_id, lot_id)
+        )
+        SQL,
+        // Category, and the slab of a graded card (company, grade, certificate).
+        "ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'carta'",
+        'ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS grader TEXT',
+        'ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS grade TEXT',
+        'ALTER TABLE biz_products ADD COLUMN IF NOT EXISTS cert TEXT',
+        "UPDATE biz_products SET category = 'altro' WHERE card_id IS NULL AND category = 'carta'",
+        'CREATE INDEX IF NOT EXISTS biz_products_category ON biz_products (shop_id, category)',
+        // What the copies sold really cost (from their lots), set when the order is paid.
+        'ALTER TABLE biz_order_lines ADD COLUMN IF NOT EXISTS cost_total_cents INTEGER',
     ];
     foreach ($tables as $sql) {
         $db->exec($sql);
     }
+    // Stock from before the lots: one lot per product, at the cost it had.
+    $db->exec("INSERT INTO biz_lots (id, shop_id, product_id, qty_in, qty_left, unit_cost_cents, source, note, created_at)
+               SELECT substr(md5(p.id || ':lotto0'), 1, 24), p.shop_id, p.id, p.qty_on_hand, p.qty_on_hand, p.cost_cents, 'saldo',
+                      'Giacenza registrata prima dei lotti', COALESCE(p.first_in_at, p.created_at)
+               FROM biz_products p
+               WHERE p.qty_on_hand > 0 AND NOT EXISTS (SELECT 1 FROM biz_lots l WHERE l.product_id = p.id)
+               ON CONFLICT (id) DO NOTHING");
 }
 
 // ---------------------------------------------------------------------------
@@ -275,8 +323,14 @@ function bx_sku(array $p): string
         'played' => 'PL', 'poor' => 'PO'][$p['card_condition'] ?? 'near_mint'] ?? 'NM';
     $parts = [$p['game'] ?? 'pokemon', $p['set_code'] ?? '', explode('/', (string) ($p['number'] ?? ''))[0],
         $p['lang'] ?? 'it', $short, substr((string) ($p['variant'] ?? 'normal'), 0, 1)];
+    if (!empty($p['grader'])) {  // a slab is never the same product as the raw card
+        $parts[] = $p['grader'] . ($p['grade'] ?? '');
+        if (!empty($p['cert'])) {
+            $parts[] = $p['cert'];
+        }
+    }
     $sku = strtoupper(implode('-', array_map(fn ($x) => preg_replace('/[^A-Za-z0-9]+/', '', (string) $x), $parts)));
-    if ($p['set_code'] === null || $p['set_code'] === '' || ($p['number'] ?? '') === '') {
+    if (($p['set_code'] ?? null) === null || $p['set_code'] === '' || ($p['number'] ?? '') === '') {
         // Without set and number, the catalog id keeps SKUs apart.
         $sku .= '-' . strtoupper(substr(hash('sha256', (string) ($p['card_id'] ?? $p['name'] ?? '')), 0, 6));
     }
@@ -363,7 +417,8 @@ function bx_valid_partita_iva(string $value): bool
 function bx_product_for(string $shopId, array $line): array
 {
     $line += ['game' => 'pokemon', 'lang' => 'it', 'card_condition' => 'near_mint', 'variant' => 'normal',
-        'set_code' => null, 'number' => null, 'card_id' => null, 'price_cents' => null];
+        'set_code' => null, 'number' => null, 'card_id' => null, 'price_cents' => null, 'grader' => null, 'grade' => null, 'cert' => null];
+    $line['category'] ??= $line['grader'] !== null ? 'graded' : ($line['card_id'] !== null ? 'carta' : 'altro');
     $line['card_condition'] ??= 'near_mint';
     $sku = $line['sku'] ?? bx_sku($line);
     $found = row('SELECT * FROM biz_products WHERE shop_id = ? AND sku = ?', [$shopId, $sku]);
@@ -374,11 +429,11 @@ function bx_product_for(string $shopId, array $line): array
     $now = time();
     run(
         'INSERT INTO biz_products (id, shop_id, sku, card_id, game, name, set_code, number, lang, card_condition, variant,
-                                   price_cents, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                   price_cents, category, grader, grade, cert, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [$id, $shopId, $sku, $line['card_id'], $line['game'], mb_substr((string) ($line['name'] ?? $sku), 0, 200),
          $line['set_code'], $line['number'], $line['lang'], $line['card_condition'], $line['variant'],
-         $line['price_cents'], $now, $now],
+         $line['price_cents'], $line['category'], $line['grader'], $line['grade'], $line['cert'], $now, $now],
     );
     if ($line['price_cents'] !== null) {
         run('INSERT INTO biz_price_history (product_id, price_cents, valid_from) VALUES (?, ?, ?)', [$id, $line['price_cents'], $now]);
@@ -387,9 +442,18 @@ function bx_product_for(string $shopId, array $line): array
 }
 
 /**
- * One stock movement: the ledger line, the product's quantity and (for
- * purchases) its weighted average cost, and the outbox event. $idem makes a
- * repeated request harmless: the same key twice moves the stock once.
+ * One stock movement: the ledger line, the product's quantity, its lots and
+ * the outbox event. $idem makes a repeated request harmless: the same key
+ * twice moves the stock once.
+ *
+ * Costs are never averaged. Copies coming in form one or more lots, each with
+ * its own unit cost ($extra['lots'] = [[qty, cost|null, location, note]], or
+ * one lot at $extra['unit_cost_cents']; no cost given = cost unknown, 0 =
+ * free). A return of sold copies ($extra['restore_from'] = the idem of the
+ * sale) gives back the very lots they came from. Copies going out leave the
+ * oldest lots first (FIFO), or the lot named in $extra['lot_id'], or the lots
+ * of a document first ($extra['from_doc'] = [type, id]); what they cost is
+ * kept per lot (biz_lot_uses).
  *
  * @return array{0: array, 1: bool} the move and whether it was new
  */
@@ -415,15 +479,59 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
         if ($onHand < 0 && empty($extra['allow_negative'])) {
             throw new HttpError(409, "Not enough stock of {$product['sku']}.", ['field' => 'qty', 'sku' => $product['sku']]);
         }
-        $unitCost = (int) ($extra['unit_cost_cents'] ?? $product['cost_cents']);
-        $cost = (int) $product['cost_cents'];
-        if ($kind === 'carico_acquisto' || $kind === 'carico_iniziale') {
-            // Weighted average cost over what is on hand.
-            $before = max(0, (int) $product['qty_on_hand']);
-            $cost = $before + $qty > 0 ? (int) round(($before * $cost + $qty * $unitCost) / ($before + $qty)) : $unitCost;
-        }
         $now = (int) ($extra['at'] ?? time());
         $id = bx_id();
+        // The lots: what comes in, or what goes out of which lot.
+        $totalCost = 0;
+        if ($qty > 0) {
+            $lots = $extra['lots'] ?? (isset($extra['restore_from']) ? bx_lots_restore_plan($shopId, (string) $extra['restore_from'], $qty) : null)
+                ?? [[$qty, array_key_exists('unit_cost_cents', $extra) && $extra['unit_cost_cents'] !== null ? (int) $extra['unit_cost_cents'] : null, $extra['location'] ?? null, null]];
+            $placed = array_sum(array_map(fn ($l) => (int) $l[0], $lots));
+            if ($placed < $qty) {
+                $lots[] = [$qty - $placed, null, null, null];
+            }
+            foreach ($lots as $lotLine) {
+                [$n, $cost, $where, $note] = $lotLine;
+                if ((int) $n <= 0) {
+                    continue;
+                }
+                if (isset($lotLine[4])) {  // copies coming back to the lot they left
+                    run('UPDATE biz_lots SET qty_left = qty_left + ? WHERE id = ?', [(int) $n, $lotLine[4]]);
+                    $totalCost += (int) $n * (int) ($cost ?? 0);
+                    continue;
+                }
+                run('INSERT INTO biz_lots (id, shop_id, product_id, move_id, qty_in, qty_left, unit_cost_cents, source, doc_type, doc_id, location, note, created_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                    [bx_id(), $shopId, $productId, $id, (int) $n, (int) $n, $cost === null ? null : (int) $cost, $kind, $extra['doc_type'] ?? null,
+                     $extra['doc_id'] ?? null, $where === null || $where === '' ? null : mb_substr((string) $where, 0, 60), $note, $now]);
+                $totalCost += (int) $n * (int) ($cost ?? 0);
+            }
+        } else {
+            $need = -$qty;
+            $order = 'created_at, seq';
+            $params = [$productId];
+            $first = '';
+            if (isset($extra['lot_id'])) {
+                $first = '(id = ?) DESC, ';
+                $params[] = (string) $extra['lot_id'];
+            } elseif (isset($extra['from_doc'])) {
+                $first = '(doc_type = ? AND doc_id = ?) DESC, ';
+                array_push($params, (string) $extra['from_doc'][0], (string) $extra['from_doc'][1]);
+            }
+            foreach (rows("SELECT * FROM biz_lots WHERE product_id = ? AND qty_left > 0 ORDER BY $first$order FOR UPDATE", $params) as $lot) {
+                if ($need === 0) {
+                    break;
+                }
+                $take = min($need, (int) $lot['qty_left']);
+                run('UPDATE biz_lots SET qty_left = qty_left - ? WHERE id = ?', [$take, $lot['id']]);
+                run('INSERT INTO biz_lot_uses (move_id, lot_id, qty, unit_cost_cents) VALUES (?, ?, ?, ?)', [$id, $lot['id'], $take, $lot['unit_cost_cents']]);
+                $totalCost += $take * (int) ($lot['unit_cost_cents'] ?? 0);
+                $need -= $take;
+            }
+            // $need > 0: sold on a marketplace beyond the stock (oversold): no lot, cost unknown.
+        }
+        // The ledger line shows the unit cost when one lot is involved; with several, their total divided (display only: margins read the lots).
+        $unitCost = intdiv($totalCost + intdiv(abs($qty), 2), abs($qty));
         run(
             'INSERT INTO biz_moves (id, shop_id, product_id, kind, qty, unit_cost_cents, unit_price_cents, doc_type, doc_id,
                                     channel, note, user_id, idem, created_at)
@@ -432,9 +540,10 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
              $extra['doc_id'] ?? null, $extra['channel'] ?? null, $extra['note'] ?? null, $extra['user_id'] ?? null, $idem, $now],
         );
         run(
-            'UPDATE biz_products SET qty_on_hand = ?, cost_cents = ?, first_in_at = COALESCE(first_in_at, ?), updated_at = ? WHERE id = ?',
-            [$onHand, $cost, $qty > 0 ? $now : null, $now, $productId],
+            'UPDATE biz_products SET qty_on_hand = ?, first_in_at = COALESCE(first_in_at, ?), updated_at = ? WHERE id = ?',
+            [$onHand, $qty > 0 ? $now : null, $now, $productId],
         );
+        bx_lots_refresh_cost($productId);
         $move = row('SELECT * FROM biz_moves WHERE id = ?', [$id]);
         if (empty($extra['no_outbox'])) {  // an inventory that came from the gestionale is not written back to it
             bx_outbox_add($shopId, 'movimento', $id, [
@@ -445,6 +554,80 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
         bx_channel_stock_changed($shopId, $productId);
         return [$move, true];
     });
+}
+
+/** The product's cost shown and used for new order lines: the cost of the next copy out (oldest lot left). */
+function bx_lots_refresh_cost(string $productId): void
+{
+    run('UPDATE biz_products SET cost_cents = COALESCE((SELECT COALESCE(unit_cost_cents, 0) FROM biz_lots WHERE product_id = ? AND qty_left > 0
+         ORDER BY created_at, seq LIMIT 1), cost_cents) WHERE id = ?', [$productId, $productId]);
+}
+
+/** The lots that copies of a sale came from: they go back into those very lots, with their cost and their place in the queue. */
+function bx_lots_restore_plan(string $shopId, string $saleIdem, int $qty): ?array
+{
+    $sale = row('SELECT id FROM biz_moves WHERE shop_id = ? AND idem = ?', [$shopId, $saleIdem]);
+    if ($sale === null) {
+        return null;
+    }
+    $plan = [];
+    foreach (rows('SELECT u.qty, u.unit_cost_cents, u.lot_id FROM biz_lot_uses u JOIN biz_lots l ON l.id = u.lot_id WHERE u.move_id = ? ORDER BY l.created_at DESC, l.seq DESC', [$sale['id']]) as $u) {
+        if ($qty <= 0) {
+            break;
+        }
+        $n = min($qty, (int) $u['qty']);
+        $plan[] = [$n, $u['unit_cost_cents'] === null ? null : (int) $u['unit_cost_cents'], null, null, $u['lot_id']];
+        $qty -= $n;
+    }
+    return $plan === [] ? null : $plan;
+}
+
+/** What the copies of a move cost, from their lots: [total cents, copies with an unknown cost]. */
+function bx_move_cost(string $moveId): array
+{
+    $r = row('SELECT COALESCE(SUM(qty * COALESCE(unit_cost_cents, 0)), 0) AS total, COALESCE(SUM(qty) FILTER (WHERE unit_cost_cents IS NULL), 0) AS unknown
+              FROM biz_lot_uses WHERE move_id = ?', [$moveId]);
+    return [(int) $r['total'], (int) $r['unknown']];
+}
+
+/** A product's lots still in stock, oldest first. */
+function bx_lots_of(string $productId): array
+{
+    return array_map(fn ($l) => [
+        'id' => $l['id'], 'qty_in' => (int) $l['qty_in'], 'qty_left' => (int) $l['qty_left'],
+        'cost' => $l['unit_cost_cents'] === null ? null : bx_eur($l['unit_cost_cents']), 'source' => $l['source'],
+        'doc' => $l['doc_type'] ? trim($l['doc_type'] . ' ' . ($l['doc_id'] ?? '')) : null, 'location' => $l['location'], 'note' => $l['note'],
+        'at' => (int) $l['created_at'],
+    ], rows('SELECT * FROM biz_lots WHERE product_id = ? AND qty_left > 0 ORDER BY created_at, seq', [$productId]));
+}
+
+/**
+ * A lot's purchase cost, as the shop types it: "3,50", "0", "Gratis" or
+ * "regalata" (0: it cost nothing), empty (not known).
+ */
+function bx_lot_cost_from_text(mixed $value): ?int
+{
+    if ($value === null) {
+        return null;
+    }
+    $t = mb_strtolower(trim((string) $value));
+    if ($t === '') {
+        return null;
+    }
+    if (in_array($t, ['gratis', 'regalo', 'regalata', 'regalato', 'omaggio', 'free', 'gift', 'zero'], true)) {
+        return 0;
+    }
+    return bx_imp_cents($t) ?? throw new HttpError(422, 'Scrivi il costo in euro (per esempio 3,50), 0 o “Gratis” se è stata regalata, oppure lascialo vuoto.', ['field' => 'cost']);
+}
+
+/** Changes the cost of a lot (it was missing, or wrong). Sales already made keep the cost they had. */
+function bx_set_lot_cost(string $shopId, string $lotId, mixed $value): array
+{
+    $lot = row('SELECT * FROM biz_lots WHERE id = ? AND shop_id = ?', [$lotId, $shopId]) ?? throw new HttpError(404, 'Lotto non trovato.');
+    $cost = bx_lot_cost_from_text($value);
+    run('UPDATE biz_lots SET unit_cost_cents = ? WHERE id = ?', [$cost, $lotId]);
+    bx_lots_refresh_cost($lot['product_id']);
+    return bx_lots_of($lot['product_id']);
 }
 
 function bx_move_out(array $move, ?array $product = null): array
@@ -484,7 +667,40 @@ function bx_product_out(array $p): array
         'cost' => bx_eur($p['cost_cents']),
         'price' => $p['price_cents'] === null ? null : bx_eur($p['price_cents']),
         'days_in_stock' => $p['first_in_at'] === null ? null : intdiv(time() - (int) $p['first_in_at'], 86400),
+        'category' => $p['category'] ?? ($p['card_id'] === null ? 'altro' : 'carta'),
+        'grader' => $p['grader'] ?? null,
+        'grade' => $p['grade'] ?? null,
+        'cert' => $p['cert'] ?? null,
     ];
+}
+
+/**
+ * Products as the inventory lists them, with their lots' costs: the lowest and
+ * highest unit cost still in stock (never an average), how many lots, and how
+ * many copies have no cost written.
+ */
+function bx_products_with_costs(array $products): array
+{
+    if ($products === []) {
+        return [];
+    }
+    $ids = array_column($products, 'id');
+    $costs = [];
+    foreach (rows('SELECT product_id, COUNT(*) AS lots, MIN(unit_cost_cents) AS lo, MAX(unit_cost_cents) AS hi,
+                          COALESCE(SUM(qty_left) FILTER (WHERE unit_cost_cents IS NULL), 0) AS unknown
+                   FROM biz_lots WHERE qty_left > 0 AND product_id IN (SELECT jsonb_array_elements_text(CAST(? AS jsonb))) GROUP BY product_id',
+        [json_encode($ids)]) as $c) {
+        $costs[$c['product_id']] = $c;
+    }
+    return array_map(function ($p) use ($costs) {
+        $c = $costs[$p['id']] ?? null;
+        return bx_product_out($p) + [
+            'lots' => (int) ($c['lots'] ?? 0),
+            'cost_min' => isset($c['lo']) ? bx_eur($c['lo']) : null,
+            'cost_max' => isset($c['hi']) ? bx_eur($c['hi']) : null,
+            'cost_unknown' => (int) ($c['unknown'] ?? 0),
+        ];
+    }, $products);
 }
 
 /** Sets the list price and keeps its history (needed for the lowest price of the last 30 days). */
@@ -768,11 +984,15 @@ function bx_mark_paid(string $shopId, string $orderId, ?string $userId, ?int $at
                 continue;
             }
             run('UPDATE biz_products SET qty_reserved = GREATEST(0, qty_reserved - ?) WHERE id = ?', [$line['qty'], $line['product_id']]);
-            bx_move($shopId, $line['product_id'], 'scarico_vendita', -(int) $line['qty'], [
-                'unit_price_cents' => (int) $line['unit_price_cents'], 'unit_cost_cents' => (int) $line['unit_cost_cents'],
+            [$sale] = bx_move($shopId, $line['product_id'], 'scarico_vendita', -(int) $line['qty'], [
+                'unit_price_cents' => (int) $line['unit_price_cents'],
                 'doc_type' => 'vendita', 'doc_id' => $order['number'], 'channel' => $order['channel'], 'user_id' => $userId,
                 'idem' => "vendita:{$line['id']}", 'allow_negative' => (bool) $order['oversold'], 'at' => $at,
             ]);
+            // The margin uses what these copies really cost (their lots), not an average.
+            [$cost] = bx_move_cost($sale['id']);
+            run('UPDATE biz_order_lines SET cost_total_cents = ?, unit_cost_cents = ? WHERE id = ?',
+                [$cost, intdiv($cost + intdiv((int) $line['qty'], 2), max(1, (int) $line['qty'])), $line['id']]);
         }
         run('UPDATE biz_orders SET status = ?, paid_at = ?, updated_at = ? WHERE id = ?', ['pagato', $at, time(), $orderId]);
         $order = row('SELECT * FROM biz_orders WHERE id = ?', [$orderId]);
@@ -841,7 +1061,7 @@ function bx_set_order_status(string $shopId, string $orderId, string $status, ?s
                     bx_channel_stock_changed($shopId, $line['product_id']);
                 } else {  // paid, not shipped: back in stock, money back
                     bx_move($shopId, $line['product_id'], 'storno_vendita', (int) $line['qty'], [
-                        'unit_cost_cents' => (int) $line['unit_cost_cents'], 'doc_type' => 'storno', 'doc_id' => $order['number'],
+                        'restore_from' => "vendita:{$line['id']}", 'doc_type' => 'storno', 'doc_id' => $order['number'],
                         'channel' => $order['channel'], 'user_id' => $userId, 'idem' => "storno:{$line['id']}",
                     ]);
                 }
@@ -887,7 +1107,7 @@ function bx_refund(string $shopId, string $orderId, int $amountCents, string $re
             foreach (rows('SELECT * FROM biz_order_lines WHERE order_id = ?', [$orderId]) as $line) {
                 if ($line['product_id'] !== null) {
                     bx_move($shopId, $line['product_id'], 'reso_cliente', (int) $line['qty'], [
-                        'unit_cost_cents' => (int) $line['unit_cost_cents'], 'doc_type' => 'reso', 'doc_id' => $order['number'],
+                        'restore_from' => "vendita:{$line['id']}", 'doc_type' => 'reso', 'doc_id' => $order['number'],
                         'channel' => $order['channel'], 'user_id' => $userId, 'idem' => "reso:$id:{$line['id']}",
                     ]);
                 }
@@ -956,7 +1176,7 @@ function bx_report(string $shopId, int $from, int $to): array
         "SELECT o.channel,
                 COUNT(DISTINCT o.id) AS orders,
                 COALESCE(SUM(l.qty * l.unit_price_cents), 0) AS revenue,
-                COALESCE(SUM(l.qty * l.unit_cost_cents), 0) AS cost,
+                COALESCE(SUM(COALESCE(l.cost_total_cents, l.qty * l.unit_cost_cents)), 0) AS cost,
                 COALESCE(SUM(l.qty), 0) AS cards
          FROM biz_orders o JOIN biz_order_lines l ON l.order_id = o.id
          WHERE o.shop_id = ? AND o.paid_at BETWEEN ? AND ? AND o.status <> 'annullato'
@@ -989,9 +1209,9 @@ function bx_report(string $shopId, int $from, int $to): array
     // Under the margin scheme VAT is due on sale price minus purchase price (fees don't count):
     // what the shop's accountant needs, not a VAT computation.
     $totals['margin_base'] = $totals['revenue'] - $totals['refunded'] - $totals['cost'];
-    $stock = row('SELECT COALESCE(SUM(qty_on_hand * cost_cents), 0) AS at_cost, COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS at_price,
+    $stock = row('SELECT (SELECT COALESCE(SUM(qty_left * COALESCE(unit_cost_cents, 0)), 0) FROM biz_lots WHERE shop_id = ?) AS at_cost, COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS at_price,
                          COALESCE(SUM(qty_on_hand), 0) AS cards, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS products
-                  FROM biz_products WHERE shop_id = ?', [$shopId]);
+                  FROM biz_products WHERE shop_id = ?', [$shopId, $shopId]);
     $toEuro = function (array $r): array {
         foreach (['revenue', 'cost', 'fees', 'refunded', 'shipping', 'margin', 'margin_base'] as $k) {
             if (!array_key_exists($k, $r)) {

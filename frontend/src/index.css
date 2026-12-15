@@ -3931,8 +3931,8 @@ nav a[aria-current='page'] {
   white-space: normal;
 }
 
-.imp-rows td:nth-child(3) {
-  min-width: 240px;
+.imp-rows td:nth-child(4) {
+  min-width: 260px;
 }
 
 .imp-columns td:last-child {
@@ -3947,4 +3947,182 @@ nav a[aria-current='page'] {
   .imp-kpis {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* ------------------------------------------------------------------ Inventario: categorie, Graded, lotti */
+
+.inv-cats {
+  margin-bottom: 4px;
+}
+
+.inv-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.inv-graded {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: flex-end;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.inv-graders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inv-graders legend {
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.inv-slab,
+.inv-cat {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+
+.inv-slab {
+  color: #17203f;
+  background: #e9eef8;
+  border: 1px solid #c3cde4;
+}
+
+.inv-cat {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.inv-cost {
+  width: 8.5em;
+}
+
+.inv-category {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin: 12px 0;
+}
+
+/* ------------------------------------------------------------------ Importa: correzioni a mano */
+
+.imp-bulk {
+  position: sticky;
+  top: 72px;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--scan);
+}
+
+.imp-bulk-group {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.imp-bulk select,
+.imp-edit select {
+  max-width: 18em;
+}
+
+.imp-fix {
+  display: inline-block;
+  margin-top: 4px;
+}
+
+.imp-edit td {
+  background: rgb(79 210 255 / 0.05);
+}
+
+.imp-edit-part {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.imp-edit-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.imp-cands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.imp-cand {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.imp-cand:hover,
+.imp-cand.on {
+  border-color: var(--scan);
+}
+
+.imp-num {
+  width: 9em;
+}
+
+@media (max-width: 720px) {
+  .imp-bulk {
+    top: 8px;
+  }
+}
+
+.inv-slab,
+.inv-cat {
+  align-self: flex-start;
+  width: fit-content;
+}
+
+.imp-bulk select,
+.imp-edit select,
+.imp-num {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
 }

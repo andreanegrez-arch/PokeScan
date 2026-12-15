@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { useBusiness } from '../business'
 import {
   CONDITION_SHORT, ops, day, eur,
-  type ImportField, type ImportListItem, type ImportOptions, type ImportPreview, type ImportStatus, type ImportTally,
+  type Category, type ImportField, type ImportListItem, type ImportOptions, type ImportOverride, type ImportPreview, type ImportSet,
+  type ImportStatus, type ImportTally,
 } from '../businessOps'
 import { BizShell, Kpi, Notice, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
@@ -16,16 +17,17 @@ const MAX_BYTES = 5_000_000
 const STATUS_LABEL: Record<ImportStatus, string> = {
   carta: 'Riconosciuta', carta_dubbia: 'Da controllare', generico: 'Prodotto generico', saltata: 'Esclusa',
 }
-const FILTERS: { key: 'tutte' | ImportStatus; label: string }[] = [
+type Filter = 'tutte' | ImportStatus | 'graded' | 'corrette'
+const FILTERS: { key: Filter; label: string }[] = [
   { key: 'tutte', label: 'Tutte' }, { key: 'carta_dubbia', label: 'Da controllare' }, { key: 'generico', label: 'Generiche' },
-  { key: 'saltata', label: 'Escluse' }, { key: 'carta', label: 'Riconosciute' },
+  { key: 'saltata', label: 'Escluse' }, { key: 'graded', label: 'Gradate' }, { key: 'corrette', label: 'Corrette a mano' }, { key: 'carta', label: 'Riconosciute' },
 ]
+const PRODUCT_CATEGORIES: Category[] = ['sigillato', 'accessorio', 'altro']
 const CONDITIONS: [string, string][] = [
   ['mint', 'Mint'], ['near_mint', 'Near Mint'], ['excellent', 'Excellent'], ['good', 'Good'],
   ['light_played', 'Light Played'], ['played', 'Played'], ['poor', 'Poor'],
 ]
 const LANGS: [string, string][] = [['it', 'Italiano'], ['en', 'Inglese'], ['ja', 'Giapponese'], ['fr', 'Francese'], ['de', 'Tedesco'], ['es', 'Spagnolo']]
-const GAMES: [string, string][] = [['pokemon', 'Pokémon'], ['magic', 'Magic'], ['yugioh', 'Yu-Gi-Oh!'], ['onepiece', 'One Piece'], ['dragonball', 'Dragon Ball']]
 
 /** Where each kind of shop finds its file. */
 const SOURCES: { title: string; how: string }[] = [
@@ -46,7 +48,7 @@ export function BizImportPage() {
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' | 'info' } | null>(null)
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null)
   const [tally, setTally] = useState<ImportTally | null>(null)
-  const [filter, setFilter] = useState<'tutte' | ImportStatus>('tutte')
+  const [filter, setFilter] = useState<Filter>('tutte')
 
   const fail = (e: unknown) => setNotice({ text: errorText(e), tone: 'error' })
 
@@ -269,8 +271,8 @@ function Choose({ busy, onFile, onError, onOpen, onUndo }: {
 function Preview({ p, busy, filter, onFilter, onChange, onConfirm, onCancel }: {
   p: ImportPreview
   busy: string | null
-  filter: 'tutte' | ImportStatus
-  onFilter: (f: 'tutte' | ImportStatus) => void
+  filter: Filter
+  onFilter: (f: Filter) => void
   onChange: (body: Parameters<typeof ops.importUpdate>[1]) => void
   onConfirm: () => void
   onCancel: () => void
@@ -343,9 +345,6 @@ function Preview({ p, busy, filter, onFilter, onChange, onConfirm, onCancel }: {
           <label className="biz-field"><span>Condizione se il file non la dice</span>
             <select value={o.condition} onChange={(e) => setOption({ condition: e.target.value })}>{CONDITIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           </label>
-          <label className="biz-field"><span>Gioco se il file non lo dice</span>
-            <select value={o.game} onChange={(e) => setOption({ game: e.target.value })}>{GAMES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          </label>
           <label className="biz-field"><span>Carte senza prezzo di vendita</span>
             <select value={o.price_missing} onChange={(e) => setOption({ price_missing: e.target.value as ImportOptions['price_missing'] })}>
               <option value="vuoto">Lasciale senza prezzo</option>
@@ -353,7 +352,7 @@ function Preview({ p, busy, filter, onFilter, onChange, onConfirm, onCancel }: {
               <option value="low">Prezzo minimo Cardmarket</option>
             </select>
           </label>
-          <label className="biz-field"><span>Costo se manca (% del prezzo)</span>
+          <label className="biz-field"><span>Costo se non è scritto (% del prezzo)</span>
             <input inputMode="numeric" value={cost} placeholder="es. 60" onChange={(e) => setCost(e.target.value.replace(/\D/g, '').slice(0, 3))}
               onBlur={() => setOption({ cost_pct: cost === '' ? null : Number(cost) })} />
           </label>
@@ -397,40 +396,7 @@ function Preview({ p, busy, filter, onFilter, onChange, onConfirm, onCancel }: {
         </div>
       </section>
 
-      <section className="bx-card">
-        <div className="bx-row spread">
-          <h2>Righe del file</h2>
-          <div className="bx-tabs" role="tablist" aria-label="Quali righe">
-            {FILTERS.map((f) => (
-              <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} onClick={() => onFilter(f.key)}>{f.label}</button>
-            ))}
-          </div>
-        </div>
-        <div className="biz-table-wrap imp-rows">
-          <table className="biz-table">
-            <thead><tr><th>Riga</th><th>Nel file</th><th>Diventa</th><th>Q.tà</th><th>Cond.</th><th>Prezzo · costo</th></tr></thead>
-            <tbody>
-              {p.rows.map((r) => (
-                <tr key={r.row} className={`imp-row-${r.status}`}>
-                  <td>{r.row}</td>
-                  <td>{r.name || '–'}<span className="muted small"> {r.set} {r.number}</span></td>
-                  <td>
-                    <span className={`imp-tag imp-tag-${r.status}`}>{STATUS_LABEL[r.status]}</span>{' '}
-                    {r.card ? <>{r.card.name} <span className="muted small">{r.card.set_code} {r.card.number}</span></> : null}
-                    {(r.problem || r.how || r.notes.length > 0) && (
-                      <span className="imp-why small">{[r.problem, r.card && r.how !== 'set e numero' ? r.how : null, ...r.notes].filter(Boolean).join(' · ')}</span>
-                    )}
-                  </td>
-                  <td>{r.qty ?? '–'}</td>
-                  <td>{CONDITION_SHORT[r.condition] ?? r.condition} {r.lang.toUpperCase()}{r.variant !== 'normal' ? ` ${r.variant}` : ''}</td>
-                  <td>{r.price === null ? '–' : eur(r.price)}<span className="muted small"> · {r.cost === null ? '–' : eur(r.cost)}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {p.rows_total > p.rows.length && <p className="muted small">Mostrate {p.rows.length} righe su {p.rows_total}: prima quelle da guardare.</p>}
-      </section>
+      <Rows p={p} filter={filter} onFilter={onFilter} onChange={onChange} />
 
       <section className="bx-card imp-confirm">
         <p>
@@ -483,5 +449,168 @@ function Done({ preview, tally, onUndo, onAnother }: { preview: ImportPreview; t
         <button type="button" className="button secondary" onClick={onUndo}>Annulla questo import</button>
       </div>
     </section>
+  )
+}
+
+/** The rows of the file, with what each becomes; rows can be corrected one by one or together. */
+function Rows({ p, filter, onFilter, onChange }: {
+  p: ImportPreview
+  filter: Filter
+  onFilter: (f: Filter) => void
+  onChange: (body: Parameters<typeof ops.importUpdate>[1]) => void
+}) {
+  const [selected, setSelected] = useState<number[]>([])
+  const [editing, setEditing] = useState<number | null>(null)
+  const [sets, setSets] = useState<ImportSet[] | null>(null)
+  const [bulkSet, setBulkSet] = useState('')
+  const [bulkCategory, setBulkCategory] = useState<Category>('sigillato')
+  const needSets = () => { if (!sets) ops.importSets().then((r) => setSets(r.sets)).catch(() => setSets([])) }
+  const fix = (rows: number[], o: ImportOverride | null) => {
+    onChange({ overrides: Object.fromEntries(rows.map((r) => [String(r), o])) })
+    setEditing(null)
+    setSelected([])
+  }
+  const all = p.rows.map((r) => r.row)
+  const toggle = (row: number) => setSelected(selected.includes(row) ? selected.filter((x) => x !== row) : [...selected, row])
+
+  return (
+    <section className="bx-card">
+      <div className="bx-row spread">
+        <h2>Righe del file</h2>
+        <div className="bx-tabs" role="tablist" aria-label="Quali righe">
+          {FILTERS.map((f) => (
+            <button key={f.key} type="button" role="tab" aria-selected={filter === f.key} onClick={() => { setSelected([]); onFilter(f.key) }}>{f.label}</button>
+          ))}
+        </div>
+      </div>
+      <p className="muted small">Le righe che non riconosco puoi sistemarle a mano: scegli la carta giusta, indica il set, o dì che è un prodotto. Selezionane più di una per farlo in blocco.</p>
+      {selected.length > 0 && (
+        <div className="imp-bulk" role="region" aria-label="Correggi le righe selezionate">
+          <strong>{selected.length === 1 ? '1 riga selezionata' : `${selected.length} righe selezionate`}</strong>
+          <span className="imp-bulk-group">
+            <select aria-label="Set" value={bulkSet} onFocus={needSets} onChange={(e) => setBulkSet(e.target.value)}>
+              <option value="">Scegli il set…</option>
+              {(sets ?? []).map((st) => <option key={st.set_id} value={st.set_id}>{st.name}{st.code ? ` · ${st.code}` : ''}{st.count ? ` · /${st.count}` : ''}</option>)}
+            </select>
+            <button type="button" className="button small" disabled={!bulkSet} onClick={() => fix(selected, { set_id: bulkSet })}>Assegna il set</button>
+          </span>
+          <span className="imp-bulk-group">
+            <select aria-label="Categoria" value={bulkCategory} onChange={(e) => setBulkCategory(e.target.value as Category)}>
+              {PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{p.categories[c]}</option>)}
+            </select>
+            <button type="button" className="button small" onClick={() => fix(selected, { category: bulkCategory })}>Metti in categoria</button>
+          </span>
+          <button type="button" className="button small secondary" onClick={() => fix(selected, { skip: true })}>Escludi</button>
+          <button type="button" className="button small secondary" onClick={() => fix(selected, null)}>Come nel file</button>
+          <button type="button" className="text-button" onClick={() => setSelected([])}>Deseleziona</button>
+        </div>
+      )}
+      <div className="biz-table-wrap imp-rows">
+        <table className="biz-table">
+          <thead>
+            <tr>
+              <th><input type="checkbox" aria-label="Seleziona tutte le righe mostrate" checked={selected.length > 0 && selected.length === all.length}
+                onChange={(e) => setSelected(e.target.checked ? all : [])} /></th>
+              <th>Riga</th><th>Nel file</th><th>Diventa</th><th>Q.tà</th><th>Cond.</th><th>Prezzo · costo</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.rows.map((r) => (
+              <RowLine key={r.row} r={r} checked={selected.includes(r.row)} onCheck={() => toggle(r.row)} editing={editing === r.row}
+                onEdit={() => { needSets(); setEditing(editing === r.row ? null : r.row) }}
+                fix={(o) => fix([r.row], o)} sets={sets} p={p} />
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.rows_total > p.rows.length && <p className="muted small">Mostrate {p.rows.length} righe su {p.rows_total}: prima quelle da guardare.</p>}
+    </section>
+  )
+}
+
+function RowLine({ r, checked, onCheck, editing, onEdit, fix, sets, p }: {
+  r: ImportPreview['rows'][number]
+  checked: boolean
+  onCheck: () => void
+  editing: boolean
+  onEdit: () => void
+  fix: (o: ImportOverride | null) => void
+  sets: ImportSet[] | null
+  p: ImportPreview
+}) {
+  const [setId, setSetId] = useState('')
+  const [number, setNumber] = useState('')
+  const [slab, setSlab] = useState({ grader: r.grader && r.grader !== '?' ? r.grader : 'PSA', grade: r.grade ?? '' })
+  const cost = r.cost === null ? '–' : r.cost_free ? 'Gratis' : eur(r.cost)
+  return (
+    <>
+      <tr className={`imp-row-${r.status}`}>
+        <td><input type="checkbox" aria-label={`Seleziona la riga ${r.row}`} checked={checked} onChange={onCheck} /></td>
+        <td>{r.row}</td>
+        <td>{r.name || '–'}<span className="muted small"> {r.set} {r.number}</span></td>
+        <td>
+          <span className={`imp-tag imp-tag-${r.status}`}>{STATUS_LABEL[r.status]}</span>{' '}
+          {r.grader && <span className="inv-slab">{r.grader === '?' ? 'Gradata' : r.grader} {r.grade}</span>}{' '}
+          {r.card ? <>{r.card.name} <span className="muted small">{r.card.set_code} {r.card.number}</span></> : r.category && !r.problem ? <span className="muted small">{p.categories[r.category]}</span> : null}
+          {(r.problem || r.how || r.notes.length > 0) && (
+            <span className="imp-why small">{[r.problem, r.card && r.how !== 'set e numero' ? r.how : null, ...r.notes].filter(Boolean).join(' · ')}</span>
+          )}
+          <button type="button" className="text-button small imp-fix" aria-expanded={editing} onClick={onEdit}>{editing ? 'Chiudi' : 'Correggi'}</button>
+        </td>
+        <td>{r.qty ?? '–'}</td>
+        <td>{CONDITION_SHORT[r.condition] ?? r.condition} {r.lang.toUpperCase()}{r.variant !== 'normal' ? ` ${r.variant}` : ''}</td>
+        <td>{r.price === null ? '–' : eur(r.price)}<span className="muted small"> · {cost}</span></td>
+      </tr>
+      {editing && (
+        <tr className="imp-edit">
+          <td colSpan={7}>
+            {r.candidates.length > 0 && (
+              <div className="imp-edit-part">
+                <span className="imp-edit-title">Scegli la carta</span>
+                <div className="imp-cands">
+                  {r.candidates.map((c) => (
+                    <button key={c.card_id} type="button" className={r.card?.card_id === c.card_id ? 'imp-cand on' : 'imp-cand'} onClick={() => fix({ card_id: c.card_id })}>
+                      <strong>{c.name}</strong> <span>{c.set_name}</span> <span className="muted">{c.set_code} {c.number}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div className="imp-edit-part">
+              <span className="imp-edit-title">{r.candidates.length > 0 ? 'Oppure indica il set' : 'Indica il set'}</span>
+              <div className="bx-row">
+                <select aria-label="Set" value={setId} onChange={(e) => setSetId(e.target.value)}>
+                  <option value="">{sets ? 'Scegli il set…' : 'Carico i set…'}</option>
+                  {(sets ?? []).map((st) => <option key={st.set_id} value={st.set_id}>{st.name}{st.code ? ` · ${st.code}` : ''}{st.count ? ` · /${st.count}` : ''}</option>)}
+                </select>
+                <input aria-label="Numero della carta" className="imp-num" placeholder="Numero (se lo sai)" value={number} onChange={(e) => setNumber(e.target.value)} />
+                <button type="button" className="button small" disabled={!setId} onClick={() => fix({ set_id: setId, number: number || undefined })}>Applica</button>
+              </div>
+            </div>
+            <div className="imp-edit-part">
+              <span className="imp-edit-title">Oppure è un prodotto</span>
+              <div className="bx-row">
+                {PRODUCT_CATEGORIES.map((c) => <button key={c} type="button" className="button small secondary" onClick={() => fix({ category: c })}>{p.categories[c]}</button>)}
+              </div>
+            </div>
+            <div className="imp-edit-part">
+              <span className="imp-edit-title">È una carta gradata</span>
+              <div className="bx-row">
+                <select aria-label="Casa di grading" value={slab.grader} onChange={(e) => setSlab({ ...slab, grader: e.target.value })}>
+                  {p.graders.map((g) => <option key={g} value={g}>{g}</option>)}
+                </select>
+                <input aria-label="Voto" className="imp-num" placeholder="Voto" value={slab.grade} onChange={(e) => setSlab({ ...slab, grade: e.target.value })} />
+                <button type="button" className="button small" onClick={() => fix({ grader: slab.grader, grade: slab.grade })}>Applica</button>
+                {r.grader && <button type="button" className="text-button small" onClick={() => fix({ grader: '' })}>Non è gradata</button>}
+              </div>
+            </div>
+            <div className="bx-row">
+              <button type="button" className="button small secondary" onClick={() => fix({ skip: true })}>Escludi la riga</button>
+              {r.override && <button type="button" className="text-button small" onClick={() => fix(null)}>Torna a come dice il file</button>}
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   )
 }

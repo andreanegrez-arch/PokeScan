@@ -129,7 +129,7 @@ function bx_ct_save_listing(array $channel, array $product, int $ctId, int $blue
 function bx_ct_publish(array $shop, array $channel, ?array $productIds = null, int $limit = 300): array
 {
     if ($productIds === null) {
-        $products = rows('SELECT * FROM biz_products WHERE shop_id = ? AND qty_on_hand - qty_reserved > 0 ORDER BY updated_at DESC LIMIT ?', [$shop['id'], $limit]);
+        $products = rows('SELECT * FROM biz_products WHERE shop_id = ? AND grader IS NULL AND qty_on_hand - qty_reserved > 0 ORDER BY updated_at DESC LIMIT ?', [$shop['id'], $limit]);
     } else {
         $ids = array_values(array_map('strval', array_slice($productIds, 0, $limit)));
         $products = $ids === [] ? [] : rows('SELECT * FROM biz_products WHERE shop_id = ? AND id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
@@ -140,6 +140,10 @@ function bx_ct_publish(array $shop, array $channel, ?array $productIds = null, i
         $skip = function (string $reason) use (&$result, $product): void {
             $result['skipped'][] = ['sku' => $product['sku'], 'reason' => $reason];
         };
+        if (!empty($product['grader'])) {
+            $skip('carta gradata: su CardTrader va pubblicata come gradata, a mano');
+            continue;
+        }
         $qty = bx_ct_available($product);
         if ($qty < 1) {
             $skip('nessuna copia disponibile');

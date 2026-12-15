@@ -289,7 +289,7 @@ function bx_team_figures(string $shopId, string $userId, int $from, int $to): ar
     }
     $sales = row(
         "SELECT COUNT(DISTINCT o.id) AS orders, COALESCE(SUM(l.qty * l.unit_price_cents), 0) AS revenue,"
-        . " COALESCE(SUM(l.qty * (l.unit_price_cents - l.unit_cost_cents)), 0) AS margin"
+        . " COALESCE(SUM(l.qty * l.unit_price_cents - COALESCE(l.cost_total_cents, l.qty * l.unit_cost_cents)), 0) AS margin"
         . " FROM biz_orders o LEFT JOIN biz_order_lines l ON l.order_id = o.id"
         . " WHERE o.shop_id = ? AND o.created_by = ? AND o.placed_at >= ? AND o.placed_at < ? AND o.status NOT IN ('annullato', 'rimborsato')",
         [$shopId, $userId, $from, $to],

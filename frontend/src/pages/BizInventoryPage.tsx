@@ -3,9 +3,24 @@
 // loaded into stock as purchases.
 import { useEffect, useState, type FormEvent } from 'react'
 import { listSessions, useBusiness, type BizSession } from '../business'
-import { CONDITION_SHORT, ops, day, eur, type Move, type Product } from '../businessOps'
+import { CATEGORY_LABEL, CONDITION_SHORT, ops, day, eur, type Category, type Lot, type Move, type Product } from '../businessOps'
 import { BizShell, Kpi, Notice, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
+
+/** Value bands of the Graded filter, on the sale price. */
+const BANDS: { label: string; min?: number; max?: number }[] = [
+  { label: 'Tutti i valori' }, { label: 'Fino a 50 €', max: 50 }, { label: '50 – 200 €', min: 50, max: 200 },
+  { label: '200 – 500 €', min: 200, max: 500 }, { label: '500 – 1.000 €', min: 500, max: 1000 }, { label: 'Oltre 1.000 €', min: 1000 },
+]
+
+/** What the copies in stock cost: one figure, or the lowest and highest lot (never an average). */
+export function costLabel(p: Product): string {
+  if (p.cost_min === undefined || p.lots === 0) return '–'
+  if (p.cost_min === null && p.cost_max === null) return 'non indicato'
+  const lo = p.cost_min === 0 ? 'Gratis' : eur(p.cost_min ?? 0)
+  const hi = p.cost_max === 0 ? 'Gratis' : eur(p.cost_max ?? 0)
+  return (lo === hi ? lo : `${lo} – ${hi}`) + (p.cost_unknown ? ' *' : '')
+}
 
 const MOVE_LABEL: Record<string, string> = {
   carico_acquisto: 'Acquisto', carico_iniziale: 'Inventario importato', scarico_vendita: 'Vendita', storno_vendita: 'Vendita annullata', reso_cliente: 'Reso', rettifica: 'Rettifica', scarico_omaggio: 'Omaggio',
@@ -17,16 +32,24 @@ export function BizInventoryPage() {
   const owner = business.status === 'member' && business.shop.role === 'owner'
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<'stock' | 'aging' | 'all'>('stock')
+  const [category, setCategory] = useState<Category | 'tutte'>('tutte')
+  const [graders, setGraders] = useState<string[]>([])
+  const [band, setBand] = useState(0)
   const [data, setData] = useState<Awaited<ReturnType<typeof ops.products>> | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   const load = () =>
-    ops.products({ q: q.trim(), stock: filter === 'stock' ? 1 : undefined, aging: filter === 'aging' ? 60 : undefined, limit: 200 })
+    ops.products({
+      q: q.trim(), stock: filter === 'stock' ? 1 : undefined, aging: filter === 'aging' ? 60 : undefined, limit: 200,
+      category: category === 'tutte' ? undefined : category,
+      grader: category === 'graded' && graders.length ? graders.join(',') : undefined,
+      min: category === 'graded' ? BANDS[band].min : undefined, max: category === 'graded' ? BANDS[band].max : undefined,
+    })
       .then(setData).catch((e) => setNotice({ text: errorText(e), tone: 'error' }))
   useEffect(() => {
     const t = setTimeout(load, 250)
     return () => clearTimeout(t)
-  }, [q, filter])
+  }, [q, filter, category, graders, band])
 
   return (
     <BizShell
@@ -47,8 +70,33 @@ export function BizInventoryPage() {
       )}
       <Purchases onDone={(n) => { setNotice(n); load() }} />
       <section className="bx-card">
+        <div className="bx-tabs inv-cats" role="tablist" aria-label="Categoria">
+          {(['tutte', 'carta', 'graded', 'sigillato', 'accessorio', 'altro'] as const).map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={category === c} onClick={() => { setCategory(c); setGraders([]); setBand(0) }}>
+              {c === 'tutte' ? 'Tutto' : CATEGORY_LABEL[c]}
+              {c !== 'tutte' && data?.categories?.[c] ? <span className="inv-count">{data.categories[c]}</span> : null}
+            </button>
+          ))}
+        </div>
+        {category === 'graded' && (
+          <div className="inv-graded">
+            <fieldset className="inv-graders">
+              <legend>Casa di grading</legend>
+              {Object.keys(data?.graders ?? {}).length === 0 && <span className="muted small">Nessuna carta gradata in magazzino.</span>}
+              {Object.entries(data?.graders ?? {}).map(([g, n]) => (
+                <label key={g} className="team-check">
+                  <input type="checkbox" checked={graders.includes(g)} onChange={(e) => setGraders(e.target.checked ? [...graders, g] : graders.filter((x) => x !== g))} />
+                  {g === '?' ? 'Da indicare' : g} <span className="muted small">{n}</span>
+                </label>
+              ))}
+            </fieldset>
+            <label className="biz-field"><span>Fascia di valore</span>
+              <select value={band} onChange={(e) => setBand(Number(e.target.value))}>{BANDS.map((b, i) => <option key={b.label} value={i}>{b.label}</option>)}</select>
+            </label>
+          </div>
+        )}
         <div className="bx-row spread">
-          <label className="biz-field grow"><span>Cerca</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, set o SKU" /></label>
+          <label className="biz-field grow"><span>Cerca</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={category === 'graded' ? 'Nome, codice (OBF 125) o numero di certificato' : 'Nome, codice (OBF 125), set o SKU'} /></label>
           <div className="bx-tabs" role="tablist" aria-label="Filtro">
             {(['stock', 'aging', 'all'] as const).map((f) => (
               <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
@@ -68,12 +116,14 @@ export function BizInventoryPage() {
                   <th>
                     <button type="button" className="text-button" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{p.name}</button>
                     <span className="muted small"> {p.set_code} {p.number}</span>
+                    {p.grader && <span className="inv-slab">{p.grader === '?' ? 'Gradata' : p.grader} {p.grade}</span>}
+                    {p.category !== 'carta' && p.category !== 'graded' && <span className="inv-cat">{CATEGORY_LABEL[p.category]}</span>}
                   </th>
                   <td>{CONDITION_SHORT[p.condition] ?? p.condition}</td>
                   <td>{p.lang.toUpperCase()}</td>
                   <td>{p.on_hand}</td>
                   <td>{p.reserved || ''}</td>
-                  <td>{eur(p.cost)}</td>
+                  <td title={p.lots && p.lots > 1 ? `${p.lots} lotti, ognuno con il suo costo` : undefined}>{costLabel(p)}</td>
                   <td>{eur(p.price)}</td>
                   <td>{p.days_in_stock ?? '–'}</td>
                 </tr>
@@ -81,6 +131,7 @@ export function BizInventoryPage() {
             </tbody>
           </table>
         </div>
+        {data?.products.some((p) => p.cost_unknown) && <p className="muted small">* alcune copie non hanno il costo d’acquisto: aprile per scriverlo (anche “Gratis” se regalate).</p>}
         {data && data.products.length === 0 && (
           <p className="bx-empty">
             Niente qui. Le carte entrano in magazzino caricando una sessione di scansione chiusa
@@ -96,7 +147,7 @@ export function BizInventoryPage() {
 type Done = (n: { text: string; tone: 'ok' | 'error' }) => void
 
 function ProductDetail({ id, onDone }: { id: string; onDone: Done }) {
-  const [data, setData] = useState<{ product: Product; moves: Move[]; prices: { price: number; from: number }[] } | null>(null)
+  const [data, setData] = useState<{ product: Product; lots: Lot[]; moves: Move[]; prices: { price: number; from: number }[] } | null>(null)
   const [price, setPrice] = useState('')
   const [adjust, setAdjust] = useState({ qty: '', note: '' })
   const load = () => ops.moves(id).then((d) => { setData(d); setPrice(d.product.price === null ? '' : String(d.product.price).replace('.', ',')) })
@@ -139,6 +190,8 @@ function ProductDetail({ id, onDone }: { id: string; onDone: Done }) {
           <button className="button" disabled={!adjust.qty || !adjust.note}>Rettifica</button>
         </form>
       </div>
+      <Lots lots={data.lots} onDone={(n) => { onDone(n); load() }} />
+      <CategoryBox product={data.product} onDone={(n) => { onDone(n); load() }} />
       <h3>Movimenti</h3>
       <ul className="bx-timeline">
         {data.moves.map((m) => (
@@ -157,6 +210,79 @@ function ProductDetail({ id, onDone }: { id: string; onDone: Done }) {
         {data.prices.map((h) => <li key={h.from}>{eur(h.price)} <span className="muted small">dal {day(h.from)}</span></li>)}
       </ul>
     </section>
+  )
+}
+
+/** The lots of a product: each with what one copy cost. "Gratis" (or 0) for a gift, empty when not known. */
+function Lots({ lots, onDone }: { lots: Lot[]; onDone: Done }) {
+  const [edit, setEdit] = useState<Record<string, string>>({})
+  if (lots.length === 0) return null
+  const save = async (lot: Lot) => {
+    const value = edit[lot.id]
+    if (value === undefined) return
+    try {
+      await ops.setLotCost(lot.id, value)
+      setEdit((e) => { const n = { ...e }; delete n[lot.id]; return n })
+      onDone({ text: 'Costo del lotto salvato. Le vendite già fatte restano con il costo che avevano.', tone: 'ok' })
+    } catch (err) {
+      onDone({ text: errorText(err), tone: 'error' })
+    }
+  }
+  const shown = (l: Lot) => edit[l.id] ?? (l.cost === null ? '' : l.cost === 0 ? 'Gratis' : String(l.cost).replace('.', ','))
+  return (
+    <>
+      <h3>Lotti in magazzino</h3>
+      <p className="muted small">Ogni arrivo di copie ha il suo costo d’acquisto, senza medie. Escono prima le copie arrivate prima.</p>
+      <div className="biz-table-wrap">
+        <table className="biz-table inv-lots">
+          <thead><tr><th>Arrivato</th><th>Copie</th><th>Costo di una copia</th><th>Dove</th><th>Da</th></tr></thead>
+          <tbody>
+            {lots.map((l) => (
+              <tr key={l.id}>
+                <td>{day(l.at)}</td>
+                <td>{l.qty_left}{l.qty_left !== l.qty_in ? <span className="muted small"> di {l.qty_in}</span> : null}</td>
+                <td>
+                  <input aria-label="Costo di una copia" className="inv-cost" inputMode="decimal" placeholder="non indicato" value={shown(l)}
+                    onChange={(e) => setEdit({ ...edit, [l.id]: e.target.value })} onBlur={() => save(l)} onKeyDown={(e) => e.key === 'Enter' && save(l)} />
+                </td>
+                <td>{l.location ?? '–'}</td>
+                <td className="muted small">{l.note ?? l.doc ?? l.source}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
+/** Where the product sits in the inventory; for a slab, its company, grade and certificate. */
+function CategoryBox({ product, onDone }: { product: Product; onDone: Done }) {
+  const [slab, setSlab] = useState({ grader: product.grader ?? '', grade: product.grade ?? '', cert: product.cert ?? '' })
+  const save = async (body: Parameters<typeof ops.setProduct>[1], text: string) => {
+    try {
+      await ops.setProduct(product.id, body)
+      onDone({ text, tone: 'ok' })
+    } catch (err) {
+      onDone({ text: errorText(err), tone: 'error' })
+    }
+  }
+  return (
+    <div className="inv-category">
+      <label className="biz-field"><span>Categoria</span>
+        <select value={product.category} onChange={(e) => save({ category: e.target.value as Category }, 'Categoria cambiata.')}>
+          {(Object.keys(CATEGORY_LABEL) as Category[]).filter((c) => c !== 'carta' || product.card_id).map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+        </select>
+      </label>
+      {product.category === 'graded' && (
+        <form className="bx-row" onSubmit={(e) => { e.preventDefault(); void save(slab, 'Dati della gradazione salvati.') }}>
+          <label className="biz-field small"><span>Casa di grading</span><input value={slab.grader} placeholder="PSA" onChange={(e) => setSlab({ ...slab, grader: e.target.value })} /></label>
+          <label className="biz-field small"><span>Voto</span><input value={slab.grade} placeholder="10" onChange={(e) => setSlab({ ...slab, grade: e.target.value })} /></label>
+          <label className="biz-field"><span>Certificato</span><input value={slab.cert} onChange={(e) => setSlab({ ...slab, cert: e.target.value })} /></label>
+          <button className="button">Salva</button>
+        </form>
+      )}
+    </div>
   )
 }
 
