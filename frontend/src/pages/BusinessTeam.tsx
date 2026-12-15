@@ -47,7 +47,7 @@ const it = {
   extra: 'extra per il capo',
   monthTitle: 'I miei numeri del mese',
   badgesTitle: 'Il mio medagliere',
-  badgesPrivate: (have: number, of: number) => `${have} badge su ${of} · lo vedi solo tu: non il titolare, non i colleghi.`,
+  badgesPrivate: (have: number, of: number) => `${have} badge su ${of} questo mese · lo vedi solo tu: non il titolare, non i colleghi. A inizio mese si riparte da zero.`,
   targetsTitle: 'I miei obiettivi',
   targetsEmpty: 'Nessun obiettivo per ora: li fissa il titolare, con il loro bonus.',
   targetOf: (v: string, t: string) => `${v} su ${t}`,
@@ -123,7 +123,7 @@ const it = {
   privacy:
     'Ogni persona vede i propri numeri e il proprio medagliere; tu vedi i numeri di tutti e gli obiettivi, non i badge. I numeri vengono dal lavoro fatto nell’app (scansioni, vendite, spedizioni, giorni in negozio). Informa il tuo staff di come li usi (c’è un modello di informativa).',
   targets: 'Obiettivi e bonus',
-  targetsHint: 'Fissi tu quando e come: chi, che cosa conta, quanto, in che periodo e quale bonus. La persona vede il suo obiettivo e a che punto è.',
+  targetsHint: 'Fissi tu quando e come: chi, che cosa conta, quanto, in quali giorni del mese e quale bonus. La persona vede il suo obiettivo e a che punto è. Un obiettivo sta dentro un mese: a inizio mese il Team riparte da zero.',
   targetWho: 'Per chi',
   targetMeasure: 'Che cosa conta',
   targetThreshold: 'Quanto',
@@ -147,8 +147,7 @@ const it = {
   lastDay: 'Ultimo giorno in negozio',
   role: 'Ruolo',
   personTargets: 'Obiettivi',
-  allTime: 'Da sempre',
-  year: 'Quest’anno',
+  monthOnly: 'Il Team mostra solo il mese in corso. A inizio mese (se l’1 è festivo, alle 19 del primo giorno lavorativo) cancella i dati dei mesi prima; presenze, straordinari e bonus restano nel riepilogo mensile in Archivio › Documenti › Personale.',
   cards: 'Cartellini ricevuti',
   close: 'Chiudi',
 }
@@ -163,7 +162,7 @@ const en: typeof it = {
   extra: 'extra for the boss',
   monthTitle: 'My month',
   badgesTitle: 'My trophy case',
-  badgesPrivate: (have: number, of: number) => `${have} of ${of} badges · only you see it: not the owner, not your colleagues.`,
+  badgesPrivate: (have: number, of: number) => `${have} of ${of} badges this month · only you see this: not the owner, not your colleagues. It starts again at the start of each month.`,
   targetsTitle: 'My targets',
   targetsEmpty: 'No target for now: the owner sets them, with their bonus.',
   targetOf: (v: string, t: string) => `${v} of ${t}`,
@@ -239,7 +238,7 @@ const en: typeof it = {
   privacy:
     'Everyone sees their own figures and their own trophy case; you see everybody’s figures and the targets, not the badges. Figures come from the work done in the app (scans, sales, shipments, days in the shop). Tell your staff how you use them (there is a notice template).',
   targets: 'Targets and bonuses',
-  targetsHint: 'You set them when and how you like: who, what counts, how much, in which period and which bonus. The person sees their target and how far they are.',
+  targetsHint: 'You set them when and how you like: who, what counts, how much, on which days of the month and which bonus. The person sees their target and how far they are. A target stays within one month: the Team starts again at the start of each month.',
   targetWho: 'For',
   targetMeasure: 'What counts',
   targetThreshold: 'How much',
@@ -263,8 +262,7 @@ const en: typeof it = {
   lastDay: 'Last day in the shop',
   role: 'Role',
   personTargets: 'Targets',
-  allTime: 'All time',
-  year: 'This year',
+  monthOnly: 'The Team shows only the month in progress. At the start of the month (if the 1st is a holiday, at 7 pm of the first working day) it deletes the months before; presence, overtime and bonuses stay in the monthly summary in Archive › Documents › Personal.',
   cards: 'Cards received',
   close: 'Close',
 }
@@ -524,7 +522,7 @@ function MemberCardView({ userId, onClose }: { userId: string; onClose: () => vo
             <div><dt>{s.role}</dt><dd>{card.role === 'owner' ? s.owner : 'staff'}</dd></div>
             <div><dt>{s.since}</dt><dd>{date(card.since)}</dd></div>
             <div><dt>{s.lastDay}</dt><dd>{card.last_day ?? '–'}</dd></div>
-            <div><dt>{s.cards}</dt><dd>🟨 {card.all_time.yellow_cards} · 🟥 {card.all_time.red_cards} · ☕ {card.all_time.coffees}</dd></div>
+            <div><dt>{s.cards}</dt><dd>🟨 {card.month.yellow_cards} · 🟥 {card.month.red_cards} · ☕ {card.month.coffees}</dd></div>
           </dl>
           {card.red_until && <p className="team-alert team-alert-rosso small">{s.redUntil(clock(card.red_until, lang))}</p>}
         </div>
@@ -536,19 +534,17 @@ function MemberCardView({ userId, onClose }: { userId: string; onClose: () => vo
       {card.targets.length === 0 ? <p className="small muted">{s.targetsNone}</p> : <TargetList targets={card.targets} />}
       <p className="small muted">🔒 {s.medalsPrivate}</p>
       <div className="member-card-figures">
-        {([['all_time', s.allTime], ['this_year', s.year]] as const).map(([key, title]) => (
-          <div key={key}>
-            <h4>{title}</h4>
-            <dl className="team-figures">
-              {shown.map((f) => (
-                <div key={f}>
-                  <dt>{s.figures[f as keyof typeof s.figures]}</dt>
-                  <dd>{figureValue(f, card[key], lang)}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
+        <div>
+          <h4>{s.thisMonth}</h4>
+          <dl className="team-figures">
+            {shown.map((f) => (
+              <div key={f}>
+                <dt>{s.figures[f as keyof typeof s.figures]}</dt>
+                <dd>{figureValue(f, card.month, lang)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       </div>
     </section>
   )
@@ -566,7 +562,7 @@ export function TeamButton({ open, onToggle }: { open: boolean; onToggle: () => 
 export function TeamPanel({ shop }: { shop: Shop }) {
   const { s, lang } = useTeamStrings()
   const today = todayInItaly()
-  const [period, setPeriod] = useState(today.slice(0, 7))
+  const period = today.slice(0, 7)  // the Team keeps only the month in progress
   const [team, setTeam] = useState<TeamOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -641,15 +637,9 @@ export function TeamPanel({ shop }: { shop: Shop }) {
     <section id="team-panel" className="panel biz-card team-panel" aria-labelledby="team-title">
       <div className="panel-head">
         <h2 id="team-title">{s.teamTitle}</h2>
-        <div className="team-period" role="group">
-          <button type="button" className={`button small ${period.length === 7 ? 'primary' : 'secondary'}`} onClick={() => setPeriod(today.slice(0, 7))}>
-            {s.thisMonth}
-          </button>
-          <button type="button" className={`button small ${period.length === 4 ? 'primary' : 'secondary'}`} onClick={() => setPeriod(today.slice(0, 4))}>
-            {s.thisYear}
-          </button>
-        </div>
+        <span className="team-period small muted">{s.thisMonth}</span>
       </div>
+      <p className="small muted">🗓️ {s.monthOnly}</p>
       <p className="small muted">{team.shop_recent_scans === 0 ? s.shopIdle : s.shopBusy(team.shop_recent_scans)}</p>
 
       <h3>{s.formation}</h3>

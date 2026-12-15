@@ -71,6 +71,7 @@ require __DIR__ . '/cardtrader.php';
 require __DIR__ . '/overview.php';
 require __DIR__ . '/import.php';
 require __DIR__ . '/archive.php';
+require __DIR__ . '/retention.php';
 require __DIR__ . '/rls.php';
 
 function bx_ops_migrate(PDO $db): void

@@ -116,8 +116,8 @@ export type MemberCard = {
   last_day: string | null
   avatar: Avatar
   targets: TeamTarget[]
-  all_time: TeamFigures
-  this_year: TeamFigures
+  /** Only the month in progress: the Team deletes the months before at the start of every month. */
+  month: TeamFigures
   red_until: number | null
 }
 export const memberCard = (userId: string) => request<MemberCard>('GET', `/business/team/members/${encodeURIComponent(userId)}`)

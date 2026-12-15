@@ -427,7 +427,7 @@ function bx_team_ironic(string $shopId): bool
 }
 
 /**
- * Gives the badges the person has reached (all-time figures) and returns
+ * Gives the badges the person has reached this month and returns
  * the new ones. Nothing new while a red card lasts.
  *
  * @return list<string>
@@ -438,7 +438,7 @@ function bx_team_award(string $shopId, string $userId, ?int $now = null): array
     if (bx_team_red_until($shopId, $userId, $now) !== null) {
         return [];
     }
-    $all = bx_team_figures($shopId, $userId, 0, $now + 1);
+    $all = bx_team_figures($shopId, $userId, bx_team_month_start($now), $now + 1);  // the trophy case starts again every month
     $ironic = bx_team_ironic($shopId);
     $new = [];
     foreach (bx_team_badges() as $id => $badge) {
@@ -630,6 +630,12 @@ function bx_team_add_overtime(array $shop, array $owner, string $userId, string 
 function bx_team_overview(array $shop, string $period, ?int $now = null): array
 {
     $now ??= time();
+    $current = substr(bx_team_today($now), 0, 7);
+    if ($period !== $current) {  // the Team keeps only the month in progress (biz/retention.php)
+        throw preg_match('/^\d{4}-\d{2}$/', $period) && $period < $current
+            ? new HttpError(410, 'I dati del Team dei mesi passati si cancellano a inizio mese: presenze, straordinari e bonus sono nel riepilogo mensile in Archivio, cartella Personale.', ['field' => 'period'])
+            : new HttpError(422, 'Il Team mostra solo il mese in corso.', ['field' => 'period']);
+    }
     [$from, $to] = bx_team_period($period);
     $shopId = $shop['id'];
     $members = rows(
@@ -687,7 +693,6 @@ function bx_team_member_card(array $shop, string $userId, ?int $now = null): arr
         'SELECT m.user_id, m.role, m.created_at, u.email FROM biz_members m JOIN acct_users u ON u.id = m.user_id WHERE m.shop_id = ? AND m.user_id = ?',
         [$shopId, $userId],
     ) ?? throw new HttpError(404, 'Not a member of this shop.');
-    [$yearFrom, $yearTo] = bx_team_period(substr(bx_team_today($now), 0, 4));
     return [
         'user_id' => $userId, 'email' => $member['email'], 'role' => $member['role'],
         'staff_no' => (int) bx_team_profile($shopId, $userId)['staff_no'],
@@ -695,8 +700,7 @@ function bx_team_member_card(array $shop, string $userId, ?int $now = null): arr
         'last_day' => row('SELECT MAX(day) AS d FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shopId, $userId])['d'],
         'avatar' => bx_team_avatar_of($shopId, $userId),
         'targets' => bx_team_targets_out($shopId, $userId, $now),
-        'all_time' => bx_team_figures($shopId, $userId, 0, $now + 1),
-        'this_year' => bx_team_figures($shopId, $userId, $yearFrom, $yearTo),
+        'month' => bx_team_figures($shopId, $userId, bx_team_month_start($now), $now + 1),  // only the month in progress is kept
         'red_until' => bx_team_red_until($shopId, $userId, $now),
     ];
 }
@@ -740,6 +744,9 @@ function bx_team_add_target(array $shop, array $owner, array $body): array
     }
     if ($to < $from) {
         throw new HttpError(422, 'La fine del periodo viene prima dell’inizio.', ['field' => 'period']);
+    }
+    if (substr($from, 0, 7) !== substr($to, 0, 7) || substr($from, 0, 7) < substr(bx_team_today(), 0, 7)) {
+        throw new HttpError(422, 'Un obiettivo sta dentro un mese, questo o uno dei prossimi: a inizio mese i dati del Team si cancellano.', ['field' => 'period']);
     }
     $bonus = (string) business_text($body, 'bonus', 120, false);
     if ($bonus === '') {

@@ -699,7 +699,7 @@ test('team: cards and coffee from the owner; a red card keeps out of rankings an
     eq(null, bx_team_red_until($teamShop['id'], $clerk['id'], time() + 25 * 3600), 'over after 24 h');
 
     bx_team_add_task($teamShop, $boss, $clerk['id'], bx_team_today(), 'Extra', true);
-    $overview = bx_team_overview($teamShop, '2026-12');
+    $overview = bx_team_overview($teamShop, substr(bx_team_today(), 0, 7));
     eq([], array_column($overview['rankings']['cards'], 'user_id'), 'out of the rankings');
     eq([], bx_team_award($teamShop['id'], $clerk['id']), 'no new badges');
     $me = bx_team_me($teamShop, $clerk, 'staff');
@@ -758,7 +758,8 @@ test('team: the owner sees the card of a person, but not their trophy case', fun
     eq(['commessa@esempio.test', 'staff', 2], [$card['email'], $card['role'], $card['staff_no']], 'who');
     eq(bx_team_avatar_of($teamShop['id'], $clerk['id']), $card['avatar'], 'avatar');
     ok(!array_key_exists('badges', $card), 'the badges are the person\'s own');
-    ok($card['all_time']['cards'] >= 120, 'figures');
+    ok($card['month']['cards'] >= 120, 'figures of the month');
+    ok(!array_key_exists('all_time', $card) && !array_key_exists('this_year', $card), 'nothing older than the month');
     ok(!array_key_exists('badges', bx_team_overview($teamShop, substr(bx_team_today(), 0, 7))['members'][1] ?? []), 'not in the team list either');
     fails(404, fn () => bx_team_member_card($teamShop, 'sconosciuto00000000'), 'not in the shop');
 });
@@ -1468,6 +1469,72 @@ test('backup: a .zip in the archive, loaded back through the import to the same 
     eq('mai', bx_backup_plan($free)['every'], 'Free: none by default');
     fails(402, fn () => bx_backup_plan_save($free, ['every' => 'mese']), 'automatic is Pro');
     eq('backup_magazzino', bx_backup_export($free, null)['kind'], 'by hand: Free too');
+});
+
+test('team retention: holidays, and when the monthly deletion runs (midnight of the 1st, or 19:00 of the next working day)', function () {
+    ok(in_array('2026-04-06', bx_it_holidays(2026), true), 'Easter Monday 2026');
+    ok(in_array('2027-03-29', bx_it_holidays(2027), true), 'Easter Monday 2027');
+    $at = fn (int $y, int $m) => (new DateTimeImmutable('@' . bx_team_purge_at($y, $m)))->setTimezone(bx_team_zone())->format('Y-m-d H:i');
+    eq('2027-02-01 00:00', $at(2027, 2), 'a Monday 1st: at midnight');
+    eq('2027-01-02 19:00', $at(2027, 1), '1 January: Saturday 2nd is a working day for a shop');
+    eq('2026-11-02 19:00', $at(2026, 11), 'All Saints on a Sunday: Monday');
+    eq('2027-05-03 19:00', $at(2027, 5), '1 May on a Saturday, then Sunday: Monday');
+    eq('2027-08-02 19:00', $at(2027, 8), 'a Sunday 1st');
+    eq('2029-04-03 19:00', $at(2029, 4), 'a Sunday 1st, then Easter Monday: Tuesday');
+    eq(0, bx_team_purges_due((new DateTimeImmutable('2027-01-02 18:59', bx_team_zone()))->getTimestamp()), 'not before 19:00');
+});
+
+test('team retention: the summary goes to the archive, then the months before are deleted; the month in progress stays', function () {
+    [$shop, $owner] = make_shop('retention');
+    $staff = bin2hex(random_bytes(16));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$staff, 'mese@esempio.test', 'it', time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shop['id'], $staff, 'staff', time()]);
+    $cutoff = bx_team_month_start();
+    $old = $cutoff - 10 * 86400;
+    $oldDay = (new DateTimeImmutable('@' . $old))->setTimezone(bx_team_zone())->format('Y-m-d');
+    $today = bx_team_today();
+    $sid = $shop['id'];
+    foreach ([$oldDay, $today] as $d) {
+        run('INSERT INTO biz_team_days (shop_id, user_id, day, first_at) VALUES (?, ?, ?, ?)', [$sid, $staff, $d, time()]);
+        run('INSERT INTO biz_team_overtime (id, shop_id, user_id, day, minutes, note, created_by, created_at) VALUES (?, ?, ?, ?, 75, ?, ?, ?)', [bx_id(), $sid, $staff, $d, 'Inventario', $owner['id'], time()]);
+        run('INSERT INTO biz_team_tasks (id, shop_id, user_id, day, title, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [bx_id(), $sid, $staff, $d, 'Vetrina', $owner['id'], time()]);
+    }
+    run("INSERT INTO biz_team_alerts (id, shop_id, user_id, kind, created_by, created_at) VALUES (?, ?, ?, 'giallo', ?, ?)", [bx_id(), $sid, $staff, $owner['id'], $old]);
+    run("INSERT INTO biz_team_alerts (id, shop_id, user_id, kind, until_at, created_by, created_at) VALUES (?, ?, ?, 'rosso', ?, ?, ?)", [bx_id(), $sid, $staff, time() + 3600, $owner['id'], $cutoff - 60]);
+    run('INSERT INTO biz_team_calls (id, shop_id, user_id, topic, created_at) VALUES (?, ?, ?, ?, ?)', [bx_id(), $sid, $staff, 'cliente', $old]);
+    run('INSERT INTO biz_team_badges (shop_id, user_id, badge, earned_at) VALUES (?, ?, ?, ?)', [$sid, $staff, 'scan_100', $old]);
+    $target = bx_id();
+    $lastDay = (new DateTimeImmutable('@' . ($cutoff - 1)))->setTimezone(bx_team_zone())->format('Y-m-d');
+    run("INSERT INTO biz_team_targets (id, shop_id, user_id, measure, threshold, day_from, day_to, bonus, created_by, created_at) VALUES (?, ?, ?, 'days', 1, ?, ?, 'Buono da 30 €', ?, ?)",
+        [$target, $sid, $staff, substr($lastDay, 0, 8) . '01', $lastDay, $owner['id'], $old]);
+    run('INSERT INTO biz_team_target_bonuses (target_id, user_id, given_at, given_by) VALUES (?, ?, ?, ?)', [$target, $staff, $old, $owner['id']]);
+    $session = bx_id();
+    run("INSERT INTO biz_sessions (id, shop_id, name, game, created_by, created_at) VALUES (?, ?, 'Lotto', 'pokemon', ?, ?)", [$session, $sid, $staff, $old]);
+    run("INSERT INTO biz_items (id, session_id, card_id, quantity, scanned_by, created_at) VALUES (?, ?, 'tst-013', 1, ?, ?)", [bx_id(), $session, $staff, $old]);
+    run("INSERT INTO biz_items (id, session_id, card_id, quantity, scanned_by, created_at) VALUES (?, ?, 'tst-013', 1, ?, ?)", [bx_id(), $session, $staff, time()]);
+
+    $r = bx_team_purge($shop, $cutoff);
+    eq(['days' => 1, 'overtime' => 1, 'tasks' => 1, 'calls' => 1, 'alerts' => 1, 'badges' => 1, 'targets' => 1, 'scans' => 1], $r['deleted'], 'what went');
+    $file = bx_file_get($shop, $r['summary']);
+    eq(['personale', 'presenze_mese'], [$file['folder'], $file['kind']], 'summary in the archive, folder Personale');
+    ok($file['retain_until'] >= date('Y') + 5 . '-12-31' || $file['retain_until'] >= (date('Y') + 4) . '-12-31', 'kept 5 years');
+    $csv = bx_file_bytes($file);
+    ok(str_contains($csv, "mese@esempio.test;$oldDay;Presenza"), 'the day of presence');
+    ok(str_contains($csv, "Straordinario;1:15;Inventario"), 'the overtime');
+    ok(str_contains($csv, 'raggiunto') && str_contains($csv, 'Buono da 30 €') && str_contains($csv, 'dato il'), 'the target, its bonus, given');
+    ok(!str_contains($csv, $today), 'nothing of this month');
+    eq(1, (int) row('SELECT COUNT(*) AS n FROM biz_team_days WHERE shop_id = ?', [$sid])['n'], 'this month stays');
+    eq(1, (int) row("SELECT COUNT(*) AS n FROM biz_team_alerts WHERE shop_id = ? AND kind = 'rosso'", [$sid])['n'], 'a red card still running stays');
+    eq(1, (int) row('SELECT COUNT(*) AS n FROM biz_items WHERE session_id = ? AND scanned_by IS NOT NULL', [$session])['n'], 'this month\'s scans keep who');
+    eq(substr($today, 0, 7), bx_setting($sid, 'team_purged_month'), 'done for this month');
+    // The Team shows only the month in progress.
+    $past = (new DateTimeImmutable('@' . $old))->setTimezone(bx_team_zone())->format('Y-m');
+    fails(410, fn () => bx_team_overview($shop, $past), 'a past month');
+    fails(422, fn () => bx_team_overview($shop, substr($today, 0, 4)), 'a whole year');
+    fails(422, fn () => bx_team_add_target($shop, $owner, ['measure' => 'cards', 'threshold' => 10, 'from' => $oldDay, 'to' => $today, 'bonus' => 'x']), 'a target across months');
+    // Nothing more to do this month; a shop with nothing gets no summary.
+    eq(null, bx_team_purge($shop, $cutoff)['summary'], 'no second summary');
+    db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
 });
 
 test('migrations run twice', function () {
