@@ -1,7 +1,7 @@
 // Cardoscope Business: the user's shop, its staff, scanning sessions and
 // exports (the PHP service behind /account/business, see account/src/business.php).
 import { useSyncExternalStore } from 'react'
-import { AccountError, getAccount, onAccountChange, request } from './account'
+import { AccountError, getAccount, onAccountChange, refreshAccount, request } from './account'
 import type { Condition } from './api/client'
 
 const ACCOUNT_URL: string = import.meta.env.VITE_ACCOUNT_URL ?? '/account'
@@ -139,6 +139,7 @@ export function useBusiness(): BusinessState {
 export async function createShop(name: string): Promise<Shop> {
   const shop = await request<Shop>('POST', '/business/shops', { name })
   await refreshBusiness()
+  await refreshAccount()  // the session is now in Lavoro
   return shop
 }
 
@@ -159,6 +160,7 @@ export function inviteMember(email: string, lang: string) {
 export async function acceptInvite(code: string): Promise<Shop> {
   const shop = await request<Shop>('POST', '/business/invites/accept', { code })
   await refreshBusiness()
+  await refreshAccount()  // the session is now in Lavoro
   return shop
 }
 

@@ -8,7 +8,7 @@
 // down (the service keeps the highest count). Signing out keeps it here.
 // Each card of a batch scan counts as one scan.
 import { useSyncExternalStore } from 'react'
-import { AccountError, getAccount, onAccountChange, request } from './account'
+import { AccountError, getAccount, onAccountChange, personalAllowed, request } from './account'
 
 export const FREE_SCANS = 3
 export const REWARD_SCANS = 10
@@ -85,11 +85,28 @@ export function grantReward() {
 
 /** Whether pages should show ads now. */
 export function adsDue(current: State = state): boolean {
+  if (hasPass()) return false
   return current.scans > FREE_SCANS && current.adFree === 0 && !current.lastFree
 }
 
+/** The employee pass (a real, active Pro shop): no ads. */
+function hasPass(): boolean {
+  const account = getAccount()
+  return account.status === 'signed-in' && account.pass !== null
+}
+
 export function useAdsDue(): boolean {
-  return useSyncExternalStore(subscribe, () => adsDue(state))
+  return useSyncExternalStore(
+    (listener) => {
+      const offCounter = subscribe(listener)
+      const offAccount = onAccountChange(listener)
+      return () => {
+        offCounter()
+        offAccount()
+      }
+    },
+    () => adsDue(state),
+  )
 }
 
 // --- Online copy, for signed-in users -----------------------------------------
@@ -100,7 +117,7 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let signedInAs: string | null = null
 
 async function save() {
-  if (getAccount().status !== 'signed-in') return
+  if (getAccount().status !== 'signed-in' || !personalAllowed()) return
   try {
     const saved = await request<Saved>('PUT', '/scans', { scans: state.scans, ad_free: state.adFree })
     // Another device may have counted more.
@@ -112,7 +129,7 @@ async function save() {
 }
 
 function scheduleSave() {
-  if (getAccount().status !== 'signed-in') return
+  if (getAccount().status !== 'signed-in' || !personalAllowed()) return
   clearTimeout(timer)
   timer = setTimeout(() => void save(), 1500)
 }
@@ -130,7 +147,8 @@ async function merge() {
 
 function onAccount() {
   const account = getAccount()
-  const email = account.status === 'signed-in' ? account.email : null
+  // In Lavoro, or still choosing: the personal scan count is not this session's business.
+  const email = account.status === 'signed-in' && personalAllowed(account) ? account.email : null
   if (email === signedInAs) return
   signedInAs = email
   if (email) void merge()

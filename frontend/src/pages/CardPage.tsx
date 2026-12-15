@@ -8,6 +8,7 @@ import {
   type Variant,
   type VariantPrices,
 } from '../api/client'
+import { inWork, useAccount } from '../account'
 import { AddToCollection } from '../components/AddToCollection'
 import { AdSlot } from '../components/AdSlot'
 import { CardListings } from '../components/CardListings'
@@ -32,6 +33,7 @@ export function CardPage({
   condition: ConditionEstimate | null
 }) {
   const { lang, t } = useLang()
+  const work = inWork(useAccount())
   const { data, error, loading } = useApi(`${lang}|${cardId}`, (signal) =>
     getCard(cardId, lang, signal),
   )
@@ -81,9 +83,15 @@ export function CardPage({
         <Prices prices={card.prices} />
         <CardmarketLink card={card} />
         {condition && <ConditionPanel condition={condition} />}
-        <AddToCollection key={card.card_id} card={card} scanned={condition} />
-        <CardListings card={card} />
-        <AdSlot key={card.card_id} place="card" />
+        {work ? (
+          <p className="muted small area-note">{lang === 'en' ? 'You are in the work area: your collection is in the personal area.' : "Sei nell'area Lavoro: la tua collezione è nell'area Personale."}</p>
+        ) : (
+          <>
+            <AddToCollection key={card.card_id} card={card} scanned={condition} />
+            <CardListings card={card} />
+            <AdSlot key={card.card_id} place="card" />
+          </>
+        )}
       </div>
 
       {priced.length > 0 && (

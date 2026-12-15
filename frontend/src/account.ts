@@ -17,10 +17,23 @@ const ACCOUNT_URL: string = import.meta.env.VITE_ACCOUNT_URL ?? '/account'
 
 export type SyncState = 'saved' | 'saving' | 'error'
 
+/** Personale or Lavoro: chosen at every sign-in by whoever belongs to a shop (see account/src/areas.php). */
+export type Area = 'personale' | 'lavoro'
+
+export type AreaInfo = {
+  /** null: not chosen (and, for someone with no shop, never asked). */
+  area: Area | null
+  /** A shop member who has not chosen yet: the app shows the choice and nothing else. */
+  needsArea: boolean
+  shop: { name: string; role: 'owner' | 'staff' } | null
+  /** The employee pass: the Pro advantages of the app (no ads) from a real, active Pro shop. */
+  pass: { shop: string } | null
+}
+
 export type AccountState =
   | { status: 'checking' }
   | { status: 'signed-out' }
-  | { status: 'signed-in'; email: string; sync: SyncState }
+  | ({ status: 'signed-in'; email: string; sync: SyncState } & AreaInfo)
   /** The service doesn't answer (e.g. not running in development). */
   | { status: 'unavailable' }
 
@@ -95,15 +108,43 @@ export async function request<T>(method: string, path: string, body?: unknown): 
   return (response.status === 204 ? undefined : await response.json()) as T
 }
 
-type Me = { email: string; created_at: number }
+type Me = {
+  email: string
+  created_at: number
+  area: Area | null
+  needs_area: boolean
+  shop: { name: string; role: 'owner' | 'staff' } | null
+  pass: { shop: string } | null
+}
+
+function areaInfo(me: Me): AreaInfo {
+  return { area: me.area ?? null, needsArea: Boolean(me.needs_area), shop: me.shop ?? null, pass: me.pass ?? null }
+}
+
+/**
+ * Whether this session may use the personal things (collection, scan counts,
+ * listings): signed out, or signed in and not in Lavoro and not still choosing.
+ */
+export function personalAllowed(account: AccountState = state): boolean {
+  if (account.status !== 'signed-in') return true
+  return !account.needsArea && account.area !== 'lavoro'
+}
+
+/** In Lavoro: the shop's pages only. */
+export function inWork(account: AccountState = state): boolean {
+  return account.status === 'signed-in' && account.area === 'lavoro'
+}
+
+/** Just signed in, the collections still to merge once Personale is chosen. */
+let mergePending = false
 type SavedCollection = { items: CollectionItem[]; updated_at: number | null }
 
 /** Who is signed in, and the latest copy of their collection. */
 async function checkSession() {
   try {
     const me = await request<Me>('GET', '/me')
-    setState({ status: 'signed-in', email: me.email, sync: 'saved' })
-    await syncWithServer(false)
+    setState({ status: 'signed-in', email: me.email, sync: 'saved', ...areaInfo(me) })
+    if (personalAllowed()) await syncWithServer(mergePending)
   } catch (error) {
     if (error instanceof AccountError && error.status === 401) setState({ status: 'signed-out' })
     else setState({ status: 'unavailable' })
@@ -120,6 +161,7 @@ async function syncWithServer(merge: boolean) {
   try {
     const saved = await request<SavedCollection>('GET', '/collection')
     const local = getItems()
+    mergePending = false
     if (merge) {
       const ids = new Set(local.map((item) => item.id))
       const merged = [...local, ...saved.items.filter((item) => !ids.has(item.id))]
@@ -164,12 +206,13 @@ async function push() {
 
 function handleError(error: unknown) {
   if (error instanceof AccountError && error.status === 401) setState({ status: 'signed-out' })
+  else if (error instanceof AccountError && error.field === 'area') void checkSession()  // the area changed: ask again
   else setSync('error')
 }
 
 // Each change, saved online a moment later (several quick clicks: one save).
 onCollectionChange(() => {
-  if (state.status !== 'signed-in') return
+  if (state.status !== 'signed-in' || !personalAllowed()) return
   setSync('saving')
   clearTimeout(timer)
   timer = setTimeout(() => void push(), 800)
@@ -184,19 +227,37 @@ export async function requestCode(email: string, lang: Lang, turnstile: string |
 /** Signs in with the e-mailed code and merges the collections. */
 export async function verifyCode(email: string, code: string) {
   const me = await request<Me>('POST', '/verify', { email, code })
-  setState({ status: 'signed-in', email: me.email, sync: 'saving' })
-  await syncWithServer(true)
+  mergePending = true
+  setState({ status: 'signed-in', email: me.email, sync: 'saved', ...areaInfo(me) })
+  // A shop member first chooses Personale or Lavoro: the collection only after Personale.
+  if (personalAllowed()) await syncWithServer(true)
+}
+
+/** Personale or Lavoro, for this session. The other area: sign out and in again. */
+export async function chooseArea(area: Area) {
+  const me = await request<Me>('POST', '/area', { area })
+  if (state.status !== 'signed-in') return
+  setState({ ...state, ...areaInfo(me) })
+  if (personalAllowed()) await syncWithServer(mergePending)
+}
+
+/** Asks the server again who is signed in and where (after creating or joining a shop). */
+export function refreshAccount(): Promise<void> {
+  return checkSession()
 }
 
 /** Signs out: the collection stays online and leaves this device. */
 export async function signOut() {
-  if (isDirty() && state.status === 'signed-in') {
+  const personal = personalAllowed()
+  if (personal && isDirty() && state.status === 'signed-in') {
     await push()
     // Not saved online: emptying this device would lose the changes.
     if (isDirty()) throw new AccountError(0, 'unsaved')
   }
   await request('POST', '/logout')
-  replaceCollection([])
+  // From Lavoro this device's collection was never touched: it stays as it is.
+  if (personal) replaceCollection([])
+  mergePending = false
   setState({ status: 'signed-out' })
 }
 

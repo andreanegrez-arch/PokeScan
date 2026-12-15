@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import './account'
+import { useAccount } from './account'
+import { AreaBadge, AreaChoice, areaHome } from './components/AreaChoice'
 import { showPrivacyChoices, startAds, useAdsStatus } from './ads'
 import { pagePath, startAnalytics, trackPage } from './analytics'
 import type { ConditionEstimate, Lang } from './api/client'
@@ -71,6 +72,21 @@ export default function App() {
 
   if (route.page === 'search' && route.q !== lastQuery) setLastQuery(route.q)
 
+  // Personale and Lavoro (account/src/areas.php): a shop member chooses at every sign-in, and each area
+  // has only its own pages. Card pages stay in both (the shop's sessions link to them), without the collection.
+  const account = useAccount()
+  const member = account.status === 'signed-in' && account.shop ? account : null
+  const choosing = member?.needsArea ?? false
+  const work = member?.area === 'lavoro'
+  const personalMember = member?.area === 'personale'
+  const shopPage = route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')
+  const personalPage = ['scan', 'quick', 'search', 'collection', 'treasury'].includes(route.page)
+  const wrongArea = (work && personalPage) || (personalMember && shopPage)
+  useEffect(() => {
+    if (!member || choosing || !wrongArea || !member.shop) return
+    navigate(work ? areaHome('lavoro', member.shop.role) : paths.scan, { replace: true })
+  }, [member, choosing, wrongArea, work])
+
   // On a phone, the business pages have their own bottom menu instead of the app's.
   useEffect(() => {
     document.body.dataset.section = route.page.startsWith('biz') ? 'business' : ''
@@ -135,6 +151,9 @@ export default function App() {
       page = <Missing />
   }
 
+  if (choosing && member) page = <AreaChoice account={member} />
+  else if (wrongArea) page = null
+
   return (
     <LangContext value={{ lang, t }}>
       <header className="topbar">
@@ -143,25 +162,32 @@ export default function App() {
             <Emblem className="logo" />
             Cardoscope
           </a>
-          <nav aria-label="Cardoscope">
-            <a
-              href={paths.scan}
-              aria-current={route.page === 'scan' || route.page === 'quick' ? 'page' : undefined}
-            >
-              {t.navScan}
-            </a>
-            <a
-              href={paths.search(lastQuery)}
-              aria-current={route.page === 'search' ? 'page' : undefined}
-            >
-              {t.navSearch}
-            </a>
-            <CollectionNavLink current={route.page === 'collection' || route.page === 'treasury'} />
-            <BusinessNavLink current={route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')} />
-            <a href={paths.help} aria-current={route.page === 'help' ? 'page' : undefined}>
-              {t.navHelp}
-            </a>
-          </nav>
+          {!choosing && (
+            <nav aria-label="Cardoscope">
+              {!work && (
+                <>
+                  <a
+                    href={paths.scan}
+                    aria-current={route.page === 'scan' || route.page === 'quick' ? 'page' : undefined}
+                  >
+                    {t.navScan}
+                  </a>
+                  <a
+                    href={paths.search(lastQuery)}
+                    aria-current={route.page === 'search' ? 'page' : undefined}
+                  >
+                    {t.navSearch}
+                  </a>
+                  <CollectionNavLink current={route.page === 'collection' || route.page === 'treasury'} />
+                </>
+              )}
+              {!personalMember && <BusinessNavLink current={shopPage} />}
+              <a href={paths.help} aria-current={route.page === 'help' ? 'page' : undefined}>
+                {t.navHelp}
+              </a>
+            </nav>
+          )}
+          {member && member.area && <AreaBadge account={member} />}
           <Segmented
             label={t.language}
             options={[
