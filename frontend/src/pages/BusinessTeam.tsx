@@ -147,6 +147,7 @@ const it = {
   lastDay: 'Ultimo giorno in negozio',
   role: 'Ruolo',
   personTargets: 'Obiettivi',
+  noDiscipline: 'I numeri del Team servono a organizzare il lavoro e, se il negozio vuole, a dare premi. Non si possono usare per contestazioni o sanzioni disciplinari.',
   monthOnly: 'Il Team mostra solo il mese in corso. A inizio mese (se l’1 è festivo, alle 19 del primo giorno lavorativo) cancella i dati dei mesi prima; presenze, straordinari e bonus restano nel riepilogo mensile in Archivio › Documenti › Personale.',
   cards: 'Cartellini ricevuti',
   close: 'Chiudi',
@@ -262,6 +263,7 @@ const en: typeof it = {
   lastDay: 'Last day in the shop',
   role: 'Role',
   personTargets: 'Targets',
+  noDiscipline: 'Team figures are for organizing work and, if the shop wishes, for rewards. They cannot be used for disciplinary charges or sanctions.',
   monthOnly: 'The Team shows only the month in progress. At the start of the month (if the 1st is a holiday, at 7 pm of the first working day) it deletes the months before; presence, overtime and bonuses stay in the monthly summary in Archive › Documents › Personal.',
   cards: 'Cards received',
   close: 'Close',
@@ -640,6 +642,7 @@ export function TeamPanel({ shop }: { shop: Shop }) {
         <span className="team-period small muted">{s.thisMonth}</span>
       </div>
       <p className="small muted">🗓️ {s.monthOnly}</p>
+      <p className="small muted">🤝 {s.noDiscipline}</p>
       <p className="small muted">{team.shop_recent_scans === 0 ? s.shopIdle : s.shopBusy(team.shop_recent_scans)}</p>
 
       <h3>{s.formation}</h3>

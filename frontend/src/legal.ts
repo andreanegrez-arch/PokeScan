@@ -4,10 +4,10 @@
 import type { Lang } from './api/client'
 
 export const CONTACT_EMAIL = 'info@cardoscope.app'
-const UPDATED = { it: '15 dicembre 2026', en: '15 December 2026' }
+const UPDATED = { it: '16 dicembre 2026', en: '16 December 2026' }
 
 /** The version of the Cardoscope Business terms: the same as BUSINESS_TERMS_VERSION in account/src/business.php. */
-export const BUSINESS_TERMS_VERSION = '2026-12-15'
+export const BUSINESS_TERMS_VERSION = '2026-12-16'
 
 /** `id`: an anchor to link to (/terms#business). */
 export type LegalSection = { title: string; id?: string; body: (string | string[])[] }
@@ -93,7 +93,8 @@ const privacyIt: LegalDoc = {
           'apre la pagina del negozio, numeri del lavoro fatto nell’app nel mese in corso (carte ' +
           'scansionate, vendite, spedizioni, compiti dell’agenda), straordinari, avvisi e chiamate, ' +
           'obiettivi e bonus, conferme di lettura dei documenti; il medagliere lo vede solo la ' +
-          'persona;',
+          'persona. Il negozio li usa per organizzare il lavoro e, se vuole, per dare premi: i ' +
+          'termini di Business gli vietano di usarli per contestazioni o sanzioni disciplinari;',
           'clienti degli ordini: nome o nome utente e paese, righe dell’ordine, pagamento, ' +
           'spedizione e tracciamento, resi e contestazioni;',
           'venditori privati da cui il negozio compra: nome e documento d’identità, conservato ' +
@@ -371,7 +372,9 @@ const privacyEn: LegalDoc = {
           'shop staff: e-mail, staff number, avatar chosen by the person, days they open the shop ' +
           'page, figures of the work done in the app in the current month (cards scanned, sales, ' +
           'shipments, agenda tasks), overtime, alerts and calls, targets and bonuses, read receipts ' +
-          'of documents; only the person sees their trophy case;',
+          'of documents; only the person sees their trophy case. The shop uses them to organize ' +
+          'work and, if it wishes, to give rewards: the Business terms forbid using them for ' +
+          'disciplinary charges or sanctions;',
           'order customers: name or username and country, order lines, payment, shipping and ' +
           'tracking, returns and disputes;',
           'private sellers the shop buys from: name and identity document, stored encrypted;',
@@ -669,8 +672,11 @@ const termsIt: LegalDoc = {
           'informare lo staff prima di usare il Team, con un’informativa ai sensi dell’art. 13 GDPR ' +
           'e dell’art. 4, comma 3, della legge 300/1970 (si può archiviare e far confermare ' +
           'dall’Archivio);',
-          'usare il Team per organizzare il lavoro, nel rispetto dell’art. 4 della legge 300/1970, ' +
-          'e non per controlli che la legge vieta;',
+          'usare i dati del Team solo per organizzare il lavoro e, se vuole, per premi e ' +
+          'riconoscimenti allo staff, con criteri comunicati prima; mai per contestazioni, ' +
+          'sanzioni disciplinari, valutazioni negative o licenziamenti, né per controlli che la ' +
+          'legge vieta (artt. 4 e 7 della legge 300/1970). Un premio non ottenuto non è una ' +
+          'sanzione;',
           'rispettare le regole delle piattaforme che collega;',
           'non inserire categorie particolari di dati (art. 9 GDPR), che il servizio non chiede.',
         ],
@@ -680,13 +686,23 @@ const termsIt: LegalDoc = {
         'Dati del negozio. I dati restano del negozio: il titolare può scaricarne un backup ' +
           'completo quando vuole, dall’Archivio. Se elimina il suo account, il negozio e tutti i ' +
           'suoi dati sono cancellati subito: conviene scaricare prima un backup.',
+        'Strumenti, non decisioni. Cardoscope Business mette a disposizione degli strumenti. Il ' +
+          'nostro impegno è farli funzionare sul server e garantire le prestazioni dell’app ' +
+          'descritte in questi termini, oltre agli obblighi di responsabile del trattamento ' +
+          'dell’accordo qui sotto. Come il negozio usa gli strumenti e i dati, e le decisioni che ' +
+          'ne prende (premi e gestione dello staff, prezzi, acquisti e vendite, rapporti con ' +
+          'clienti, venditori e piattaforme), restano di sua esclusiva responsabilità. Il negozio ' +
+          'tiene indenne Cardoscope dalle pretese di terzi (staff, clienti, autorità) che nascono ' +
+          'da un suo uso degli strumenti contrario a questi termini o alla legge.',
         'Responsabilità per Business. Nei limiti consentiti dalla legge, verso il negozio ' +
           'rispondiamo per dolo o colpa grave e, negli altri casi, fino a quanto il negozio ha ' +
           'pagato per Business nei 12 mesi precedenti. Non rispondiamo delle decisioni prese in ' +
           'base a prezzi o numeri mostrati dall’app, né di ciò che fanno le piattaforme collegate.',
         'Approvazione specifica. Le clausole che limitano la nostra responsabilità o ci permettono ' +
-          'di sospendere il servizio o di cambiare i termini (“Il servizio”, “Responsabilità per ' +
-          'Business”, “Modifiche ai termini”) e quella sul foro (Accordo, punto 14) valgono per il ' +
+          'di sospendere il servizio o di cambiare i termini (“Il servizio”, “Strumenti, non ' +
+          'decisioni”, “Responsabilità per Business”, “Modifiche ai termini”), il limite all’uso ' +
+          'dei dati del Team (“Che cosa spetta al negozio”) e quella sul foro (Accordo, punto 14) ' +
+          'valgono per il ' +
           'negozio solo se il titolare le approva specificamente, ai sensi degli artt. 1341 e 1342 ' +
           'del codice civile: lo fa nell’app con un codice mandato alla sua email, che vale come ' +
           'firma elettronica semplice. Ne conserviamo la prova: data, ora, indirizzo email e testo ' +
@@ -903,8 +919,10 @@ const termsEn: LegalDoc = {
           'having a legal basis for the data of staff, customers and sellers it enters;',
           'informing its staff before using the Team, with a notice under Art. 13 GDPR and Art. ' +
           '4(3) of Italian law 300/1970 (it can be archived and confirmed from the Archive);',
-          'using the Team to organize work, within Art. 4 of law 300/1970, and not for monitoring ' +
-          'the law forbids;',
+          'using Team data only to organize work and, if it wishes, for rewards and recognition ' +
+          'to staff, with criteria shared beforehand; never for disciplinary charges, sanctions, ' +
+          'negative appraisals or dismissals, nor for monitoring the law forbids (Articles 4 and 7 ' +
+          'of law 300/1970). A reward not obtained is not a sanction;',
           'following the rules of the platforms it connects;',
           'not entering special categories of data (Art. 9 GDPR), which the service does not ask ' +
           'for.',
@@ -915,12 +933,21 @@ const termsEn: LegalDoc = {
         'The shop’s data. The data belong to the shop: the owner can download a full backup ' +
           'whenever they want, from the Archive. If they delete their account, the shop and all its ' +
           'data are deleted at once: download a backup first.',
+        'Tools, not decisions. Cardoscope Business provides tools. Our commitment is to run them ' +
+          'on the server and deliver the app’s performance described in these terms, plus the ' +
+          'processor’s obligations in the agreement below. How the shop uses the tools and the ' +
+          'data, and the decisions it takes with them (rewards and staff management, prices, ' +
+          'purchases and sales, dealings with customers, sellers and platforms), remain its sole ' +
+          'responsibility. The shop holds Cardoscope harmless from third-party claims (staff, ' +
+          'customers, authorities) arising from its use of the tools against these terms or the ' +
+          'law.',
         'Liability for Business. As far as the law allows, towards the shop we are liable for ' +
           'wilful misconduct or gross negligence and, in other cases, up to what the shop paid for ' +
           'Business in the previous 12 months. We are not liable for decisions based on prices or ' +
           'figures shown by the app, nor for what connected platforms do.',
         'Specific approval. The clauses that limit our liability or let us suspend the service or ' +
-          'change the terms (“The service”, “Liability for Business”, “Changes to the terms”) and ' +
+          'change the terms (“The service”, “Tools, not decisions”, “Liability for Business”, ' +
+          '“Changes to the terms”), the limit on using Team data (“What is up to the shop”) and ' +
           'the one on the court (Agreement, point 14) bind the shop only if its owner approves them ' +
           'specifically, under Articles 1341 and 1342 of the Italian civil code: they do it in the ' +
           'app with a code sent to their e-mail, which counts as a simple electronic signature. We ' +

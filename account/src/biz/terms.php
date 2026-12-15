@@ -24,6 +24,8 @@ function bx_clauses(): array
 {
     return [
         'Termini d’uso, “Il servizio”: in fase di prova (beta) il servizio può cambiare, avere interruzioni o essere sospeso, anche senza preavviso.',
+        'Termini d’uso, “Cardoscope Business”, “Che cosa spetta al negozio”: il negozio usa i dati del Team solo per organizzare il lavoro e, se vuole, per premi allo staff; mai per contestazioni, sanzioni disciplinari, valutazioni negative o licenziamenti.',
+        'Termini d’uso, “Cardoscope Business”, “Strumenti, non decisioni”: Cardoscope si impegna a far funzionare gli strumenti sul server e a garantire le prestazioni dell’app descritte nei termini, oltre agli obblighi di responsabile del trattamento; come il negozio usa strumenti e dati, e le decisioni che ne prende, restano di sua esclusiva responsabilità, e il negozio tiene indenne Cardoscope dalle pretese di terzi che nascono da un suo uso contrario ai termini o alla legge.',
         'Termini d’uso, “Cardoscope Business”, “Responsabilità per Business”: verso il negozio Cardoscope risponde per dolo o colpa grave e, negli altri casi, fino a quanto il negozio ha pagato per Business nei 12 mesi precedenti; non risponde delle decisioni prese in base a prezzi o numeri mostrati dall’app, né di ciò che fanno le piattaforme collegate.',
         'Termini d’uso, “Modifiche ai termini”: Cardoscope può aggiornare i termini, avvisando nell’app e via email per i cambiamenti importanti.',
         'Accordo sul trattamento dei dati (Business), punto 14, “Legge e foro”: per le controversie tra il negozio e Cardoscope è competente in via esclusiva il Tribunale di Milano.',

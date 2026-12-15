@@ -1593,6 +1593,9 @@ test('onerous clauses: approved with a code by e-mail, proof kept; a wrong code 
     ok(str_contains($proof['clauses'], 'Tribunale di Milano'), 'the clauses\' text kept');
     fails(410, fn () => bx_clauses_sign($shop, $owner, '123456'), 'a code works once');
     eq(true, business_shop_out($shop, 'owner')['terms']['clauses_signed'], 'told to the app');
+    ok(str_contains($proof['clauses'], 'sanzioni disciplinari') && str_contains($proof['clauses'], 'tiene indenne'), 'Team use and the tools clause among those signed');
+    $old = array_merge($shop, ['terms_version' => '2026-12-15', 'clauses_hash' => 'old']);
+    eq([false, false], [business_shop_out($old, 'owner')['terms']['accepted'], business_shop_out($old, 'owner')['terms']['clauses_signed']], 'new terms: accept and sign again');
 });
 
 test('migrations run twice', function () {

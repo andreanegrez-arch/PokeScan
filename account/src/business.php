@@ -251,7 +251,7 @@ function business_limits(array $shop): array
  * agreement (frontend/src/legal.ts, "Cardoscope Business"). A new version
  * asks every owner to accept again.
  */
-const BUSINESS_TERMS_VERSION = '2026-12-15';
+const BUSINESS_TERMS_VERSION = '2026-12-16';
 
 /** The owner accepts the Business terms in force, data processing agreement included. */
 function business_accept_terms(): never
