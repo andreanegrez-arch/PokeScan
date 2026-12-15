@@ -234,16 +234,16 @@ export function BadgeClip({
 export function TeamFormation({
   members,
 }: {
-  members: { id: string; avatar: Avatar; label: string; owner: boolean; badges: number; red: boolean }[]
+  members: { id: string; avatar: Avatar; label: string; owner: boolean; badges?: number; cheer?: boolean; red: boolean }[]
 }) {
   const boss = members.filter((m) => m.owner)
   const staff = members.filter((m) => !m.owner)
   const one = (m: (typeof members)[number], size: number) => (
     <figure key={m.id} className={`formation-person${m.red ? ' red' : ''}`}>
-      <AvatarFigure avatar={m.avatar} scene={m.badges > 0 && !m.red ? 'cheer' : 'idle'} size={size} title={m.label} />
+      <AvatarFigure avatar={m.avatar} scene={(m.cheer ?? (m.badges ?? 0) > 0) && !m.red ? 'cheer' : 'idle'} size={size} title={m.label} />
       <figcaption className="small">
         {m.label}
-        {m.badges > 0 && <span className="formation-badges"> ★ {m.badges}</span>}
+        {(m.badges ?? 0) > 0 && <span className="formation-badges"> ★ {m.badges}</span>}
       </figcaption>
     </figure>
   )

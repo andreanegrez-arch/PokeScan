@@ -4126,3 +4126,91 @@ nav a[aria-current='page'] {
   font: inherit;
   font-size: 0.9rem;
 }
+
+/* ------------------------------------------------------------------ Team: obiettivi e bonus */
+
+.team-targets {
+  list-style: none;
+  margin: 6px 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.team-target {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.team-target-chiuso {
+  opacity: 0.75;
+}
+
+.team-target p {
+  margin: 2px 0 6px;
+}
+
+.team-target-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.team-target-bonus {
+  font-weight: 700;
+  color: var(--yellow);
+}
+
+.team-target-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.team-target-who {
+  min-width: 11em;
+  font-size: 0.85rem;
+}
+
+.team-target-bar {
+  flex: 1 1 140px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.team-target-bar span {
+  display: block;
+  height: 100%;
+  background: var(--scan);
+}
+
+.team-target-bar span.done {
+  background: #4fe0a0;
+}
+
+.badge.team-reached {
+  background: rgb(79 224 160 / 0.16);
+  color: #6ff0b6;
+}
+
+.team-target-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+
+.team-target-form .biz-field {
+  min-width: 120px;
+}
+
+.team-target-form .grow {
+  flex: 1 1 200px;
+}

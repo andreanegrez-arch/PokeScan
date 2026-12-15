@@ -9,19 +9,27 @@
 //            POST  /team/tasks/{id}/done       {done}
 //            POST  /team/calls                 {topic, message}           "Chiama il capo"
 // Owner      GET   /team?period=YYYY-MM|YYYY   members, figures, rankings, calls, agenda, overtime
-//            GET   /team/members/{user_id}     a person's card: avatar, palmarès, figures
+//            GET   /team/members/{user_id}     a person's card: avatar, figures, targets (the trophy case is the person's own)
 //            POST  /team/alerts                {user_id, kind, note}       giallo | rosso | pausa
 //            POST  /team/tasks                 {user_id, day, title, extra}
 //            DELETE /team/tasks/{id}
 //            POST  /team/overtime              {user_id, day, minutes, note}
 //            POST  /team/calls/{id}/seen
 //            PUT   /team/settings              {ironic_badges}
+//            POST  /team/targets               {user_id|null, measure, threshold, from, to, bonus, note}   a target with its bonus
+//            DELETE /team/targets/{id}
+//            POST  /team/targets/{id}/bonus    {user_id, given}            the bonus was given (or not)
 //
 // Figures come from what the app already records while people work (cards
 // scanned, sales, shipments) and from the days each person opens the shop's
 // page. Everyone sees their own figures; only the owner sees everybody's.
+// Badges (the trophy case, "medagliere") are seen only by the person who
+// earned them: not by the owner, not by colleagues. What the owner uses for
+// bonuses are targets: set by the owner when and how they choose (who, which
+// figure, how much, in which period, which bonus), seen with their progress
+// by the person concerned and by the owner.
 // A red card takes the person out of rankings and new badges for 24 hours;
-// it does not lock them out of the app.
+// it does not lock them out of the app and does not touch targets.
 declare(strict_types=1);
 
 const BX_TEAM_GAP = 600;          // seconds between two scans counted as work (longer = a break)
@@ -119,6 +127,31 @@ function bx_team_migrate(PDO $db): void
             earned_at   BIGINT NOT NULL,
             seen_at     BIGINT,
             PRIMARY KEY (shop_id, user_id, badge)
+        )
+        SQL,
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS biz_team_targets (
+            id          TEXT PRIMARY KEY,
+            shop_id     TEXT NOT NULL REFERENCES biz_shops (id) ON DELETE CASCADE,
+            user_id     TEXT,
+            measure     TEXT NOT NULL,
+            threshold   BIGINT NOT NULL,
+            day_from    TEXT NOT NULL,
+            day_to      TEXT NOT NULL,
+            bonus       TEXT NOT NULL,
+            note        TEXT,
+            created_by  TEXT NOT NULL,
+            created_at  BIGINT NOT NULL
+        )
+        SQL,
+        'CREATE INDEX IF NOT EXISTS biz_team_targets_shop ON biz_team_targets (shop_id, day_to)',
+        <<<SQL
+        CREATE TABLE IF NOT EXISTS biz_team_target_bonuses (
+            target_id   TEXT NOT NULL REFERENCES biz_team_targets (id) ON DELETE CASCADE,
+            user_id     TEXT NOT NULL,
+            given_at    BIGINT NOT NULL,
+            given_by    TEXT NOT NULL,
+            PRIMARY KEY (target_id, user_id)
         )
         SQL,
         // Who shipped an order: shipments count in the team's figures.
@@ -477,7 +510,9 @@ function bx_team_me(array $shop, array $user, string $role, ?int $now = null): a
             [$shopId, $user['id']])),
         'red_until' => bx_team_red_until($shopId, $user['id'], $now),
         'badges' => bx_team_badges_out($shopId, $user['id']),
+        'badges_possible' => count(array_filter(bx_team_badges(), fn ($b) => !$b['ironic'] || bx_team_ironic($shopId))),
         'new_badges' => $new,
+        'targets' => bx_team_targets_out($shopId, $user['id'], $now),
         'topics' => BX_TEAM_CALL_TOPICS,
         'ironic_badges' => bx_team_ironic($shopId),
         'avatar' => bx_team_avatar_of($shopId, $user['id']),
@@ -615,7 +650,6 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
             'user_id' => $userId, 'email' => $member['email'], 'role' => $member['role'],
             'staff_no' => (int) bx_team_profile($shopId, $userId)['staff_no'],
             'figures' => $figures[$userId], 'red_until' => $red, 'avatar' => bx_team_avatar_of($shopId, $userId),
-            'badges' => count(bx_team_badges_out($shopId, $userId)),
             'last_day' => row('SELECT MAX(day) AS d FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shopId, $userId])['d'],
         ];
     }
@@ -629,8 +663,9 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
             rows('SELECT * FROM biz_team_calls WHERE shop_id = ? ORDER BY created_at DESC LIMIT 30', [$shopId])),
         'agenda' => array_map('bx_team_task_out', rows(
             'SELECT * FROM biz_team_tasks WHERE shop_id = ? AND day = ? ORDER BY user_id, created_at', [$shopId, bx_team_today($now)])),
-        'badges' => array_map(fn ($id, $b) => ['id' => $id] + $b, array_keys(bx_team_badges()), bx_team_badges()),
         'ironic_badges' => bx_team_ironic($shopId),
+        'targets' => bx_team_targets_out($shopId, null, $now),
+        'target_measures' => BX_TEAM_TARGET_MEASURES,
         // Is the shop busy? Cards scanned by anyone in the last 30 minutes (the
         // boss's clock in the app looks at the whole shop, never at one person).
         'shop_recent_scans' => bx_team_shop_activity($shopId, $now),
@@ -640,8 +675,9 @@ function bx_team_overview(array $shop, string $period, ?int $now = null): array
 
 /**
  * A person's card for the owner: who they are in the shop (number, e-mail,
- * role, since when, last day seen), their avatar, their palmarès (every
- * badge with its date), all-time and this year's figures, cards received.
+ * role, since when, last day seen), their avatar, all-time and this year's
+ * figures, cards received, and their targets. Not their badges: the trophy
+ * case is theirs alone.
  */
 function bx_team_member_card(array $shop, string $userId, ?int $now = null): array
 {
@@ -658,12 +694,121 @@ function bx_team_member_card(array $shop, string $userId, ?int $now = null): arr
         'since' => (int) $member['created_at'],
         'last_day' => row('SELECT MAX(day) AS d FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shopId, $userId])['d'],
         'avatar' => bx_team_avatar_of($shopId, $userId),
-        'badges' => bx_team_badges_out($shopId, $userId),
-        'badges_possible' => count(array_filter(bx_team_badges(), fn ($b) => !$b['ironic'] || bx_team_ironic($shopId))),
+        'targets' => bx_team_targets_out($shopId, $userId, $now),
         'all_time' => bx_team_figures($shopId, $userId, 0, $now + 1),
         'this_year' => bx_team_figures($shopId, $userId, $yearFrom, $yearTo),
         'red_until' => bx_team_red_until($shopId, $userId, $now),
     ];
+}
+
+// ---------------------------------------------------------------- targets and bonuses
+
+/** What a target can count: the person's own figures, in the target's period. */
+const BX_TEAM_TARGET_MEASURES = [
+    'cards' => ['name' => 'Carte scansionate', 'unit' => 'carte'],
+    'revenue_cents' => ['name' => 'Vendite registrate', 'unit' => '€'],
+    'margin_cents' => ['name' => 'Margine sulle vendite', 'unit' => '€'],
+    'orders' => ['name' => 'Ordini registrati', 'unit' => 'ordini'],
+    'shipments' => ['name' => 'Spedizioni fatte', 'unit' => 'spedizioni'],
+    'tasks_done' => ['name' => 'Compiti dell’agenda fatti', 'unit' => 'compiti'],
+    'cards_per_hour' => ['name' => 'Velocità di scansione', 'unit' => 'carte all’ora'],
+    'days' => ['name' => 'Giorni di presenza', 'unit' => 'giorni'],
+];
+
+/** A new target with its bonus. user_id null: one target for each member of the staff. */
+function bx_team_add_target(array $shop, array $owner, array $body): array
+{
+    $measure = (string) ($body['measure'] ?? '');
+    if (!isset(BX_TEAM_TARGET_MEASURES[$measure])) {
+        throw new HttpError(422, 'Scegli che cosa conta per l’obiettivo.', ['field' => 'measure']);
+    }
+    $userId = isset($body['user_id']) && $body['user_id'] !== '' ? (string) $body['user_id'] : null;
+    if ($userId !== null && row("SELECT 1 AS x FROM biz_members WHERE shop_id = ? AND user_id = ? AND role = 'staff'", [$shop['id'], $userId]) === null) {
+        throw new HttpError(422, 'Gli obiettivi sono per lo staff del negozio.', ['field' => 'user_id']);
+    }
+    $money = str_ends_with($measure, '_cents');
+    $threshold = $money ? (bx_imp_cents((string) ($body['threshold'] ?? '')) ?? 0) : (int) round((float) str_replace(',', '.', (string) ($body['threshold'] ?? '0')));
+    if ($threshold <= 0) {
+        throw new HttpError(422, 'Indica quanto bisogna raggiungere.', ['field' => 'threshold']);
+    }
+    $from = (string) ($body['from'] ?? '');
+    $to = (string) ($body['to'] ?? '');
+    foreach ([$from, $to] as $d) {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) || strtotime($d) === false) {
+            throw new HttpError(422, 'Indica il periodo con le date di inizio e fine.', ['field' => 'period']);
+        }
+    }
+    if ($to < $from) {
+        throw new HttpError(422, 'La fine del periodo viene prima dell’inizio.', ['field' => 'period']);
+    }
+    $bonus = (string) business_text($body, 'bonus', 120, false);
+    if ($bonus === '') {
+        throw new HttpError(422, 'Scrivi il bonus (per esempio “Buono da 50 €”).', ['field' => 'bonus']);
+    }
+    $id = bx_id();
+    run('INSERT INTO biz_team_targets (id, shop_id, user_id, measure, threshold, day_from, day_to, bonus, note, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$id, $shop['id'], $userId, $measure, $threshold, $from, $to, $bonus, business_text($body, 'note', 300, false) ?: null, $owner['id'], time()]);
+    return bx_team_targets_out($shop['id'], null, time(), $id)[0];
+}
+
+/**
+ * Targets with their progress. $userId: what that person sees (their own and
+ * the team's targets, their own progress); null: what the owner sees (each
+ * person's progress). $only: one target.
+ */
+function bx_team_targets_out(string $shopId, ?string $userId, ?int $now = null, ?string $only = null): array
+{
+    $now ??= time();
+    $zone = bx_team_zone();
+    $staff = array_column(rows("SELECT user_id FROM biz_members WHERE shop_id = ? AND role = 'staff' ORDER BY created_at", [$shopId]), 'user_id');
+    $where = 'shop_id = ?';
+    $params = [$shopId];
+    if ($userId !== null) {
+        $where .= ' AND (user_id IS NULL OR user_id = ?)';
+        $params[] = $userId;
+    }
+    if ($only !== null) {
+        $where .= ' AND id = ?';
+        $params[] = $only;
+    }
+    $out = [];
+    foreach (rows("SELECT * FROM biz_team_targets WHERE $where ORDER BY day_to DESC, created_at DESC LIMIT 100", $params) as $t) {
+        $from = (new DateTimeImmutable($t['day_from'], $zone))->getTimestamp();
+        $to = (new DateTimeImmutable($t['day_to'], $zone))->modify('+1 day')->getTimestamp();
+        $people = $userId !== null ? [$userId] : ($t['user_id'] !== null ? [$t['user_id']] : $staff);
+        $given = array_column(rows('SELECT user_id, given_at FROM biz_team_target_bonuses WHERE target_id = ?', [$t['id']]), 'given_at', 'user_id');
+        $progress = [];
+        foreach ($people as $person) {
+            $value = bx_team_figures($shopId, $person, $from, min($to, $now + 1))[$t['measure']] ?? 0;
+            $progress[] = ['user_id' => $person, 'value' => $value ?? 0, 'reached' => ($value ?? 0) >= (int) $t['threshold'],
+                'bonus_given_at' => isset($given[$person]) ? (int) $given[$person] : null];
+        }
+        $out[] = [
+            'id' => $t['id'], 'user_id' => $t['user_id'], 'measure' => $t['measure'], 'measure_name' => BX_TEAM_TARGET_MEASURES[$t['measure']]['name'] ?? $t['measure'],
+            'unit' => BX_TEAM_TARGET_MEASURES[$t['measure']]['unit'] ?? '', 'threshold' => (int) $t['threshold'],
+            'from' => $t['day_from'], 'to' => $t['day_to'], 'bonus' => $t['bonus'], 'note' => $t['note'],
+            'state' => $now < $from ? 'futuro' : ($now >= $to ? 'chiuso' : 'in_corso'),
+            'progress' => $progress,
+        ];
+    }
+    return $out;
+}
+
+/** The owner notes that a bonus was given (or takes the note back). */
+function bx_team_target_bonus(array $shop, array $owner, string $targetId, string $userId, bool $given): array
+{
+    $t = row('SELECT * FROM biz_team_targets WHERE id = ? AND shop_id = ?', [$targetId, $shop['id']]) ?? throw new HttpError(404, 'Obiettivo non trovato.');
+    if ($t['user_id'] !== null && $t['user_id'] !== $userId) {
+        throw new HttpError(422, 'Questo obiettivo è di un’altra persona.', ['field' => 'user_id']);
+    }
+    if ($given) {
+        run('INSERT INTO biz_team_target_bonuses (target_id, user_id, given_at, given_by) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING',
+            [$targetId, $userId, time(), $owner['id']]);
+    } else {
+        run('DELETE FROM biz_team_target_bonuses WHERE target_id = ? AND user_id = ?', [$targetId, $userId]);
+    }
+    return bx_team_targets_out($shop['id'], null, time(), $targetId)[0];
 }
 
 // ---------------------------------------------------------------- routes
@@ -745,6 +890,20 @@ function bx_team_route(string $method, string $p): bool
         [, $shop] = business_member(true);
         run('UPDATE biz_team_calls SET seen_at = COALESCE(seen_at, ?) WHERE id = ? AND shop_id = ?', [time(), $m[1], $shop['id']]);
         json_answer(204);
+    }
+    if ($is('POST', '/team/targets')) {
+        [$owner, $shop] = business_member(true);
+        json_answer(201, bx_team_add_target($shop, $owner, json_body()));
+    }
+    if ($is('DELETE', "/team/targets/$id")) {
+        [, $shop] = business_member(true);
+        run('DELETE FROM biz_team_targets WHERE id = ? AND shop_id = ?', [$m[1], $shop['id']]);
+        json_answer(204);
+    }
+    if ($is('POST', "/team/targets/$id/bonus")) {
+        [$owner, $shop] = business_member(true);
+        $body = json_body();
+        json_answer(200, bx_team_target_bonus($shop, $owner, $m[1], (string) ($body['user_id'] ?? ''), (bool) ($body['given'] ?? true)));
     }
     if ($is('PUT', '/team/settings')) {
         [, $shop] = business_member(true);

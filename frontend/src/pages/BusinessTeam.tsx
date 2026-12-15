@@ -9,7 +9,10 @@ import { useBusinessStrings } from '../businessStrings'
 import { AvatarEditor, AvatarFigure, BadgeClip, ShopMap, TeamFormation, type Scene } from '../components/TeamAvatar'
 import {
   addOvertime,
+  addTarget,
   addTask,
+  deleteTarget,
+  targetBonus,
   callBoss,
   saveAvatar,
   deleteTask,
@@ -30,6 +33,8 @@ import {
   type TeamFigures,
   type TeamMe,
   type TeamOverview,
+  type TargetMeasure,
+  type TeamTarget,
 } from '../businessTeam'
 
 const it = {
@@ -41,7 +46,15 @@ const it = {
   agendaEmpty: 'Niente in agenda oggi.',
   extra: 'extra per il capo',
   monthTitle: 'I miei numeri del mese',
-  badgesTitle: 'I miei badge',
+  badgesTitle: 'Il mio medagliere',
+  badgesPrivate: (have: number, of: number) => `${have} badge su ${of} · lo vedi solo tu: non il titolare, non i colleghi.`,
+  targetsTitle: 'I miei obiettivi',
+  targetsEmpty: 'Nessun obiettivo per ora: li fissa il titolare, con il loro bonus.',
+  targetOf: (v: string, t: string) => `${v} su ${t}`,
+  targetReached: 'Raggiunto',
+  bonusGiven: 'Bonus dato',
+  targetState: { futuro: 'Inizia il', in_corso: 'Fino al', chiuso: 'Chiuso il' } as Record<string, string>,
+  team: 'Tutto lo staff',
   badgesEmpty: 'Ancora nessun badge: il primo arriva a 100 carte scansionate.',
   newBadge: (names: string) => `Nuovo badge: ${names}!`,
   ok: 'Ok',
@@ -108,7 +121,21 @@ const it = {
   shopIdle: 'Il negozio è fermo da mezz’ora: nessuna carta scansionata.',
   shopBusy: (n: number) => `Ultima mezz’ora: ${n} carte scansionate in negozio.`,
   privacy:
-    'Ogni persona vede i propri numeri; tu vedi quelli di tutti. I numeri vengono dal lavoro fatto nell’app (scansioni, vendite, spedizioni, giorni in negozio). Informa il tuo staff di come li usi.',
+    'Ogni persona vede i propri numeri e il proprio medagliere; tu vedi i numeri di tutti e gli obiettivi, non i badge. I numeri vengono dal lavoro fatto nell’app (scansioni, vendite, spedizioni, giorni in negozio). Informa il tuo staff di come li usi (c’è un modello di informativa).',
+  targets: 'Obiettivi e bonus',
+  targetsHint: 'Fissi tu quando e come: chi, che cosa conta, quanto, in che periodo e quale bonus. La persona vede il suo obiettivo e a che punto è.',
+  targetWho: 'Per chi',
+  targetMeasure: 'Che cosa conta',
+  targetThreshold: 'Quanto',
+  targetFrom: 'Dal',
+  targetTo: 'Al',
+  targetBonus: 'Bonus',
+  targetBonusHint: 'Buono da 50 €, mezza giornata libera…',
+  addTarget: 'Aggiungi obiettivo',
+  targetsNone: 'Nessun obiettivo.',
+  giveBonus: 'Segna bonus dato',
+  undoBonus: 'Annulla',
+  medalsPrivate: 'Il medagliere di questa persona lo vede solo lei.',
   error: 'Qualcosa non è andato: riprova.',
   talk: 'Parla col capo',
   you: 'Tu',
@@ -119,9 +146,7 @@ const it = {
   since: 'Nel negozio dal',
   lastDay: 'Ultimo giorno in negozio',
   role: 'Ruolo',
-  palmares: 'Palmarès',
-  palmaresCount: (have: number, of: number) => `${have} badge su ${of}`,
-  palmaresEmpty: 'Ancora nessun badge.',
+  personTargets: 'Obiettivi',
   allTime: 'Da sempre',
   year: 'Quest’anno',
   cards: 'Cartellini ricevuti',
@@ -137,7 +162,15 @@ const en: typeof it = {
   agendaEmpty: 'Nothing on the agenda today.',
   extra: 'extra for the boss',
   monthTitle: 'My month',
-  badgesTitle: 'My badges',
+  badgesTitle: 'My trophy case',
+  badgesPrivate: (have: number, of: number) => `${have} of ${of} badges · only you see it: not the owner, not your colleagues.`,
+  targetsTitle: 'My targets',
+  targetsEmpty: 'No target for now: the owner sets them, with their bonus.',
+  targetOf: (v: string, t: string) => `${v} of ${t}`,
+  targetReached: 'Reached',
+  bonusGiven: 'Bonus given',
+  targetState: { futuro: 'Starts on', in_corso: 'Until', chiuso: 'Closed on' } as Record<string, string>,
+  team: 'All the staff',
   badgesEmpty: 'No badge yet: the first comes at 100 cards scanned.',
   newBadge: (names: string) => `New badge: ${names}!`,
   ok: 'OK',
@@ -204,7 +237,21 @@ const en: typeof it = {
   shopIdle: 'The shop has been still for half an hour: no card scanned.',
   shopBusy: (n: number) => `Last half hour: ${n} cards scanned in the shop.`,
   privacy:
-    'Everyone sees their own figures; you see everybody’s. They come from the work done in the app (scans, sales, shipments, days in the shop). Tell your staff how you use them.',
+    'Everyone sees their own figures and their own trophy case; you see everybody’s figures and the targets, not the badges. Figures come from the work done in the app (scans, sales, shipments, days in the shop). Tell your staff how you use them (there is a notice template).',
+  targets: 'Targets and bonuses',
+  targetsHint: 'You set them when and how you like: who, what counts, how much, in which period and which bonus. The person sees their target and how far they are.',
+  targetWho: 'For',
+  targetMeasure: 'What counts',
+  targetThreshold: 'How much',
+  targetFrom: 'From',
+  targetTo: 'To',
+  targetBonus: 'Bonus',
+  targetBonusHint: '€50 voucher, half a day off…',
+  addTarget: 'Add target',
+  targetsNone: 'No target.',
+  giveBonus: 'Mark bonus given',
+  undoBonus: 'Undo',
+  medalsPrivate: 'Only this person sees their trophy case.',
   error: 'Something went wrong: try again.',
   talk: 'Talk to the boss',
   you: 'You',
@@ -215,9 +262,7 @@ const en: typeof it = {
   since: 'In the shop since',
   lastDay: 'Last day in the shop',
   role: 'Role',
-  palmares: 'Trophy case',
-  palmaresCount: (have: number, of: number) => `${have} of ${of} badges`,
-  palmaresEmpty: 'No badge yet.',
+  personTargets: 'Targets',
   allTime: 'All time',
   year: 'This year',
   cards: 'Cards received',
@@ -399,7 +444,11 @@ export function StaffDesk({ shop }: { shop: Shop }) {
         ))}
       </dl>
 
+      <h3>{s.targetsTitle}</h3>
+      {me.targets.length === 0 ? <p className="small muted">{s.targetsEmpty}</p> : <TargetList targets={me.targets} />}
+
       <h3>{s.badgesTitle}</h3>
+      <p className="small muted">{s.badgesPrivate(me.badges.length, me.badges_possible)}</p>
       {me.badges.length === 0 ? (
         <p className="small muted">{s.badgesEmpty}</p>
       ) : (
@@ -450,7 +499,7 @@ export function StaffDesk({ shop }: { shop: Shop }) {
 
 // ---------------------------------------------------------------- the owner's Team panel
 
-/** The owner's card of one person: avatar, who they are in the shop, palmarès, figures. */
+/** The owner's card of one person: avatar, who they are in the shop, targets, figures (not their trophy case). */
 function MemberCardView({ userId, onClose }: { userId: string; onClose: () => void }) {
   const { s, lang } = useTeamStrings()
   const [card, setCard] = useState<MemberCard | null>(null)
@@ -467,7 +516,7 @@ function MemberCardView({ userId, onClose }: { userId: string; onClose: () => vo
   return (
     <section className="member-card" aria-labelledby="member-card-title">
       <div className="member-card-head">
-        <AvatarFigure avatar={card.avatar} scene={card.badges.length > 0 && !card.red_until ? 'cheer' : 'idle'} size={110} title={card.email} />
+        <AvatarFigure avatar={card.avatar} scene={card.targets.some((t) => t.progress[0]?.reached) && !card.red_until ? 'cheer' : 'idle'} size={110} title={card.email} />
         <div>
           <h3 id="member-card-title">{s.cardTitle(card.staff_no)}</h3>
           <dl className="member-card-facts">
@@ -483,24 +532,9 @@ function MemberCardView({ userId, onClose }: { userId: string; onClose: () => vo
           {s.close}
         </button>
       </div>
-      <h4>
-        🏆 {s.palmares} <span className="small muted">({s.palmaresCount(card.badges.length, card.badges_possible)})</span>
-      </h4>
-      {card.badges.length === 0 ? (
-        <p className="small muted">{s.palmaresEmpty}</p>
-      ) : (
-        <ul className="palmares">
-          {card.badges.map((badge) => (
-            <li key={badge.id} className={badge.ironic ? 'ironic' : undefined}>
-              <span className="palmares-medal" aria-hidden="true">★</span>
-              <span>
-                <strong>{badge.name}</strong>
-                <span className="small muted"> · {badge.text} · {date(badge.earned_at)}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h4>🎯 {s.personTargets}</h4>
+      {card.targets.length === 0 ? <p className="small muted">{s.targetsNone}</p> : <TargetList targets={card.targets} />}
+      <p className="small muted">🔒 {s.medalsPrivate}</p>
       <div className="member-card-figures">
         {([['all_time', s.allTime], ['this_year', s.year]] as const).map(([key, title]) => (
           <div key={key}>
@@ -625,7 +659,7 @@ export function TeamPanel({ shop }: { shop: Shop }) {
           avatar: m.avatar,
           label: `n. ${m.staff_no}${m.role === 'owner' ? ` · ${s.owner}` : ''}`,
           owner: m.role === 'owner',
-          badges: m.badges,
+          cheer: team.targets.some((t) => t.progress.some((p) => p.user_id === m.user_id && p.reached)),
           red: m.red_until !== null,
         }))}
       />
@@ -673,7 +707,6 @@ export function TeamPanel({ shop }: { shop: Shop }) {
               {(['cards', 'cards_per_hour', 'margin_cents', 'shipments', 'days', 'overtime_minutes'] as (keyof TeamFigures)[]).map((key) => (
                 <th key={key}>{s.figures[key as keyof typeof s.figures]}</th>
               ))}
-              <th>Badge</th>
               <th />
             </tr>
           </thead>
@@ -691,7 +724,6 @@ export function TeamPanel({ shop }: { shop: Shop }) {
                 {(['cards', 'cards_per_hour', 'margin_cents', 'shipments', 'days', 'overtime_minutes'] as (keyof TeamFigures)[]).map((key) => (
                   <td key={key}>{figureValue(key, member.figures, lang)}</td>
                 ))}
-                <td>{member.badges}</td>
                 <td className="team-row-actions">
                   {member.role === 'staff' && (
                     <>
@@ -791,6 +823,8 @@ export function TeamPanel({ shop }: { shop: Shop }) {
         </>
       )}
 
+      <TargetsBox team={team} name={name} onChanged={load} />
+
       <label className="team-check">
         <input type="checkbox" checked={team.ironic_badges} onChange={(event) => void act(() => setIronicBadges(event.target.checked))} /> {s.ironic}
       </label>
@@ -798,5 +832,113 @@ export function TeamPanel({ shop }: { shop: Shop }) {
       {notice && <p className="small" role="status">{notice}</p>}
       {error && <p className="error">{error}</p>}
     </section>
+  )
+}
+
+/** Targets with their bonus and progress. One person: their own bar; the owner: one bar per person. */
+function TargetList({ targets, name, onBonus }: {
+  targets: TeamTarget[]
+  name?: (userId: string) => string
+  onBonus?: (t: TeamTarget, userId: string, given: boolean) => void
+}) {
+  const { s, lang } = useTeamStrings()
+  const bare = (t: TeamTarget, v: number) => (t.measure.endsWith('_cents') ? euro(v, lang) : v.toLocaleString(lang === 'en' ? 'en-GB' : 'it-IT'))
+  const show = (t: TeamTarget, v: number) => (t.measure.endsWith('_cents') ? euro(v, lang) : `${bare(t, v)} ${t.unit}`)
+  const day = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString(lang === 'en' ? 'en-GB' : 'it-IT', { day: 'numeric', month: 'short' })
+  return (
+    <ul className="team-targets">
+      {targets.map((t) => (
+        <li key={t.id} className={`team-target team-target-${t.state}`}>
+          <div className="team-target-head">
+            <strong>{t.measure_name}: {show(t, t.threshold)}</strong>
+            <span className="team-target-bonus">🎁 {t.bonus}</span>
+          </div>
+          <p className="small muted">
+            {day(t.from)} – {day(t.to)} · {s.targetState[t.state]} {day(t.state === 'futuro' ? t.from : t.to)}
+            {name && <> · {t.user_id ? name(t.user_id) : s.team}</>}
+            {t.note && <> · {t.note}</>}
+          </p>
+          {t.progress.map((p) => (
+            <div key={p.user_id} className="team-target-row">
+              {name && t.progress.length > 1 && <span className="team-target-who">{name(p.user_id)}</span>}
+              <span className="team-target-bar" role="img" aria-label={s.targetOf(bare(t, p.value), show(t, t.threshold))}>
+                <span style={{ width: `${Math.min(100, Math.round((p.value / t.threshold) * 100))}%` }} className={p.reached ? 'done' : undefined} />
+              </span>
+              <span className="small">{s.targetOf(bare(t, p.value), show(t, t.threshold))}</span>
+              {p.reached && <span className="badge team-reached">{p.bonus_given_at ? s.bonusGiven : s.targetReached}</span>}
+              {onBonus && p.reached && (
+                <button type="button" className="text-button small" onClick={() => onBonus(t, p.user_id, !p.bonus_given_at)}>
+                  {p.bonus_given_at ? s.undoBonus : s.giveBonus}
+                </button>
+              )}
+            </div>
+          ))}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The owner's targets: the form and the list with everybody's progress. */
+function TargetsBox({ team, name, onChanged }: { team: TeamOverview; name: (userId: string) => string; onChanged: () => void }) {
+  const { s } = useTeamStrings()
+  const today = todayInItaly()
+  const end = new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)
+  const monthEnd = `${today.slice(0, 7)}-${String(end.getDate()).padStart(2, '0')}`
+  const [form, setForm] = useState({ who: '', measure: 'cards' as TargetMeasure, threshold: '', from: today.slice(0, 8) + '01', to: monthEnd, bonus: '' })
+  const [error, setError] = useState<string | null>(null)
+  const staff = team.members.filter((m) => m.role === 'staff')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    try {
+      await addTarget({ user_id: form.who || null, measure: form.measure, threshold: form.threshold, from: form.from, to: form.to, bonus: form.bonus })
+      setForm({ ...form, threshold: '', bonus: '' })
+      setError(null)
+      onChanged()
+    } catch (err) {
+      setError((err as { message?: string }).message ?? s.error)
+    }
+  }
+  return (
+    <>
+      <h3>🎯 {s.targets}</h3>
+      <p className="small muted">{s.targetsHint}</p>
+      <form className="team-target-form" onSubmit={submit}>
+        <label className="biz-field">{s.targetWho}
+          <select value={form.who} onChange={(e) => setForm({ ...form, who: e.target.value })}>
+            <option value="">{s.team}</option>
+            {staff.map((m) => <option key={m.user_id} value={m.user_id}>{name(m.user_id)}</option>)}
+          </select>
+        </label>
+        <label className="biz-field">{s.targetMeasure}
+          <select value={form.measure} onChange={(e) => setForm({ ...form, measure: e.target.value as TargetMeasure })}>
+            {(Object.keys(team.target_measures) as TargetMeasure[]).map((k) => <option key={k} value={k}>{team.target_measures[k].name}</option>)}
+          </select>
+        </label>
+        <label className="biz-field">{s.targetThreshold} ({team.target_measures[form.measure]?.unit})
+          <input required inputMode="decimal" value={form.threshold} onChange={(e) => setForm({ ...form, threshold: e.target.value })} />
+        </label>
+        <label className="biz-field">{s.targetFrom}<input type="date" required value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} /></label>
+        <label className="biz-field">{s.targetTo}<input type="date" required value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} /></label>
+        <label className="biz-field grow">{s.targetBonus}
+          <input required maxLength={120} placeholder={s.targetBonusHint} value={form.bonus} onChange={(e) => setForm({ ...form, bonus: e.target.value })} />
+        </label>
+        <button type="submit" className="button small">{s.addTarget}</button>
+      </form>
+      {error && <p className="error">{error}</p>}
+      {team.targets.length === 0 ? <p className="small muted">{s.targetsNone}</p> : (
+        <TargetList targets={team.targets} name={name}
+          onBonus={(t, userId, given) => { void targetBonus(t.id, userId, given).then(onChanged).catch(() => setError(s.error)) }} />
+      )}
+      {team.targets.length > 0 && (
+        <p className="small">
+          {team.targets.map((t) => (
+            <button key={t.id} type="button" className="text-button small" onClick={() => { void deleteTarget(t.id).then(onChanged) }}>
+              {s.remove} “{t.bonus}”
+            </button>
+          ))}
+        </p>
+      )}
+    </>
   )
 }

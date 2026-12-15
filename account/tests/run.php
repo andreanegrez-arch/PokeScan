@@ -753,14 +753,33 @@ test('team: avatars made per person, saved and checked; notifications counted', 
     ok($o['calls'] >= 1, 'owner: calls');
 });
 
-test('team: the owner sees the card of a person with avatar and palmarès', function () use ($teamShop, $clerk) {
+test('team: the owner sees the card of a person, but not their trophy case', function () use ($teamShop, $clerk) {
     $card = bx_team_member_card($teamShop, $clerk['id']);
     eq(['commessa@esempio.test', 'staff', 2], [$card['email'], $card['role'], $card['staff_no']], 'who');
     eq(bx_team_avatar_of($teamShop['id'], $clerk['id']), $card['avatar'], 'avatar');
-    $ids = array_column($card['badges'], 'id');
-    ok(in_array('scan_100', $ids, true) && in_array('extra_1', $ids, true), 'palmarès');
-    ok($card['all_time']['cards'] >= 120 && $card['badges_possible'] >= 12, 'figures and badges in reach');
+    ok(!array_key_exists('badges', $card), 'the badges are the person\'s own');
+    ok($card['all_time']['cards'] >= 120, 'figures');
+    ok(!array_key_exists('badges', bx_team_overview($teamShop, substr(bx_team_today(), 0, 7))['members'][1] ?? []), 'not in the team list either');
     fails(404, fn () => bx_team_member_card($teamShop, 'sconosciuto00000000'), 'not in the shop');
+});
+
+test('team: targets with a bonus, set by the owner, seen with their progress by the person', function () use ($teamShop, $boss, $clerk, $teamNow) {
+    $day = bx_team_today($teamNow);
+    $month = substr($day, 0, 7);
+    $t = bx_team_add_target($teamShop, $boss, ['user_id' => $clerk['id'], 'measure' => 'cards', 'threshold' => 100,
+        'from' => "$month-01", 'to' => date('Y-m-t', strtotime("$month-01")), 'bonus' => 'Buono da 50 €']);
+    $team = bx_team_add_target($teamShop, $boss, ['measure' => 'revenue_cents', 'threshold' => '1.000,00',
+        'from' => "$month-01", 'to' => date('Y-m-t', strtotime("$month-01")), 'bonus' => 'Cena di squadra']);
+    eq(100000, $team['threshold'], 'euro read as cents');
+    $mine = bx_team_me($teamShop, $clerk, 'staff', $teamNow)['targets'];
+    eq(2, count($mine), 'the person sees their target and the team\'s');
+    $cards = array_values(array_filter($mine, fn ($x) => $x['id'] === $t['id']))[0];
+    eq([true, 1], [$cards['progress'][0]['reached'], count($cards['progress'])], 'reached, only their own progress');
+    $given = bx_team_target_bonus($teamShop, $boss, $t['id'], $clerk['id'], true);
+    ok($given['progress'][0]['bonus_given_at'] !== null, 'bonus noted as given');
+    fails(422, fn () => bx_team_add_target($teamShop, $boss, ['measure' => 'cards', 'threshold' => 10, 'from' => "$month-10", 'to' => "$month-01", 'bonus' => 'x']), 'period backwards');
+    fails(422, fn () => bx_team_add_target($teamShop, $boss, ['user_id' => $boss['id'], 'measure' => 'cards', 'threshold' => 10, 'from' => "$month-01", 'to' => "$month-02", 'bonus' => 'x']), 'not for the owner');
+    fails(422, fn () => bx_team_add_target($teamShop, $boss, ['measure' => 'cards', 'threshold' => 10, 'from' => "$month-01", 'to' => "$month-02", 'bonus' => '']), 'a bonus is needed');
 });
 
 test('team: shipping an order records who shipped it', function () use ($teamShop, $clerk) {

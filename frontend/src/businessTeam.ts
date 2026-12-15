@@ -38,8 +38,11 @@ export type TeamMe = {
   agenda: TeamTask[]
   alerts: TeamAlert[]
   red_until: number | null
+  /** The trophy case: seen only by the person. */
   badges: TeamBadge[]
+  badges_possible: number
   new_badges: string[]
+  targets: TeamTarget[]
   topics: Record<CallTopic, string>
   ironic_badges: boolean
   avatar: Avatar
@@ -58,9 +61,25 @@ export type TeamMember = {
   staff_no: number
   figures: TeamFigures
   red_until: number | null
-  badges: number
   last_day: string | null
   avatar: Avatar
+}
+
+export type TargetMeasure = 'cards' | 'revenue_cents' | 'margin_cents' | 'orders' | 'shipments' | 'tasks_done' | 'cards_per_hour' | 'days'
+/** A target with its bonus, set by the owner; progress per person (for the person: only their own). */
+export type TeamTarget = {
+  id: string
+  user_id: string | null
+  measure: TargetMeasure
+  measure_name: string
+  unit: string
+  threshold: number
+  from: string
+  to: string
+  bonus: string
+  note: string | null
+  state: 'futuro' | 'in_corso' | 'chiuso'
+  progress: { user_id: string; value: number; reached: boolean; bonus_given_at: number | null }[]
 }
 
 export type TeamCall = { id: string; user_id: string; topic: CallTopic; topic_name: string; message: string | null; created_at: number; seen: boolean }
@@ -71,8 +90,9 @@ export type TeamOverview = {
   rankings: Record<RankedMeasure, { user_id: string; value: number }[]>
   calls: TeamCall[]
   agenda: TeamTask[]
-  badges: { id: string; name: string; text: string; ironic: boolean }[]
   ironic_badges: boolean
+  targets: TeamTarget[]
+  target_measures: Record<TargetMeasure, { name: string; unit: string }>
   shop_recent_scans: number
   avatar_parts: Record<keyof Avatar, string[]>
 }
@@ -95,8 +115,7 @@ export type MemberCard = {
   since: number
   last_day: string | null
   avatar: Avatar
-  badges: TeamBadge[]
-  badges_possible: number
+  targets: TeamTarget[]
   all_time: TeamFigures
   this_year: TeamFigures
   red_until: number | null
@@ -112,6 +131,11 @@ export const deleteTask = (id: string) => request<void>('DELETE', `/business/tea
 export const addOvertime = (userId: string, day: string, minutes: number, note: string) =>
   request<void>('POST', '/business/team/overtime', { user_id: userId, day, minutes, note })
 export const seenCall = (id: string) => request<void>('POST', `/business/team/calls/${id}/seen`)
+export const addTarget = (t: { user_id: string | null; measure: TargetMeasure; threshold: string; from: string; to: string; bonus: string; note?: string }) =>
+  request<TeamTarget>('POST', '/business/team/targets', t)
+export const deleteTarget = (id: string) => request<void>('DELETE', `/business/team/targets/${id}`)
+export const targetBonus = (id: string, userId: string, given: boolean) =>
+  request<TeamTarget>('POST', `/business/team/targets/${id}/bonus`, { user_id: userId, given })
 export const setIronicBadges = (on: boolean) => request<{ ironic_badges: boolean }>('PUT', '/business/team/settings', { ironic_badges: on })
 
 /** Today in Italy, as the server counts days (YYYY-MM-DD). */
