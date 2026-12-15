@@ -10,6 +10,11 @@
 //              GET      /products/{id}/moves           its ledger
 //              GET      /purchases                     purchases (which sessions are already in stock)
 //              POST     /sessions/{id}/purchase        {total, seller_name, seller_kind, ...} session -> stock
+// Import       GET      /imports                       recent imports of the inventory              (owner, Pro; biz/import.php)
+//              POST     /imports                       {file_name, content (base64) | text, options} -> preview
+//              GET|PUT  /imports/{id}                  preview | {sheet, header_row, mapping, options, filter}
+//              POST     /imports/{id}/confirm          loads the next chunk; call again until finished
+//              POST     /imports/{id}/undo             takes back what the import loaded
 // Sales        GET      /orders?status=&channel=&q=
 //              POST     /orders                        counter sale or a manual order
 //              GET      /orders/{id}
@@ -61,6 +66,7 @@ require __DIR__ . '/support.php';
 require __DIR__ . '/team.php';
 require __DIR__ . '/cardtrader.php';
 require __DIR__ . '/overview.php';
+require __DIR__ . '/import.php';
 
 function bx_ops_migrate(PDO $db): void
 {
@@ -71,13 +77,14 @@ function bx_ops_migrate(PDO $db): void
     bx_support_migrate($db);
     bx_team_migrate($db);
     bx_ct_migrate($db);
+    bx_import_migrate($db);
 }
 
 /** What each plan unlocks besides the limits in business_plans(). */
 function bx_plan_features(string $plan): array
 {
     $free = ['magazzino', 'vendite', 'ordini', 'help', 'social_bozze', 'simulazione'];
-    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'cardtrader', 'social_pubblica', 'piano_comunicazione']) : $free;
+    return $plan === 'pro' ? array_merge($free, ['gestionale', 'ebay', 'cardmarket', 'cardtrader', 'social_pubblica', 'piano_comunicazione', 'import_inventario']) : $free;
 }
 
 function bx_require(array $shop, string $feature): void
@@ -160,6 +167,28 @@ function route_business_ops(string $method, string $path): bool
     }
 
     // Stock
+    if (str_starts_with($p, '/imports')) {
+        [$user, $shop] = business_member(true);
+        bx_require($shop, 'import_inventario');
+        if ($is('GET', '/imports')) {
+            json_answer(200, ['imports' => bx_import_list($shop)]);
+        }
+        if ($is('POST', '/imports')) {
+            json_answer(201, bx_import_create($shop, $user, json_body()));
+        }
+        if ($is('GET', "/imports/$id")) {
+            json_answer(200, bx_import_out(bx_import_get($shop, $m[1]), null, null, (string) ($_GET['filter'] ?? 'tutte')));
+        }
+        if ($is('PUT', "/imports/$id")) {
+            json_answer(200, bx_import_update($shop, $m[1], json_body()));
+        }
+        if ($is('POST', "/imports/$id/confirm")) {
+            bx_answer(200, bx_import_confirm($shop, $user, $m[1]), $shop['id']);
+        }
+        if ($is('POST', "/imports/$id/undo")) {
+            bx_answer(200, bx_import_undo($shop, $user, $m[1]), $shop['id']);
+        }
+    }
     if ($is('GET', '/overview')) {
         [, $shop] = business_member();
         json_answer(200, bx_overview($shop));

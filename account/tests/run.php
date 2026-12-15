@@ -660,6 +660,7 @@ test('team: the staff page marks the day, gives badges once, shows the agenda an
 test('team: cards and coffee from the owner; a red card keeps out of rankings and badges for 24 h', function () use ($teamShop, $boss, $clerk) {
     $yellow = bx_team_alert($teamShop, $boss, $clerk['id'], 'giallo', 'Ritardo');
     eq(null, $yellow['until_at'], 'yellow has no end');
+    run('UPDATE biz_team_alerts SET created_at = created_at - 1 WHERE id = ?', [$yellow['id']]);  // two alerts in the same second: keep their order
     $red = bx_team_alert($teamShop, $boss, $clerk['id'], 'rosso', '');
     ok($red['until_at'] >= time() + 24 * 3600 - 5, 'red lasts 24 h');
     fails(422, fn () => bx_team_alert($teamShop, $boss, $clerk['id'], 'viola', ''), 'unknown kind');
@@ -886,6 +887,162 @@ test('overview: stock, shipments in progress and closed, channels, what to watch
     eq([1, 1], [$o['closed_this_month']['delivered'], $o['closed_this_month']['cancelled']], 'closed');
     eq(['cardtrader', 'ebay'], array_column($o['channels'], 'channel'), 'channels');
     ok($o['to_watch'][0]['trouble'] && $o['to_watch'][1]['late'], 'problems first, then late');
+});
+
+// ---------------------------------------------------------------- inventory import (biz/import.php)
+require __DIR__ . '/xlsx.php';
+
+// A second set printed with the same total as Obsidian Flames, and Cardmarket ids.
+db()->exec("DELETE FROM card_translations WHERE card_id LIKE 'tsi-%'");
+db()->exec("DELETE FROM cards WHERE card_id LIKE 'tsi-%'");
+db()->exec("DELETE FROM set_translations WHERE set_id = 'tsi'");
+db()->exec("DELETE FROM sets WHERE set_id = 'tsi'");
+db()->exec("UPDATE sets SET official_count = 197 WHERE set_id = 'tst'");
+db()->exec("INSERT INTO set_translations (set_id, lang, name) VALUES ('tst', 'it', 'Ossidiana Infuocata') ON CONFLICT DO NOTHING");
+db()->exec("INSERT INTO sets (set_id, abbreviation, official_count, game) VALUES ('tsi', 'TSI', 197, 'pokemon')");
+db()->exec("INSERT INTO set_translations (set_id, lang, name) VALUES ('tsi', 'en', 'Test Island')");
+foreach ([['tsi-086', '086', 'Pidgey', 900086], ['tsi-200', '200', 'Mew ex', 900200]] as [$cid, $n, $name, $cm]) {
+    run("INSERT INTO cards (card_id, set_id, local_number, game, cardmarket_id) VALUES (?, 'tsi', ?, 'pokemon', ?)", [$cid, $n, $cm]);
+    run("INSERT INTO card_translations (card_id, lang, name) VALUES (?, 'en', ?)", [$cid, $name]);
+}
+run("UPDATE cards SET cardmarket_id = 900125 WHERE card_id = 'tst-125'");
+[$ishop, $iuser] = make_shop('import1');
+[$fshop] = make_shop('import2', 'free');
+
+test('import: numbers, prices, conditions and languages as files write them', function () {
+    eq([1250, 123456, 320, 4500, null, null], [bx_imp_cents('12,50'), bx_imp_cents('1.234,56 €'), bx_imp_cents('$3.20'), bx_imp_cents('45'), bx_imp_cents(''), bx_imp_cents('n.d.')], 'cents');
+    eq(['25', 'TG5', 'SWSH50', '125A'], [bx_imp_num('025'), bx_imp_num('TG05'), bx_imp_num('SWSH050'), bx_imp_num('125a')], 'numbers');
+    eq(['near_mint', 'light_played', 'excellent', 'good', 'poor', null], [bx_import_condition('NM', 'foglio'), bx_import_condition('LP', 'foglio'),
+        bx_import_condition('Lightly Played', 'tcgplayer'), bx_import_condition('Buona', 'foglio'), bx_import_condition('7', 'cardmarket'), bx_import_condition('boh', 'foglio')], 'conditions');
+    eq(['it', 'en', 'ja', 'it', null], [bx_import_lang('ITA'), bx_import_lang('1'), bx_import_lang('Giapponese'), bx_import_lang('Italiano'), bx_import_lang('Klingon')], 'languages');
+    eq([['199', '165'], ['TG12', 'TG30'], null], [bx_import_number_in('Charizard ex 199/165 MEW ITA'), bx_import_number_in('Pikachu TG12/TG30'), bx_import_number_in('Box Scarlatto')], 'number in text');
+});
+
+test('import: Business Pro only', function () use ($fshop) {
+    $e = fails(402, fn () => bx_require($fshop, 'import_inventario'), 'free shop');
+    eq('import_inventario', $e->extra['feature'] ?? null, 'feature named');
+});
+
+test('import: own spreadsheet (CSV ;, Windows-1252, title above) recognised without scanning', function () use ($ishop, $iuser) {
+    $csv = "Inventario negozio dicembre;;;;;;;\n"
+        . "Nome;Espansione;Numero;Quantità;Condizione;Lingua;Prezzo;Costo\n"
+        . "Charizard ex;OBF;125/197;2;NM;ITA;45,00;30,00\n"
+        . "Pikachu ex;Obsidian Flames;57;3;EX;Inglese;8,00;\n"
+        . "Gardevoir ex 086/197;;;1;;;12;6\n"
+        . "Box Scarlatto e Violetto;;;3;;;150;110\n"
+        . "Charizard ex;OBF;125;1;NM;ITA;45;34,5\n"
+        . "Pikachu;OBF;999;1;;;;\n"
+        . "Sprigatito;OBF;13;abc;;;;\n"
+        . "Sprigatito;OBF;13;0;;;;\n"
+        . "Charizard ex PSA 10;OBF;125;1;;;;\n";
+    $csv = str_replace(['Charizard ex PSA 10;OBF;125;1;;;;'], ['Charizard ex PSA 10;OBF;125;1;;;;'], mb_convert_encoding($csv, 'Windows-1252', 'UTF-8'));
+    $csv = str_replace("Nome;Espansione;Numero;Quantit\xE0;Condizione;Lingua;Prezzo;Costo", "Nome;Espansione;Numero;Quantit\xE0;Condizione;Lingua;Prezzo;Costo;Gradazione", $csv);
+    $csv = str_replace("Charizard ex PSA 10;OBF;125;1;;;;", "Charizard ex PSA 10;OBF;125;1;;;;;PSA 10", $csv);
+    $p = bx_import_create($ishop, $iuser, ['file_name' => 'magazzino.csv', 'content' => base64_encode($csv)]);
+    eq(['foglio', 2], [$p['format']['key'], $p['header_row']], 'format and row of titles');
+    $fields = array_column(array_filter($p['columns'], fn ($c) => $c['field'] !== null), 'field', 'title');
+    eq('qty', $fields['Quantità'] ?? null, 'Quantità read from Windows-1252');
+    $s = $p['summary'];
+    eq([9, 4, 0, 3, 2], [$s['rows'], $s['cards'], $s['doubtful'], $s['generic'], $s['skipped']], 'rows by status');
+    $byRow = array_column($p['rows'], null, 'row');
+    eq('tst-125', $byRow[3]['card']['card_id'] ?? null, 'set code + number with total');
+    eq('tst-057', $byRow[4]['card']['card_id'] ?? null, 'set name + number without zeros');
+    eq(['tst-086', 'set riconosciuto dal numero 086/197'], [$byRow[5]['card']['card_id'] ?? null, $byRow[5]['how']], 'number in the description, set chosen by name among two sets of 197');
+    ok(str_contains((string) $byRow[8]['problem'], 'non esiste nel set'), 'unknown number');
+    ok(str_contains((string) $byRow[11]['problem'], 'gradata'), 'graded apart');
+    eq(1, $s['merged_rows'], 'Charizard twice: one product');
+    eq(2 + 3 + 1 + 3 + 1 + 1 + 1, $s['copies'], 'copies of the rows that enter (Charizard rows added together)');
+    ok(in_array('saltata', array_column($s['problems'], 'code'), true), 'skipped rows listed');
+});
+
+test('import: confirm in chunks, opening stock with cost and price, idempotent; same file again flagged', function () use ($ishop, $iuser) {
+    $imp = row("SELECT id FROM biz_imports WHERE shop_id = ? ORDER BY created_at DESC LIMIT 1", [$ishop['id']]);
+    $r = bx_import_confirm($ishop, $iuser, $imp['id']);
+    ok($r['finished'], 'small file in one call');
+    $char = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-125' AND variant = 'normal' AND lang = 'it'", [$ishop['id']]);
+    eq([3, 3150, 4500], [(int) $char['qty_on_hand'], (int) $char['cost_cents'], (int) $char['price_cents']], 'Charizard: 2+1 copies, average cost of the rows, price');
+    $pika = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'tst-057'", [$ishop['id']]);
+    eq(['en', 'excellent', 3], [$pika['lang'], $pika['card_condition'], (int) $pika['qty_on_hand']], 'Pikachu');
+    $box = row("SELECT * FROM biz_products WHERE shop_id = ? AND name = 'Box Scarlatto e Violetto'", [$ishop['id']]);
+    ok($box !== null && $box['card_id'] === null && str_starts_with($box['sku'], 'GEN-'), 'generic product');
+    eq('carico_iniziale', row('SELECT kind FROM biz_moves WHERE product_id = ?', [$char['id']])['kind'], 'opening stock move');
+    fails(409, fn () => bx_import_confirm($ishop, $iuser, $imp['id']), 'confirm twice');
+    // A big file: several calls, each going on from where the last stopped.
+    $big = "Descrizione;Codice;Pezzi\n";
+    for ($i = 1; $i <= 1700; $i++) {
+        $big .= "Bustina promo $i;P$i;1\n";
+    }
+    $b = bx_import_create($ishop, $iuser, ['file_name' => 'grande.csv', 'text' => $big]);
+    $calls = 0;
+    do {
+        $r = bx_import_confirm($ishop, $iuser, $b['id']);
+        $calls++;
+    } while (!$r['finished']);
+    eq([3, 1700, 1700], [$calls, $r['done'], $r['tally']['loaded_copies']], 'three chunks, every product once');
+    eq(1700, (int) row("SELECT COUNT(*) AS n FROM biz_products WHERE shop_id = ? AND sku LIKE 'GEN-P%'", [$ishop['id']])['n'], 'products');
+});
+
+test('import: same file twice -> warned; "align to the file" does not double', function () use ($ishop, $iuser) {
+    $csv = "Nome;Set;Numero;Qta\nCharizard ex;OBF;125;3\n";
+    $a = bx_import_create($ishop, $iuser, ['file_name' => 'a.csv', 'text' => $csv]);
+    bx_import_confirm($ishop, $iuser, $a['id']);
+    $b = bx_import_create($ishop, $iuser, ['file_name' => 'a.csv', 'text' => $csv]);
+    ok(in_array('doppio', array_column($b['summary']['problems'], 'code'), true), 'already imported');
+    $b = bx_import_update($ishop, $b['id'], ['options' => ['mode' => 'allinea']]);
+    ok(!in_array('doppio', array_column($b['summary']['problems'], 'code'), true), 'align: no warning');
+    bx_import_confirm($ishop, $iuser, $b['id']);
+    $char = row("SELECT qty_on_hand FROM biz_products WHERE shop_id = ? AND sku LIKE 'POKEMON-OBF-125-IT-NM-N%'", [$ishop['id']]);
+    eq(3, (int) $char['qty_on_hand'], 'aligned to 3 (it was 3 + 3 = 6)');
+});
+
+test('import: Cardmarket stock file, TCGplayer scale, Excel with two sheets', function () use ($ishop, $iuser) {
+    $cm = "idArticle;idProduct;English Name;Local Name;Exp.;Price;Language;Condition;Foil?;Amount\n"
+        . "1;900200;Mew ex;Mew ex;TSI;20.00;5;EX;X;2\n1;900125;Charizard ex;Charizard ex;OBF;40.00;1;NM;;1\n";
+    $p = bx_import_create($ishop, $iuser, ['file_name' => 'stock.csv', 'text' => $cm]);
+    eq(['cardmarket', 2], [$p['format']['key'], $p['summary']['cards']], 'Cardmarket ids');
+    $mew = array_values(array_filter($p['rows'], fn ($r) => ($r['card']['card_id'] ?? '') === 'tsi-200'))[0];
+    eq(['it', 'excellent', 'reverse', 'id Cardmarket'], [$mew['lang'], $mew['condition'], $mew['variant'], $mew['how']], 'language number, condition, foil flag');
+
+    $tcg = "Product Line,Set Name,Product Name,Number,Condition,Total Quantity,Add to Quantity,TCG Marketplace Price\n"
+        . "Pokemon,Obsidian Flames,Pikachu ex,057/197,Lightly Played,4,0,\$7.50\n";
+    $t = bx_import_create($ishop, $iuser, ['file_name' => 'tcg.csv', 'text' => $tcg]);
+    eq(['tcgplayer', 'excellent', 4], [$t['format']['key'], $t['rows'][0]['condition'], $t['rows'][0]['qty']], 'US scale, total quantity');
+    $codes = array_column($t['summary']['problems'], 'code');
+    ok(in_array('scala', $codes, true) && in_array('valuta', $codes, true), 'scale and dollars flagged');
+
+    $xlsx = make_xlsx(['Note' => [['Leggimi'], ['Inventario aggiornato a mano']],
+        'Carte' => [['Carta', 'Set', 'N.', 'Pezzi', 'Prezzo'], ['Mew ex', 'Test Island', '200', 2, 19.9], ['Pidgey', 'TSI', '86', 5, 0.3]]]);
+    $x = bx_import_create($ishop, $iuser, ['file_name' => 'inventario.xlsx', 'content' => base64_encode($xlsx)]);
+    eq(['Carte', 2, 1], [$x['sheet'], $x['summary']['cards'], $x['header_row']], 'sheet with the titles chosen');
+    eq(['19.9', '0.3'], array_map(fn ($r) => (string) $r['price'], $x['rows']), 'numbers as written');
+    $x2 = bx_import_update($ishop, $x['id'], ['mapping' => ['name' => 0, 'qty' => 3]]);
+    eq([0, 2], [$x2['summary']['cards'], $x2['summary']['generic']], 'columns changed by hand: without set and number, generic');
+    fails(422, fn () => bx_import_update($ishop, $x['id'], ['mapping' => ['name' => 0, 'qty' => 0]]), 'one column, two meanings');
+    fails(422, fn () => bx_import_create($ishop, $iuser, ['file_name' => 'vecchio.xls', 'content' => base64_encode("\xD0\xCF\x11\xE0rest")]), 'old .xls');
+});
+
+test('import: from the gestionale -> not written back; undo takes back what is still there', function () use ($ishop, $iuser) {
+    run("INSERT INTO biz_connectors (id, shop_id, kind, label, host, port, dbname, username, secret, active, created_at, updated_at)
+         VALUES (?, ?, 'pgsql', 'Danea', 'esempio.test', 5432, 'x', 'x', 'x', 1, 0, 0)", [bx_id(), $ishop['id']]);
+    $csv = "Codice;Descrizione;Giacenza;Prezzo\nA1;Mew ex 200/197 TSI;4;18\nA2;Buste protettive;50;0,10\n";
+    $p = bx_import_create($ishop, $iuser, ['file_name' => 'articoli.csv', 'text' => $csv]);
+    eq('gestionale', $p['format']['key'], 'retail program export');
+    ok(in_array('gestionale', array_column($p['summary']['problems'], 'code'), true), 'warned about writing back');
+    $p = bx_import_update($ishop, $p['id'], ['options' => ['from_gestionale' => true]]);
+    eq([1, 1], [$p['summary']['cards'], $p['summary']['generic']], 'card read in the description; sleeves generic');
+    $before = (int) row('SELECT COUNT(*) AS n FROM biz_outbox WHERE shop_id = ?', [$ishop['id']])['n'];
+    bx_import_confirm($ishop, $iuser, $p['id']);
+    eq($before, (int) row('SELECT COUNT(*) AS n FROM biz_outbox WHERE shop_id = ?', [$ishop['id']])['n'], 'nothing queued for the gestionale');
+    $sleeves = row("SELECT * FROM biz_products WHERE shop_id = ? AND sku = 'GEN-A2'", [$ishop['id']]);
+    eq(50, (int) $sleeves['qty_on_hand'], 'their code kept as SKU');
+    run('DELETE FROM biz_connectors WHERE shop_id = ?', [$ishop['id']]);
+    // Two sleeves sold, then the import is undone.
+    bx_move($ishop['id'], $sleeves['id'], 'scarico_vendita', -2, []);
+    $u = bx_import_undo($ishop, $iuser, $p['id']);
+    eq([48 + 4, [['sku' => 'GEN-A2', 'copies' => 2]]], [$u['copies_taken_back'], $u['already_sold']], 'sold copies cannot come back');
+    eq(null, row("SELECT id FROM biz_products WHERE shop_id = ? AND card_id = 'tsi-200' AND lang = 'it' AND card_condition = 'near_mint' AND variant = 'normal'", [$ishop['id']]), 'product created by the import and untouched: deleted');
+    ok(row("SELECT id FROM biz_products WHERE id = ?", [$sleeves['id']]) !== null, 'product with a sale: kept');
+    eq('annullato', row('SELECT status FROM biz_imports WHERE id = ?', [$p['id']])['status'], 'status');
 });
 
 test('migrations run twice', function () {

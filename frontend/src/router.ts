@@ -32,6 +32,7 @@ export type Route =
   | { page: 'bizSocial' }
   | { page: 'bizInventory' }
   | { page: 'bizOverview' }
+  | { page: 'bizImport' }
   | { page: 'bizOrders'; id: string | null }
   | { page: 'bizHelp'; tab: string; order: string | null }
   | { page: 'missing' }
@@ -52,6 +53,7 @@ export const paths = {
   bizSocial: '/business/social',
   bizInventory: '/business/inventario',
   bizOverview: '/business/riepilogo',
+  bizImport: '/business/inventario/importa',
   bizOrders: (id?: string) => (id ? `/business/ordini?${new URLSearchParams({ id })}` : '/business/ordini'),
   bizHelp: (tab?: string, order?: string) => {
     const query = new URLSearchParams()
@@ -79,6 +81,7 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
   if (parts[0] === 'help' && parts.length === 1) return { page: 'help' }
   if (parts[0] === 'business' && parts.length === 1) return { page: 'business' }
+  if (parts[0] === 'business' && parts[1] === 'inventario' && parts[2] === 'importa' && parts.length === 3) return { page: 'bizImport' }
   if (parts[0] === 'business' && parts.length === 2) {
     const params = new URLSearchParams(query)
     switch (parts[1]) {

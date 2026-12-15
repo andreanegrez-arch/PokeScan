@@ -16,6 +16,7 @@ const BX_CHANNELS = ['banco', 'ebay', 'cardmarket', 'cardtrader', 'sito', 'altro
 const BX_ORDER_STATUSES = ['da_pagare', 'pagato', 'spedito', 'consegnato', 'annullato', 'rimborsato'];
 const BX_MOVE_KINDS = [
     'carico_acquisto',   // bought (a collection, a supplier)
+    'carico_iniziale',   // already in the shop before Cardoscope (imported inventory)
     'scarico_vendita',   // sold
     'storno_vendita',    // a paid order cancelled before shipping: back in stock
     'reso_cliente',      // returned by the customer and put back on sale
@@ -416,7 +417,7 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
         }
         $unitCost = (int) ($extra['unit_cost_cents'] ?? $product['cost_cents']);
         $cost = (int) $product['cost_cents'];
-        if ($kind === 'carico_acquisto') {
+        if ($kind === 'carico_acquisto' || $kind === 'carico_iniziale') {
             // Weighted average cost over what is on hand.
             $before = max(0, (int) $product['qty_on_hand']);
             $cost = $before + $qty > 0 ? (int) round(($before * $cost + $qty * $unitCost) / ($before + $qty)) : $unitCost;
@@ -435,10 +436,12 @@ function bx_move(string $shopId, string $productId, string $kind, int $qty, arra
             [$onHand, $cost, $qty > 0 ? $now : null, $now, $productId],
         );
         $move = row('SELECT * FROM biz_moves WHERE id = ?', [$id]);
-        bx_outbox_add($shopId, 'movimento', $id, [
-            'move' => bx_move_out($move, $product),
-            'product' => bx_product_out(row('SELECT * FROM biz_products WHERE id = ?', [$productId])),
-        ]);
+        if (empty($extra['no_outbox'])) {  // an inventory that came from the gestionale is not written back to it
+            bx_outbox_add($shopId, 'movimento', $id, [
+                'move' => bx_move_out($move, $product),
+                'product' => bx_product_out(row('SELECT * FROM biz_products WHERE id = ?', [$productId])),
+            ]);
+        }
         bx_channel_stock_changed($shopId, $productId);
         return [$move, true];
     });
@@ -485,10 +488,10 @@ function bx_product_out(array $p): array
 }
 
 /** Sets the list price and keeps its history (needed for the lowest price of the last 30 days). */
-function bx_set_price(string $shopId, string $productId, int $priceCents, ?int $at = null): array
+function bx_set_price(string $shopId, string $productId, int $priceCents, ?int $at = null, bool $outbox = true): array
 {
     $at ??= time();
-    return bx_tx(function () use ($shopId, $productId, $priceCents, $at) {
+    return bx_tx(function () use ($shopId, $productId, $priceCents, $at, $outbox) {
         $product = row('SELECT * FROM biz_products WHERE id = ? AND shop_id = ?', [$productId, $shopId]);
         if ($product === null) {
             throw new HttpError(404, 'Product not found.');
@@ -496,7 +499,9 @@ function bx_set_price(string $shopId, string $productId, int $priceCents, ?int $
         if ((int) ($product['price_cents'] ?? -1) !== $priceCents) {
             run('UPDATE biz_products SET price_cents = ?, updated_at = ? WHERE id = ?', [$priceCents, $at, $productId]);
             run('INSERT INTO biz_price_history (product_id, price_cents, valid_from) VALUES (?, ?, ?)', [$productId, $priceCents, $at]);
-            bx_outbox_add($shopId, 'articolo', $productId . '@' . $at, ['product' => bx_product_out(row('SELECT * FROM biz_products WHERE id = ?', [$productId]))]);
+            if ($outbox) {
+                bx_outbox_add($shopId, 'articolo', $productId . '@' . $at, ['product' => bx_product_out(row('SELECT * FROM biz_products WHERE id = ?', [$productId]))]);
+            }
             bx_channel_stock_changed($shopId, $productId);
         }
         return row('SELECT * FROM biz_products WHERE id = ?', [$productId]);

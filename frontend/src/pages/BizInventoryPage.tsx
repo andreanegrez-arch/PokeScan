@@ -2,17 +2,19 @@
 // when; each card's movements and price history; closed scanning sessions
 // loaded into stock as purchases.
 import { useEffect, useState, type FormEvent } from 'react'
-import { listSessions, type BizSession } from '../business'
+import { listSessions, useBusiness, type BizSession } from '../business'
 import { CONDITION_SHORT, ops, day, eur, type Move, type Product } from '../businessOps'
 import { BizShell, Kpi, Notice, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
 
 const MOVE_LABEL: Record<string, string> = {
-  carico_acquisto: 'Acquisto', scarico_vendita: 'Vendita', storno_vendita: 'Vendita annullata', reso_cliente: 'Reso', rettifica: 'Rettifica', scarico_omaggio: 'Omaggio',
+  carico_acquisto: 'Acquisto', carico_iniziale: 'Inventario importato', scarico_vendita: 'Vendita', storno_vendita: 'Vendita annullata', reso_cliente: 'Reso', rettifica: 'Rettifica', scarico_omaggio: 'Omaggio',
 }
 
 export function BizInventoryPage() {
   useTitle('Inventario')
+  const business = useBusiness()
+  const owner = business.status === 'member' && business.shop.role === 'owner'
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<'stock' | 'aging' | 'all'>('stock')
   const [data, setData] = useState<Awaited<ReturnType<typeof ops.products>> | null>(null)
@@ -27,7 +29,14 @@ export function BizInventoryPage() {
   }, [q, filter])
 
   return (
-    <BizShell section="inventario" title="Inventario" actions={<a className="button" href={paths.business}>Sessioni di scansione</a>}>
+    <BizShell
+      section="inventario"
+      title="Inventario"
+      actions={<>
+        {owner && <a className="button secondary" href={paths.bizImport}>Importa inventario <span className="imp-pro-tag">Pro</span></a>}
+        <a className="button" href={paths.business}>Sessioni di scansione</a>
+      </>}
+    >
       {notice && <Notice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
       {data && (
         <div className="bx-kpis">
@@ -72,7 +81,12 @@ export function BizInventoryPage() {
             </tbody>
           </table>
         </div>
-        {data && data.products.length === 0 && <p className="bx-empty">Niente qui. Le carte entrano in magazzino caricando una sessione di scansione chiusa.</p>}
+        {data && data.products.length === 0 && (
+          <p className="bx-empty">
+            Niente qui. Le carte entrano in magazzino caricando una sessione di scansione chiusa
+            {owner ? <>, oppure, se hai già un inventario in Excel, su Cardmarket o nel gestionale, <a href={paths.bizImport}>importalo</a> (Business Pro).</> : '.'}
+          </p>
+        )}
       </section>
       {open && <ProductDetail id={open} onDone={(n) => { setNotice(n); load() }} />}
     </BizShell>

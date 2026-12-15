@@ -51,6 +51,12 @@ export function BizOverviewPage() {
               <h2>Giacenza</h2>
               <a href={paths.bizInventory}>Apri l’inventario</a>
             </div>
+            {s.products === 0 && (
+              <p className="imp-invite">
+                Il magazzino è vuoto. Hai già le carte in un foglio Excel, su Cardmarket o nel gestionale?{' '}
+                <a href={paths.bizImport}>Importa il tuo inventario</a> senza scansionarle (Business Pro).
+              </p>
+            )}
             <div className="bx-kpis">
               <Kpi label={`Carte in magazzino (${s.products} prodotti)`} value={String(s.cards)} />
               <Kpi label="Valore a costo" value={eur(s.value_at_cost)} />

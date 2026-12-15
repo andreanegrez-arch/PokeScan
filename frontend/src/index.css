@@ -3708,3 +3708,243 @@ nav a[aria-current='page'] {
     gap: 6px;
   }
 }
+
+/* ------------------------------------------------------------------ Importa l'inventario */
+
+.imp-drop {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  border: 2px dashed var(--border);
+  border-radius: 18px;
+  text-align: center;
+}
+
+.imp-drop p {
+  margin: 0;
+}
+
+.imp-drop.over {
+  border-color: var(--scan);
+  background: rgb(79 210 255 / 0.08);
+}
+
+.imp-busy {
+  margin: 0;
+  font-weight: 700;
+  color: var(--scan);
+}
+
+.imp-paste summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.imp-paste[open] {
+  display: grid;
+  gap: 10px;
+}
+
+.imp-paste textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+}
+
+.imp-sources {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.imp-sources li {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.imp-sources span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.imp-actions {
+  white-space: nowrap;
+}
+
+.imp-actions .button + .button {
+  margin-left: 6px;
+}
+
+.imp-file {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.imp-problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.imp-problems li {
+  display: grid;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border-left: 4px solid var(--border);
+  background: var(--surface-2);
+}
+
+.imp-problems li.imp-bad {
+  border-left-color: #ff5f50;
+}
+
+.imp-problems li.imp-warn {
+  border-left-color: var(--yellow);
+}
+
+.imp-problems li.imp-info {
+  border-left-color: var(--scan);
+}
+
+.imp-mode {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.imp-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.imp-sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.imp-sheet .biz-field {
+  min-width: 160px;
+}
+
+.imp-columns select {
+  max-width: 100%;
+}
+
+.imp-rows {
+  max-height: 560px;
+  overflow: auto;
+}
+
+.imp-tag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: var(--surface-2);
+}
+
+.imp-tag-carta {
+  color: #6ff0b6;
+  background: rgb(79 224 160 / 0.14);
+}
+
+.imp-tag-carta_dubbia {
+  color: var(--yellow);
+  background: rgb(255 203 5 / 0.14);
+}
+
+.imp-tag-saltata {
+  color: #ff9d90;
+  background: rgb(255 95 80 / 0.14);
+}
+
+.imp-why {
+  display: block;
+  color: var(--muted);
+}
+
+.imp-confirm p {
+  margin: 0;
+}
+
+.imp-progress {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.imp-progress span {
+  display: block;
+  height: 100%;
+  background: var(--scan);
+  transition: width 0.3s ease;
+}
+
+.imp-pro-tag {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  color: #17203f;
+  background: var(--yellow);
+}
+
+.imp-invite {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(79 210 255 / 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .imp-progress span {
+    transition: none;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.imp-rows td,
+.imp-columns td {
+  white-space: normal;
+}
+
+.imp-rows td:nth-child(3) {
+  min-width: 240px;
+}
+
+.imp-columns td:last-child {
+  min-width: 200px;
+}
+
+.imp-columns select {
+  width: 100%;
+}
+
+@media (max-width: 720px) {
+  .imp-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -12,6 +12,7 @@ import { HelpPage } from './pages/HelpPage'
 import { BusinessSessionPage } from './pages/BusinessSessionPage'
 import { BizHelpPage } from './pages/BizHelpPage'
 import { BizInventoryPage } from './pages/BizInventoryPage'
+import { BizImportPage } from './pages/BizImportPage'
 import { BizOverviewPage } from './pages/BizOverviewPage'
 import { BizOrdersPage } from './pages/BizOrdersPage'
 import { BizProfilePage } from './pages/BizProfilePage'
@@ -117,6 +118,9 @@ export default function App() {
       break
     case 'bizInventory':
       page = <BizInventoryPage />
+      break
+    case 'bizImport':
+      page = <BizImportPage />
       break
     case 'bizOrders':
       page = <BizOrdersPage orderId={route.id} />

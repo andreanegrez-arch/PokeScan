@@ -264,8 +264,65 @@ export type Overview = {
   }[]
 }
 
+export type ImportStatus = 'carta' | 'carta_dubbia' | 'generico' | 'saltata'
+export type ImportField =
+  | 'cardmarket_id' | 'name' | 'set_code' | 'set_name' | 'number' | 'qty' | 'condition' | 'lang' | 'variant'
+  | 'first_edition' | 'price' | 'cost' | 'code' | 'game' | 'grade' | 'location'
+export type ImportOptions = {
+  lang: string
+  condition: string
+  game: string
+  mode: 'aggiungi' | 'allinea'
+  price_missing: 'vuoto' | 'trend' | 'low'
+  cost_pct: number | null
+  from_gestionale: boolean
+}
+export type ImportProblem = { code: string; text: string; rows: number[]; count: number; tone: 'bad' | 'warn' | 'info' }
+export type ImportTally = { created: number; loaded_copies: number; removed_copies: number; prices_set: number; unchanged: number; not_lowered: string[] }
+export type ImportPreview = {
+  id: string
+  file_name: string
+  status: 'anteprima' | 'in_corso' | 'importato' | 'annullato'
+  format: { key: string; label: string }
+  sheets: { name: string; rows: number }[]
+  sheet: string
+  header_row: number
+  columns: { index: number; title: string; field: ImportField | null; samples: string[] }[]
+  fields: Record<ImportField, string>
+  options: ImportOptions
+  summary: {
+    rows: number; cards: number; doubtful: number; generic: number; skipped: number; products: number; copies: number; merged_rows: number
+    value_cost: number; value_price: number; no_price: number; price_from_market: number; no_cost: number; already_in_stock: number
+    qty_after_change: number; problems: ImportProblem[]
+  }
+  rows: {
+    row: number; status: ImportStatus; name: string; set: string; number: string; qty: number | null; condition: string; lang: string
+    variant: string; price: number | null; cost: number | null; card: { card_id: string; name: string; set_code: string | null; number: string } | null
+    how: string | null; problem: string | null; notes: string[]
+  }[]
+  rows_total: number
+  applied: number
+  to_apply: number
+  result: ImportTally | null
+  created_at: number
+  applied_at: number | null
+}
+export type ImportListItem = {
+  id: string; file_name: string; status: ImportPreview['status']; format: string; summary: ImportPreview['summary'] | null
+  applied: number; created_at: number; applied_at: number | null; undone_at: number | null
+}
+
 export const ops = {
   overview: () => request<Overview>('GET', `${B}/overview`),
+
+  imports: () => request<{ imports: ImportListItem[] }>('GET', `${B}/imports`),
+  importCreate: (body: { file_name: string; content?: string; text?: string }) => request<ImportPreview>('POST', `${B}/imports`, body),
+  importGet: (id: string, filter = 'tutte') => request<ImportPreview>('GET', `${B}/imports/${id}${q({ filter })}`),
+  importUpdate: (id: string, body: { sheet?: string; header_row?: number; mapping?: Partial<Record<ImportField, number>>; options?: Partial<ImportOptions>; filter?: string }) =>
+    request<ImportPreview>('PUT', `${B}/imports/${id}`, body),
+  importConfirm: (id: string) => request<{ done: number; total: number; finished: boolean; tally: ImportTally }>('POST', `${B}/imports/${id}/confirm`),
+  importUndo: (id: string) =>
+    request<{ copies_taken_back: number; copies_given_back: number; products_deleted: number; already_sold: { sku: string; copies: number }[] }>('POST', `${B}/imports/${id}/undo`),
   company: () => request<Company>('GET', `${B}/company`),
   saveCompany: (c: Partial<Company>) => request<Company>('PUT', `${B}/company`, c),
 
