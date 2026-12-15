@@ -136,27 +136,32 @@ function bx_team_purge(array $shop, int $cutoff, ?int $now = null): array
  * shop, the overtime, and each target with its result and bonus. Into the
  * archive (folder Personale) as a CSV; null when there is nothing to keep.
  */
-function bx_team_summary(array $shop, int $cutoff, string $cutDay, int $now): ?int
+function bx_team_summary(array $shop, int $cutoff, string $cutDay, int $now, ?string $only = null, ?string $onlyEmail = null): ?int
 {
     $shopId = $shop['id'];
-    $people = [];
+    $people = $only !== null && $onlyEmail !== null ? [$only => $onlyEmail] : [];
+    $who = $only !== null ? ' AND user_id = ?' : '';
+    $args = fn (array $a) => $only !== null ? [...$a, $only] : $a;
     $email = function (string $userId) use (&$people): string {
         return $people[$userId] ??= (row('SELECT email FROM acct_users WHERE id = ?', [$userId])['email'] ?? 'account cancellato');
     };
     $lines = [];
-    foreach (rows('SELECT user_id, day FROM biz_team_days WHERE shop_id = ? AND day < ? ORDER BY user_id, day', [$shopId, $cutDay]) as $d) {
+    foreach (rows("SELECT user_id, day FROM biz_team_days WHERE shop_id = ? AND day < ?$who ORDER BY user_id, day", $args([$shopId, $cutDay])) as $d) {
         $lines[] = [$email($d['user_id']), $d['day'], 'Presenza', '', '', ''];
     }
-    foreach (rows('SELECT user_id, day, minutes, note FROM biz_team_overtime WHERE shop_id = ? AND day < ? ORDER BY user_id, day', [$shopId, $cutDay]) as $o) {
+    foreach (rows("SELECT user_id, day, minutes, note FROM biz_team_overtime WHERE shop_id = ? AND day < ?$who ORDER BY user_id, day", $args([$shopId, $cutDay])) as $o) {
         $lines[] = [$email($o['user_id']), $o['day'], 'Straordinario', sprintf('%d:%02d', intdiv((int) $o['minutes'], 60), (int) $o['minutes'] % 60), $o['note'] ?? '', ''];
     }
     $staff = array_column(rows("SELECT user_id FROM biz_members WHERE shop_id = ? AND role = 'staff'", [$shopId]), 'user_id');
     $zone = bx_team_zone();
-    foreach (rows('SELECT * FROM biz_team_targets WHERE shop_id = ? AND day_to < ? ORDER BY day_to', [$shopId, $cutDay]) as $t) {
+    $targets = $only === null
+        ? rows('SELECT * FROM biz_team_targets WHERE shop_id = ? AND day_to < ? ORDER BY day_to', [$shopId, $cutDay])
+        : rows('SELECT * FROM biz_team_targets WHERE shop_id = ? AND day_from < ? AND (user_id IS NULL OR user_id = ?) ORDER BY day_to', [$shopId, $cutDay, $only]);
+    foreach ($targets as $t) {
         $from = (new DateTimeImmutable($t['day_from'], $zone))->getTimestamp();
         $to = (new DateTimeImmutable($t['day_to'], $zone))->modify('+1 day')->getTimestamp();
         $given = array_column(rows('SELECT user_id, given_at FROM biz_team_target_bonuses WHERE target_id = ?', [$t['id']]), 'given_at', 'user_id');
-        foreach ($t['user_id'] !== null ? [$t['user_id']] : array_unique([...$staff, ...array_keys($given)]) as $person) {
+        foreach ($only !== null ? [$only] : ($t['user_id'] !== null ? [$t['user_id']] : array_unique([...$staff, ...array_keys($given)])) as $person) {
             $value = bx_team_figures($shopId, $person, $from, $to)[$t['measure']] ?? 0;
             $money = str_ends_with($t['measure'], '_cents');
             $show = fn ($v) => $money ? number_format(((int) $v) / 100, 2, ',', '.') . ' €' : (string) $v;
@@ -180,11 +185,37 @@ function bx_team_summary(array $shop, int $cutoff, string $cutDay, int $now): ?i
     $last = (new DateTimeImmutable('@' . $cutoff))->setTimezone($zone)->modify('-1 day');
     $months = ['', 'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
     $label = $months[(int) $last->format('n')] . ' ' . $last->format('Y');
+    $title = "Presenze, straordinari e bonus – $label";
+    $fileName = 'presenze-' . $last->format('Y-m') . '.csv';
+    if ($only !== null) {  // someone leaving the shop: their summary up to today
+        $title = 'Presenze, straordinari e bonus – ' . ($people[$only] ?? 'persona') . ' – fino al ' . $last->format('d/m/Y');
+        $fileName = 'presenze-' . preg_replace('/[^a-z0-9]+/', '-', strtolower(strtok($people[$only] ?? 'persona', '@'))) . '-' . $last->format('Y-m-d') . '.csv';
+    }
     $file = bx_file_store($shopId, null, [
         'folder' => 'personale', 'kind' => 'presenze_mese',
-        'title' => "Presenze, straordinari e bonus – $label",
-        'file_name' => 'presenze-' . $last->format('Y-m') . '.csv',
+        'title' => $title,
+        'file_name' => $fileName,
         'retain_until' => $last->modify('last day of december')->modify('+' . BX_TEAM_SUMMARY_YEARS . ' years')->format('Y-m-d'),
     ], $csv);
     return (int) $file['number'];
+}
+
+/**
+ * Someone leaves the shop (removed by the owner, leaves, or deletes their
+ * account): their summary up to today goes to the archive first, for the last
+ * payslip, then their Team data are deleted at once and their scans no longer
+ * say who made them. Returns the summary's number in the archive, or null.
+ */
+function bx_team_person_leaves(array $shop, string $userId, string $email, ?int $now = null): ?int
+{
+    $now ??= time();
+    $shopId = $shop['id'];
+    $tomorrow = (new DateTimeImmutable('@' . $now))->setTimezone(bx_team_zone())->modify('+1 day')->setTime(0, 0);
+    $summary = bx_team_summary($shop, $tomorrow->getTimestamp(), $tomorrow->format('Y-m-d'), $now, $userId, $email);
+    foreach (['biz_team_days', 'biz_team_overtime', 'biz_team_tasks', 'biz_team_alerts', 'biz_team_calls', 'biz_team_badges', 'biz_team_profiles', 'biz_team_targets'] as $table) {
+        run("DELETE FROM $table WHERE shop_id = ? AND user_id = ?", [$shopId, $userId]);
+    }
+    run('DELETE FROM biz_team_target_bonuses WHERE user_id = ? AND target_id IN (SELECT id FROM biz_team_targets WHERE shop_id = ?)', [$userId, $shopId]);
+    run('UPDATE biz_items SET scanned_by = NULL WHERE scanned_by = ? AND session_id IN (SELECT id FROM biz_sessions WHERE shop_id = ?)', [$userId, $shopId]);
+    return $summary;
 }

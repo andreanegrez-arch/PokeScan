@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, type ReactNode } from 'react'
 import { useLang } from '../i18n'
 import { LEGAL } from '../legal'
 import { useTitle } from '../router'
@@ -28,6 +28,11 @@ export function LegalPage({ doc }: { doc: 'privacy' | 'terms' }) {
   const { lang, t } = useLang()
   const { title, updated, intro, sections } = LEGAL[doc][lang]
   useTitle(title)
+  // Opened at a section (/terms#business): there, once the page is drawn.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView())
+  }, [doc, lang])
   return (
     <article className="page narrow legal">
       <header>
@@ -36,7 +41,7 @@ export function LegalPage({ doc }: { doc: 'privacy' | 'terms' }) {
       </header>
       <p>{linked(intro)}</p>
       {sections.map((section) => (
-        <section key={section.title}>
+        <section key={section.title} id={section.id}>
           <h2>{section.title}</h2>
           {section.body.map((block, index) =>
             typeof block === 'string' ? (

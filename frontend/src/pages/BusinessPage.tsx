@@ -21,6 +21,7 @@ import {
 } from '../business'
 import { useBusinessStrings, type BusinessStrings } from '../businessStrings'
 import { AccountPanel } from '../components/AccountPanel'
+import { BUSINESS_TERMS_VERSION } from '../legal'
 import { navigate, paths, useTitle } from '../router'
 import { StaffDesk, TeamButton, TeamPanel } from './BusinessTeam'
 import { teamNotifications } from '../businessTeam'
@@ -102,6 +103,7 @@ export function BusinessPage() {
 function NoShop() {
   const { b } = useBusinessStrings()
   const [name, setName] = useState('')
+  const [terms, setTerms] = useState(false)
   // Opened from the invite e-mail's link: the code is already there.
   const [code, setCode] = useState(inviteFromLink)
   const fromLink = code !== '' && code === inviteFromLink()
@@ -122,7 +124,7 @@ function NoShop() {
 
   function onCreate(event: FormEvent) {
     event.preventDefault()
-    if (name.trim()) void run(() => createShop(name.trim()))
+    if (name.trim() && terms) void run(() => createShop(name.trim(), BUSINESS_TERMS_VERSION))
   }
 
   function onJoin(event: FormEvent) {
@@ -143,7 +145,17 @@ function NoShop() {
           {b.shopName}
           <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} required />
         </label>
-        <button type="submit" className="primary" disabled={busy || !name.trim()}>
+        <label className="biz-terms">
+          <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} required />
+          <span>
+            {b.acceptTermsBefore}
+            <a href={`${paths.terms}#business`} target="_blank" rel="noopener">
+              {b.acceptTermsLink}
+            </a>
+            {b.acceptTermsAfter}
+          </span>
+        </label>
+        <button type="submit" className="primary" disabled={busy || !name.trim() || !terms}>
           {b.create}
         </button>
       </form>

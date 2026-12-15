@@ -2,7 +2,9 @@
 // Ordini, Archivio, Help. On a wide screen a column on the left, on a phone a bar at
 // the bottom. Every business page sits inside it.
 import type { ReactNode } from 'react'
-import { useBusiness } from '../business'
+import { useState } from 'react'
+import { acceptBusinessTerms, useBusiness } from '../business'
+import { BUSINESS_TERMS_VERSION } from '../legal'
 import { paths } from '../router'
 
 export type BizSection = 'riepilogo' | 'profilo' | 'vendite' | 'inventario' | 'ordini' | 'archivio' | 'help'
@@ -38,6 +40,7 @@ export function BizShell({ section, title, actions, children }: { section: BizSe
           <h1>{title}</h1>
           {actions && <div className="bx-head-actions">{actions}</div>}
         </header>
+        {business.status === 'member' && business.shop.role === 'owner' && !business.shop.terms?.accepted && <TermsBanner />}
         {business.status === 'checking' ? null : business.status !== 'member' ? (
           <p className="bx-empty">
             Per usare questa sezione entra nel tuo negozio. <a href={paths.business}>Vai a Cardoscope Business</a>
@@ -81,4 +84,37 @@ export function errorText(error: unknown): string {
   if (e?.status === 402) return e.message || 'Questa funzione è inclusa in Business Pro.'
   if (e?.status === 403) return 'Solo il titolare del negozio può farlo.'
   return e?.message || 'Qualcosa non ha funzionato. Riprova.'
+}
+
+/** The owner of a shop opened before the Business terms (or before their last change): read and accept them. */
+function TermsBanner() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <div className="bx-terms-banner" role="region" aria-label="Termini di Cardoscope Business">
+      <p>
+        <strong>Termini di Cardoscope Business aggiornati.</strong> Ora comprendono l’accordo sul trattamento dei dati (art. 28 GDPR): per i dati di staff, clienti e
+        venditori il titolare è il negozio, Cardoscope li tratta per suo conto. <a href={`${paths.terms}#business`} target="_blank" rel="noopener">Leggili</a>.
+      </p>
+      {error && <p className="error">{error}</p>}
+      <button
+        type="button"
+        className="button small"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true)
+          setError(null)
+          try {
+            await acceptBusinessTerms(BUSINESS_TERMS_VERSION)
+          } catch (e) {
+            setError(errorText(e))
+          } finally {
+            setBusy(false)
+          }
+        }}
+      >
+        Ho letto e accetto
+      </button>
+    </div>
+  )
 }

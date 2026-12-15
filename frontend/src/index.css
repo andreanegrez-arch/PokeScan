@@ -4945,3 +4945,33 @@ nav a[aria-current='page'] {
     margin-left: 0;
   }
 }
+
+/* Business terms: the box on shop creation, the banner for owners of shops opened before them */
+.biz-terms {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+}
+
+.biz-terms input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.bx-terms-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--warning-border);
+  background: var(--warning-bg);
+}
+
+.bx-terms-banner p {
+  flex: 1 1 320px;
+  margin: 0;
+}

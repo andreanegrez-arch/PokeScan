@@ -29,6 +29,8 @@ export type Shop = {
   plan_until: number | null
   limits: PlanLimits
   members: number
+  /** The Business terms (with the data processing agreement): accepted by the owner in the version in force? */
+  terms: { version: string; accepted: boolean; accepted_at: number | null }
 }
 
 export type Member = { user_id: string; email: string; role: 'owner' | 'staff'; since: number }
@@ -136,10 +138,17 @@ export function useBusiness(): BusinessState {
 
 // --- Shop and staff ---------------------------------------------------------
 
-export async function createShop(name: string): Promise<Shop> {
-  const shop = await request<Shop>('POST', '/business/shops', { name })
+export async function createShop(name: string, acceptTerms: string): Promise<Shop> {
+  const shop = await request<Shop>('POST', '/business/shops', { name, accept_terms: acceptTerms })
   await refreshBusiness()
   await refreshAccount()  // the session is now in Lavoro
+  return shop
+}
+
+/** The owner accepts the Business terms in force (with the data processing agreement). */
+export async function acceptBusinessTerms(version: string): Promise<Shop> {
+  const shop = await request<Shop>('POST', '/business/terms', { version })
+  await refreshBusiness()
   return shop
 }
 

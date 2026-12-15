@@ -147,6 +147,10 @@ function business_migrate(PDO $db): void
         created_at  BIGINT NOT NULL
     )
     SQL);
+    // Which version of the Business terms (with the data processing agreement) the owner accepted, when, and who.
+    $db->exec('ALTER TABLE biz_shops ADD COLUMN IF NOT EXISTS terms_version TEXT');
+    $db->exec('ALTER TABLE biz_shops ADD COLUMN IF NOT EXISTS terms_accepted_at BIGINT');
+    $db->exec('ALTER TABLE biz_shops ADD COLUMN IF NOT EXISTS terms_accepted_by TEXT');
     $db->exec(<<<SQL
     CREATE TABLE IF NOT EXISTS biz_members (
         shop_id     TEXT NOT NULL REFERENCES biz_shops (id) ON DELETE CASCADE,
@@ -242,10 +246,30 @@ function business_limits(array $shop): array
     return business_plans()[business_plan($shop)];
 }
 
+/**
+ * The version of the Business terms in force, with the data processing
+ * agreement (frontend/src/legal.ts, "Cardoscope Business"). A new version
+ * asks every owner to accept again.
+ */
+const BUSINESS_TERMS_VERSION = '2026-12-15';
+
+/** The owner accepts the Business terms in force, data processing agreement included. */
+function business_accept_terms(): never
+{
+    [$user, $shop] = business_member(true);
+    if ((json_body()['version'] ?? '') !== BUSINESS_TERMS_VERSION) {
+        throw new HttpError(409, 'I termini sono cambiati: ricarica la pagina e leggili di nuovo.', ['field' => 'version']);
+    }
+    run('UPDATE biz_shops SET terms_version = ?, terms_accepted_at = ?, terms_accepted_by = ? WHERE id = ?', [BUSINESS_TERMS_VERSION, time(), $user['id'], $shop['id']]);
+    json_answer(200, business_shop_out(row('SELECT * FROM biz_shops WHERE id = ?', [$shop['id']]), 'owner'));
+}
+
 function business_shop_out(array $shop, string $role): array
 {
     $plan = business_plan($shop);
     return [
+        'terms' => ['version' => BUSINESS_TERMS_VERSION, 'accepted' => ($shop['terms_version'] ?? null) === BUSINESS_TERMS_VERSION,
+            'accepted_at' => isset($shop['terms_accepted_at']) ? (int) $shop['terms_accepted_at'] : null],
         'id' => $shop['id'],
         'name' => $shop['name'],
         'vat' => $shop['vat'],
@@ -296,6 +320,9 @@ function business_create_shop(): never
     $user = current_user();
     $body = json_body();
     $name = business_text($body, 'name', 80);
+    if (($body['accept_terms'] ?? null) !== BUSINESS_TERMS_VERSION) {
+        throw new HttpError(422, 'Per aprire il negozio accetta i termini di Cardoscope Business e l’accordo sul trattamento dei dati.', ['field' => 'accept_terms']);
+    }
     if (row('SELECT 1 AS x FROM biz_members WHERE user_id = ?', [$user['id']]) !== null) {
         throw new HttpError(409, 'Already a member of a shop.', ['field' => 'shop']);
     }
@@ -303,7 +330,8 @@ function business_create_shop(): never
     $now = time();
     $db = db();
     $db->beginTransaction();
-    run('INSERT INTO biz_shops (id, name, plan, created_at) VALUES (?, ?, ?, ?)', [$id, $name, 'free', $now]);
+    run('INSERT INTO biz_shops (id, name, plan, created_at, terms_version, terms_accepted_at, terms_accepted_by) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [$id, $name, 'free', $now, BUSINESS_TERMS_VERSION, $now, $user['id']]);
     run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$id, $user['id'], 'owner', $now]);
     area_join_work($user);
     $db->commit();
@@ -503,20 +531,25 @@ function business_remove_member(string $userId): never
     if ($userId === $user['id']) {
         throw new HttpError(422, 'The owner cannot remove themselves.');
     }
-    $removed = run("DELETE FROM biz_members WHERE shop_id = ? AND user_id = ? AND role = 'staff'", [$shop['id'], $userId]);
-    if ($removed === 0) {
-        throw new HttpError(404, 'Member not found.');
-    }
+    $member = row("SELECT u.email FROM biz_members m JOIN acct_users u ON u.id = m.user_id WHERE m.shop_id = ? AND m.user_id = ? AND m.role = 'staff'", [$shop['id'], $userId])
+        ?? throw new HttpError(404, 'Member not found.');
+    bx_tx(function () use ($shop, $userId, $member) {
+        bx_team_person_leaves($shop, $userId, $member['email']);  // summary to the archive, Team data deleted (biz/retention.php)
+        run("DELETE FROM biz_members WHERE shop_id = ? AND user_id = ? AND role = 'staff'", [$shop['id'], $userId]);
+    });
     json_answer(204);
 }
 
 function business_leave(): never
 {
-    [$user, , $role] = business_member();
+    [$user, $shop, $role] = business_member();
     if ($role === 'owner') {
         throw new HttpError(422, 'The owner cannot leave the shop: delete the account or the shop instead.');
     }
-    run('DELETE FROM biz_members WHERE user_id = ?', [$user['id']]);
+    bx_tx(function () use ($user, $shop) {
+        bx_team_person_leaves($shop, $user['id'], $user['email']);
+        run('DELETE FROM biz_members WHERE user_id = ?', [$user['id']]);
+    });
     json_answer(204);
 }
 
@@ -534,6 +567,9 @@ function business_delete_user(string $userId, string $email): void
         run('DELETE FROM biz_invites WHERE shop_id = ?', [$shopId]);
         run('DELETE FROM biz_members WHERE shop_id = ?', [$shopId]);
         run('DELETE FROM biz_shops WHERE id = ?', [$shopId]);
+    }
+    foreach (rows("SELECT s.* FROM biz_members m JOIN biz_shops s ON s.id = m.shop_id WHERE m.user_id = ? AND m.role = 'staff'", [$userId]) as $staffOf) {
+        bx_team_person_leaves($staffOf, $userId, $email);  // the shop keeps the summary for the last payslip
     }
     run('DELETE FROM biz_members WHERE user_id = ?', [$userId]);
     run('UPDATE biz_items SET scanned_by = NULL WHERE scanned_by = ?', [$userId]);
@@ -964,6 +1000,7 @@ function route_business(string $method, string $path): bool
         $method === 'GET' && $path === '/business/me' => business_me(),
         $method === 'POST' && $path === '/business/shops' => business_create_shop(),
         $method === 'PATCH' && $path === '/business/shops' => business_update_shop(),
+        $method === 'POST' && $path === '/business/terms' => business_accept_terms(),
         $method === 'GET' && $path === '/business/members' => business_members(),
         $method === 'POST' && $path === '/business/invites' => business_invite(),
         $method === 'POST' && $path === '/business/invites/accept' => business_accept_invite(),

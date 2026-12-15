@@ -1066,8 +1066,8 @@ function bx_import_options(array $given, array $old = BX_IMPORT_DEFAULT_OPTIONS)
 /** Builds (or rebuilds) the lines and the summary of an import from its stored file. */
 function bx_import_evaluate(array $shop, array $imp): array
 {
-    $sheets = json_decode($imp['raw'], true);
-    $rows = $sheets[$imp['sheet']] ?? reset($sheets);
+    $sheets = json_decode($imp['raw'], true) ?: [];
+    $rows = $sheets[$imp['sheet']] ?? (reset($sheets) ?: []);
     $headerRow = (int) $imp['header_row'];
     $header = $rows[$headerRow] ?? [];
     $mapping = json_decode($imp['mapping'], true) ?: [];
@@ -1695,6 +1695,22 @@ function bx_import_undo(array $shop, array $user, string $id): array
     }
     run("UPDATE biz_imports SET status = 'annullato', undone_at = ? WHERE id = ?", [time(), $id]);
     return $result;
+}
+
+/** Days the rows of an imported file are kept: after that only the result in stock and the summary stay. */
+const BX_IMPORT_KEEP_DAYS = 30;
+
+/**
+ * The worker: the content of imported files goes BX_IMPORT_KEEP_DAYS days
+ * after the import (it may hold names of suppliers or notes); what came into
+ * stock, the summary and the undo stay. Returns how many imports were emptied.
+ */
+function bx_import_forget_old(?int $now = null): int
+{
+    $before = ($now ?? time()) - BX_IMPORT_KEEP_DAYS * 86400;
+    return run("UPDATE biz_imports SET raw = '{}', lines = '[]', overrides = '{}',
+                       result = COALESCE(jsonb_build_object('tally', CAST(result AS jsonb) -> 'tally'), '{}'::jsonb)::text
+                WHERE status IN ('importato', 'annullato') AND COALESCE(applied_at, created_at) < ? AND raw <> '{}'", [$before]);
 }
 
 /** The shop's recent imports (to resume one or undo it). */

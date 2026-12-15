@@ -4,7 +4,7 @@
 //   - sends new quantities to eBay
 //   - every 5 minutes: new eBay orders, inquiries, returns and payment disputes; new CardTrader orders
 //   - every 10 minutes: the numbers of published social posts
-//   - every hour: the shops' backups that are due (biz/archive.php)
+//   - every hour: the shops' backups that are due (biz/archive.php); the rows of files imported 30 days ago
 //   - every 5 minutes: the Team's monthly deletion, when due (biz/retention.php)
 //
 //   php bin/worker.php            runs forever (the "account-worker" container)
@@ -52,6 +52,10 @@ do {
             $lastPurge = time();
         }
         if ($once || time() - $lastBackup >= 3600) {
+            $forgotten = bx_import_forget_old();
+            if ($forgotten > 0) {
+                echo date('c'), " file d'inventario dimenticati dopo 30 giorni: $forgotten\n";
+            }
             $backups = bx_backups_due();
             if ($backups > 0) {
                 echo date('c'), " backup dei negozi: $backups\n";

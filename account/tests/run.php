@@ -1537,6 +1537,39 @@ test('team retention: the summary goes to the archive, then the months before ar
     db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
 });
 
+test('someone leaving the shop: their summary to the archive first, then their Team data go at once', function () {
+    [$shop, $owner] = make_shop('uscita');
+    $staff = bin2hex(random_bytes(16));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$staff, 'esce@esempio.test', 'it', time()]);
+    run('INSERT INTO biz_members (shop_id, user_id, role, created_at) VALUES (?, ?, ?, ?)', [$shop['id'], $staff, 'staff', time()]);
+    $today = bx_team_today();
+    run('INSERT INTO biz_team_days (shop_id, user_id, day, first_at) VALUES (?, ?, ?, ?)', [$shop['id'], $staff, $today, time()]);
+    run('INSERT INTO biz_team_overtime (id, shop_id, user_id, day, minutes, created_by, created_at) VALUES (?, ?, ?, ?, 30, ?, ?)', [bx_id(), $shop['id'], $staff, $today, $owner['id'], time()]);
+    run('INSERT INTO biz_team_days (shop_id, user_id, day, first_at) VALUES (?, ?, ?, ?)', [$shop['id'], $owner['id'], $today, time()]);
+    $n = bx_team_person_leaves($shop, $staff, 'esce@esempio.test');
+    $file = bx_file_get($shop, $n);
+    ok(str_contains($file['title'], 'esce@esempio.test'), 'a summary named after the person');
+    $csv = bx_file_bytes($file);
+    ok(str_contains($csv, "esce@esempio.test;$today;Presenza") && str_contains($csv, 'Straordinario;0:30'), 'today included');
+    eq(0, (int) row('SELECT COUNT(*) AS n FROM biz_team_days WHERE shop_id = ? AND user_id = ?', [$shop['id'], $staff])['n'], 'their days gone');
+    eq(1, (int) row('SELECT COUNT(*) AS n FROM biz_team_days WHERE shop_id = ?', [$shop['id']])['n'], 'the others stay');
+    db()->exec("DELETE FROM acct_users WHERE id = '$staff'");
+});
+
+test('imported files: their rows go 30 days after the import; stock, summary and undo stay', function () {
+    [$shop, $user] = make_shop('dimentica');
+    $imp = bx_import_create($shop, $user, ['file_name' => 'fornitore.csv', 'text' => "Nome;Codice;Qta;Costo\nBustina;BX1;4;2,00\n"]);
+    bx_import_confirm($shop, $user, $imp['id']);
+    eq(0, bx_import_forget_old(), 'not yet');
+    run('UPDATE biz_imports SET applied_at = ?, created_at = ? WHERE id = ?', [time() - 31 * 86400, time() - 31 * 86400, $imp['id']]);
+    ok(bx_import_forget_old() >= 1, 'forgotten after 30 days');
+    $row = row('SELECT raw, lines, result, summary, status FROM biz_imports WHERE id = ?', [$imp['id']]);
+    eq(['{}', '[]', 'importato'], [$row['raw'], $row['lines'], $row['status']], 'rows gone');
+    ok(isset(json_decode($row['result'], true)['tally']) && json_decode($row['summary'], true) !== null, 'tally and summary kept');
+    bx_import_out(bx_import_get($shop, $imp['id']));  // still opens
+    eq(0, bx_import_undo($shop, $user, $imp['id'])['copies_taken_back'] - 4, 'undo still works');
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());
