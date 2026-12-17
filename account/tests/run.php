@@ -1598,6 +1598,161 @@ test('onerous clauses: approved with a code by e-mail, proof kept; a wrong code 
     eq([false, false], [business_shop_out($old, 'owner')['terms']['accepted'], business_shop_out($old, 'owner')['terms']['clauses_signed']], 'new terms: accept and sign again');
 });
 
+// ---------------------------------------------------------------- trainer profile
+db()->exec("DELETE FROM card_translations WHERE card_id LIKE 'tpr-%'");
+db()->exec("DELETE FROM cards WHERE card_id LIKE 'tpr-%'");
+db()->exec("DELETE FROM set_translations WHERE set_id = 'tpr'");
+db()->exec("DELETE FROM sets WHERE set_id = 'tpr'");
+db()->exec("INSERT INTO sets (set_id, abbreviation, official_count, game) VALUES ('tpr', 'TPR', 3, 'pokemon')");
+db()->exec("INSERT INTO set_translations (set_id, lang, name) VALUES ('tpr', 'it', 'Set di prova')");
+foreach ([['tpr-1', '1', 'Common', '{Fire}', 'Charmander'], ['tpr-2', '2', 'Uncommon', '{Fire}', 'Charmeleon'],
+          ['tpr-3', '3', 'Special illustration rare', '{Fire}', 'Charizard ex'], ['tpr-4', '4', 'Hyper rare', '{Water}', 'Squirtle']] as [$id, $n, $rarity, $types, $name]) {
+    run("INSERT INTO cards (card_id, set_id, local_number, rarity, types, game) VALUES (?, 'tpr', ?, ?, ?::text[], 'pokemon')", [$id, $n, $rarity, $types]);
+    run("INSERT INTO card_translations (card_id, lang, name, image_url) VALUES (?, 'it', ?, ?)", [$id, $name, "https://img.test/$id"]);
+}
+
+function profile_user(string $suffix): string
+{
+    $id = 'test' . $suffix . str_repeat('1', 28 - strlen($suffix));
+    run('INSERT INTO acct_users (id, email, lang, created_at) VALUES (?, ?, ?, ?)', [$id, "$suffix@esempio.test", 'it', time()]);
+    return $id;
+}
+
+test('profile: name, birth date and province required; from 14 years; the rest optional and checked', function () {
+    $base = ['nickname' => 'Ash', 'birth_date' => '2000-05-22', 'province' => 'va'];
+    $in = profile_input($base, '2026-12-17');
+    eq(['Ash', 'VA', null, [], null], [$in['nickname'], $in['province'], $in['sex'], $in['interests'], $in['fav_card_id']], 'minimum');
+    eq('nickname', fails(422, fn () => profile_input(['nickname' => 'A'] + $base, '2026-12-17'))->extra['field'], 'name too short');
+    eq('birth_date', fails(422, fn () => profile_input(['birth_date' => '2000-02-30'] + $base, '2026-12-17'))->extra['field'], 'no 30 February');
+    eq('birth_date', fails(422, fn () => profile_input(['birth_date' => '2030-01-01'] + $base, '2026-12-17'))->extra['field'], 'not born yet');
+    $young = fails(422, fn () => profile_input(['birth_date' => '2012-12-18'] + $base, '2026-12-17'), 'under 14');
+    eq(true, $young->extra['too_young'], 'told why');
+    profile_input(['birth_date' => '2012-12-17'] + $base, '2026-12-17');  // 14 today
+    eq('province', fails(422, fn () => profile_input(['province' => 'XX'] + $base, '2026-12-17'))->extra['field'], 'unknown province');
+    profile_input(['province' => 'EE'] + $base, '2026-12-17');  // outside Italy
+    eq('sex', fails(422, fn () => profile_input(['sex' => 'z'] + $base, '2026-12-17'))->extra['field'], 'sex among the choices');
+    eq('nd', profile_input(['sex' => 'nd'] + $base, '2026-12-17')['sex'], 'prefer not to say');
+    eq(['collezione', 'scambi'], profile_input(['interests' => ['scambi', 'collezione', 'scambi']] + $base, '2026-12-17')['interests'], 'interests: fixed order, once');
+    fails(422, fn () => profile_input(['interests' => ['ballo']] + $base, '2026-12-17'), 'unknown interest');
+    fails(422, fn () => profile_input(['fav_card_id' => 'nope'] + $base, '2026-12-17'), 'favourite must exist');
+    eq('tpr-3', profile_input(['fav_card_id' => 'tpr-3'] + $base, '2026-12-17')['fav_card_id'], 'favourite card');
+    eq(['14-17', '18-24', '25-34', '55+'], [profile_age_band(14), profile_age_band(18), profile_age_band(34), profile_age_band(70)], 'age bands');
+});
+
+test('profile: saved, shown in /me, the age band and the adult flag instead of the date to show', function () {
+    $u = profile_user('prof');
+    $user = row('SELECT * FROM acct_users WHERE id = ?', [$u]);
+    eq(['profile' => null], profile_state($user), 'not filled in: the app asks');
+    profile_save($user, ['nickname' => 'Misty', 'birth_date' => '2010-01-10', 'province' => 'GE', 'sex' => 'f', 'fav_card_id' => 'tpr-4', 'playing_since' => '3-10', 'interests' => ['gioco']]);
+    eq('Misty', profile_state($user)['profile']['nickname'], '/me knows');
+    $out = profile_out($u);
+    eq(['14-17', false, 'Squirtle', 'Water', 'Set di prova', '4/3'], [$out['age_band'], $out['adult'], $out['fav_card']['name'], $out['fav_card']['type'], $out['fav_card']['set_name'], $out['fav_card']['number']], 'shown');
+    profile_save($user, ['nickname' => 'Misty', 'birth_date' => '2010-01-10', 'province' => 'GE', 'drawn' => ['skin' => 's3', 'hair' => 'ricci']]);
+    eq(['s3', 'ricci', 'nero'], [profile_out($u)['drawn']['skin'], profile_out($u)['drawn']['hair'], profile_out($u)['drawn']['hair_color']], 'drawn avatar, missing pieces filled');
+    profile_save($user, ['nickname' => 'Misty Waterflower', 'birth_date' => '2010-01-10', 'province' => 'GE']);
+    eq('ricci', profile_out($u)['drawn']['hair'], 'changing the profile keeps the avatar');
+    fails(422, fn () => profile_drawn(['hair' => 'arcobaleno']), 'unknown piece');
+    db()->exec("DELETE FROM acct_users WHERE id = '$u'");
+    eq(null, row('SELECT 1 AS x FROM acct_profiles WHERE user_id = ?', [$u]), 'gone with the account');
+});
+
+test('photo: any common format in, a 512 px square JPEG out, nothing hidden kept', function () {
+    $img = imagecreatetruecolor(1200, 800);
+    imagefill($img, 0, 0, imagecolorallocate($img, 200, 30, 30));
+    foreach (['png' => 'imagepng', 'gif' => 'imagegif', 'webp' => 'imagewebp', 'jpeg' => 'imagejpeg'] as $kind => $save) {
+        ob_start();
+        $save($img);
+        $bytes = (string) ob_get_clean();
+        $out = profile_avatar_image($bytes);
+        $info = getimagesizefromstring($out);
+        eq([512, 512, IMAGETYPE_JPEG], [$info[0], $info[1], $info[2]], $kind);
+    }
+    // A JPEG with a comment and camera data: re-drawn, none of it kept.
+    ob_start();
+    imagejpeg($img);
+    $jpeg = (string) ob_get_clean();
+    $marker = "\xFF\xFE" . pack('n', 2 + strlen('GPS 45.66N 8.79E')) . 'GPS 45.66N 8.79E';
+    $tagged = substr($jpeg, 0, 2) . $marker . substr($jpeg, 2);
+    ok(!str_contains(profile_avatar_image($tagged), 'GPS'), 'hidden data dropped');
+    fails(422, fn () => profile_avatar_image('not a picture'), 'not a picture');
+    fails(422, fn () => profile_avatar_image('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'no SVG (could hold scripts)');
+});
+
+test('badges: from the collection, scans, listings, wishlist and profile; a level reached stays', function () {
+    $u = profile_user('badg');
+    $user = row('SELECT * FROM acct_users WHERE id = ?', [$u]);
+    profile_save($user, ['nickname' => 'Brock', 'birth_date' => '1990-03-01', 'province' => 'MI', 'fav_card_id' => 'tpr-2', 'playing_since' => 'gt10', 'interests' => ['gioco', 'scambi']]);
+    $items = json_encode([['id' => 'a', 'cardId' => 'tpr-1', 'quantity' => 1], ['id' => 'b', 'cardId' => 'tpr-2', 'quantity' => 2], ['id' => 'c', 'cardId' => 'tpr-3', 'quantity' => 1], ['id' => 'd', 'cardId' => 'tpr-4', 'quantity' => 1]]);
+    run('INSERT INTO acct_collections (user_id, items, updated_at) VALUES (?, ?, ?)', [$u, $items, time()]);
+    run('INSERT INTO acct_scan_counts (user_id, scans, ad_free, updated_at) VALUES (?, ?, ?, ?)', [$u, 120, 0, time()]);
+    wishlist_put($u, 'tst-125', null);
+    $by = fn () => array_column(profile_badges($u), null, 'id');
+    $b = $by();
+    eq([0, 4], [$b['collezionista']['level'], $b['collezionista']['value']], '4 cards: not yet a collector');
+    eq([1, 2], [$b['cacciatore']['level'], $b['cacciatore']['value']], 'two rare hunts (special illustration, hyper)');
+    eq([1, 1], [$b['completista']['level'], $b['completista']['value']], 'the set of 3 is complete (the 4th is a secret)');
+    eq(2, $b['occhio']['level'], '120 scans');
+    eq(1, $b['mercante']['level'], 'trading counts once');
+    eq([4, 3], [$b['duellante']['level'], $b['veterano']['level']], 'plays for over 10 years');
+    eq(1, $b['sognatore']['level'], 'one wish');
+    eq([1, 'Fire'], [$b['tipo']['level'], $b['tipo']['value']], 'fire type');
+    eq(5, $b['cacciatore']['next'], 'next step shown');
+    run('UPDATE acct_collections SET items = ? WHERE user_id = ?', ['[]', $u]);
+    eq([1, 0], [$by()['cacciatore']['level'], $by()['cacciatore']['value']], 'cards gone, level kept');
+    db()->exec("DELETE FROM acct_users WHERE id = '$u'");
+});
+
+test('wishlist: cards of the catalogue, a price ceiling, no doubles, removable', function () {
+    $u = profile_user('wish');
+    wishlist_put($u, 'tpr-3', 120.5);
+    wishlist_put($u, 'tpr-3', 99);
+    wishlist_put($u, 'tpr-1', null);
+    $list = wishlist_out($u, 'it');
+    eq(2, count($list), 'no doubles');
+    $byId = array_column($list, null, 'card_id');
+    eq([99.0, 'Charizard ex', 'https://img.test/tpr-3/low.webp'], [$byId['tpr-3']['max_price'], $byId['tpr-3']['name'], $byId['tpr-3']['image_url']], 'price updated, card shown');
+    fails(404, fn () => wishlist_put($u, 'nope', null), 'unknown card');
+    fails(422, fn () => wishlist_put($u, 'tpr-2', -3), 'no negative price');
+    db()->exec("DELETE FROM acct_users WHERE id = '$u'");
+});
+
+test('profile, photo and wishlist: from Personale only the person\'s own rows; nothing from Lavoro', function () {
+    $a = profile_user('rlsa');
+    $b = profile_user('rlsb');
+    foreach ([$a, $b] as $u) {
+        profile_save(row('SELECT * FROM acct_users WHERE id = ?', [$u]), ['nickname' => 'Utente', 'birth_date' => '1995-01-01', 'province' => 'TO']);
+        wishlist_put($u, 'tpr-1', null);
+        profile_avatar_save($u, 'jpeg');
+    }
+    [$ishop] = make_shop('rlsp');
+    $refused = function (string $sql): bool {
+        try {
+            row($sql);
+        } catch (PDOException $e) {
+            return $e->getCode() === '42501';
+        }
+        return false;
+    };
+    area_enter_personal($a);
+    try {
+        foreach (['acct_profiles', 'acct_avatars', 'acct_wishlist'] as $t) {
+            eq([1, $a], [(int) row("SELECT COUNT(*) AS n FROM $t WHERE user_id LIKE 'testrls%'")['n'], row("SELECT user_id FROM $t WHERE user_id LIKE 'testrls%'")['user_id']], "$t: mine only");
+        }
+        ok(count(profile_badges($a)) > 0, 'badges work under the lock');
+    } finally {
+        area_leave_personal();
+    }
+    bx_rls_enter_shop($ishop['id']);
+    try {
+        foreach (['acct_profiles', 'acct_avatars', 'acct_wishlist'] as $t) {
+            ok($refused("SELECT 1 FROM $t LIMIT 1"), "no $t from Lavoro");
+        }
+    } finally {
+        bx_rls_leave();
+    }
+    db()->exec("DELETE FROM acct_users WHERE id IN ('$a', '$b')");
+});
+
 test('migrations run twice', function () {
     business_migrate(db());
     business_migrate(db());

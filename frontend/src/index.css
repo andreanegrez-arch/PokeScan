@@ -4989,3 +4989,490 @@ nav a[aria-current='page'] {
 .bx-clauses li + li {
   margin-top: 4px;
 }
+
+/* --- Trainer profile, badges, wishlist ------------------------------------ */
+
+.profile-face {
+  display: inline-grid;
+  place-items: start center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, rgb(79 210 255 / 0.35), rgb(29 44 94 / 0.9));
+  box-shadow: 0 0 0 2px var(--yellow);
+}
+
+.profile-face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-face-drawn {
+  display: block;
+  line-height: 0;
+}
+
+.topbar-face {
+  display: inline-flex;
+  border-radius: 50%;
+  padding: 2px;
+}
+
+.topbar-face[aria-current='page'] .profile-face {
+  box-shadow: 0 0 0 2px var(--scan);
+}
+
+.profile-first-head {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile-form fieldset {
+  margin: 0;
+  min-width: 0;
+}
+
+.profile-form legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 4px;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--yellow);
+}
+
+.profile-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.profile-field > span:first-child,
+.profile-label {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.profile-field input:not([type='search']),
+.profile-field select,
+.profile-drawn select {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.profile-field input:focus,
+.profile-field select:focus {
+  border-color: var(--yellow);
+  outline: none;
+}
+
+.profile-field [aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.profile-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.profile-photo-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+}
+
+.profile-photo-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.profile-upload {
+  position: relative;
+  cursor: pointer;
+}
+
+.profile-upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.profile-upload:focus-within {
+  outline: 2px solid var(--scan);
+  outline-offset: 2px;
+}
+
+.profile-drawn summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.profile-drawn-body {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.profile-drawn-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+  flex: 1;
+}
+
+.profile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-chip {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.profile-chip[aria-pressed='true'] {
+  border-color: var(--yellow);
+  background: rgb(255 203 5 / 0.16);
+  color: var(--yellow);
+  font-weight: 700;
+}
+
+.fav-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fav-chosen > div {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 140px;
+}
+
+.fav-results {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.fav-results button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.fav-results button:hover,
+.fav-results button:focus-visible {
+  border-color: var(--yellow);
+  outline: none;
+}
+
+.fav-results .small,
+.fav-name {
+  text-align: center;
+  line-height: 1.2;
+}
+
+.fav-name {
+  font-size: 13px;
+}
+
+.profile-thumb {
+  display: block;
+  height: auto;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.profile-thumb.empty {
+  background: var(--surface-2);
+}
+
+.profile-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
+.profile-privacy {
+  text-align: center;
+}
+
+.profile-young {
+  align-items: flex-start;
+}
+
+.profile-hero {
+  flex-direction: row;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.profile-hero-text {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.profile-tags {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.profile-tags li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.profile-fav {
+  --type: var(--yellow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--type) 45%, transparent), transparent 70%);
+  color: inherit;
+  text-decoration: none;
+}
+
+.profile-type {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--type);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* Badges: medals that go from bronze to diamond, in the spirit of the old web's collectible badges. */
+.tb-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.tb-medal {
+  --metal: #8a93a8;
+  --metal-light: #c9cfdb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  text-align: center;
+}
+
+.tb-medal strong {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.tb-medal .small {
+  line-height: 1.25;
+}
+
+.tb-medal svg {
+  overflow: visible;
+}
+
+.tb-disc {
+  fill: var(--metal);
+}
+
+.tb-ring {
+  fill: none;
+  stroke: var(--metal-light);
+  stroke-width: 2.5;
+}
+
+.tb-ribbon {
+  fill: color-mix(in srgb, var(--metal) 70%, #1d2c5e);
+}
+
+.tb-icon {
+  color: #fff;
+}
+
+.tb-medal.tier-bronze { --metal: #b06c38; --metal-light: #e0a879; }
+.tb-medal.tier-silver { --metal: #8f9bb0; --metal-light: #e3e8f0; }
+.tb-medal.tier-gold { --metal: #d4a20b; --metal-light: #ffe27a; }
+.tb-medal.tier-platinum { --metal: #2aa59a; --metal-light: #9ff0e6; }
+.tb-medal.tier-diamond { --metal: #7a4fd6; --metal-light: #e0d2ff; }
+
+.tb-medal:not(.locked) .tb-disc {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--metal-light) 70%, transparent));
+}
+
+.tb-medal.locked {
+  opacity: 0.55;
+}
+
+.tb-medal.locked .tb-icon {
+  color: rgb(255 255 255 / 0.7);
+}
+
+.tb-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.tb-pips span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.18);
+}
+
+.tb-pips span.on {
+  background: var(--metal-light);
+}
+
+.tb-level {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--metal-light);
+  text-transform: none;
+}
+
+.tb-medal.locked .tb-level {
+  color: var(--muted);
+}
+
+.wish-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wish-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wish-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.wish-text a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.wish-price {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wish-price span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wish-price input {
+  width: 84px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.wish-button {
+  align-self: flex-start;
+}
+
+.wish-button.on {
+  color: var(--ball-red);
+}
+
+@media (max-width: 560px) {
+  .profile-row {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-hero {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .profile-hero-text {
+    align-items: center;
+  }
+
+  .profile-tags {
+    justify-content: center;
+  }
+
+  .tb-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

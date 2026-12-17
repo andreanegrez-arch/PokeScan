@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAccount } from './account'
+import { needsProfile, useAccount } from './account'
 import { AreaBadge, AreaChoice, areaHome } from './components/AreaChoice'
 import { showPrivacyChoices, startAds, useAdsStatus } from './ads'
 import { pagePath, startAnalytics, trackPage } from './analytics'
@@ -22,6 +22,8 @@ import { BizSalesPage } from './pages/BizSalesPage'
 import { BizSocialPage } from './pages/BizSocialPage'
 import { CardPage } from './pages/CardPage'
 import { CollectionPage } from './pages/CollectionPage'
+import { FirstProfilePage, ProfilePage } from './pages/ProfilePage'
+import { ProfileFace } from './components/ProfileParts'
 import { TreasuryPage } from './pages/TreasuryPage'
 import { LegalPage } from './pages/LegalPage'
 import { QuickScanPage } from './pages/QuickScanPage'
@@ -81,7 +83,7 @@ export default function App() {
   const work = member?.area === 'lavoro'
   const personalMember = member?.area === 'personale'
   const shopPage = route.page === 'business' || route.page === 'businessSession' || route.page.startsWith('biz')
-  const personalPage = ['scan', 'quick', 'search', 'collection', 'treasury'].includes(route.page)
+  const personalPage = ['scan', 'quick', 'search', 'collection', 'treasury', 'profile'].includes(route.page)
   const wrongArea = (work && personalPage) || (personalMember && shopPage)
   useEffect(() => {
     if (!member || choosing || !wrongArea || !member.shop) return
@@ -110,6 +112,9 @@ export default function App() {
     case 'collection':
     case 'treasury':
       page = <CollectionRoom asked={route.page} />
+      break
+    case 'profile':
+      page = <ProfilePage />
       break
     case 'privacy':
     case 'terms':
@@ -155,8 +160,11 @@ export default function App() {
       page = <Missing />
   }
 
+  // Signed in, in the personal area, no profile yet: the first-sign-in step comes first (the legal pages stay open).
+  const firstStep = needsProfile(account) && route.page !== 'privacy' && route.page !== 'terms'
   if (choosing && member) page = <AreaChoice account={member} />
   else if (wrongArea) page = null
+  else if (firstStep) page = <FirstProfilePage />
 
   return (
     <LangContext value={{ lang, t }}>
@@ -166,7 +174,7 @@ export default function App() {
             <Emblem className="logo" />
             Cardoscope
           </a>
-          {!choosing && (
+          {!choosing && !firstStep && (
             <nav aria-label="Cardoscope">
               {!work && (
                 <>
@@ -192,6 +200,12 @@ export default function App() {
             </nav>
           )}
           {member && member.area && <AreaBadge account={member} />}
+          {account.status === 'signed-in' && account.profile && !work && (
+            <a className="topbar-face" href={paths.profile} aria-current={route.page === 'profile' ? 'page' : undefined} title={account.profile.nickname}>
+              <ProfileFace profile={account.profile} size={34} />
+              <span className="sr-only">{lang === 'en' ? 'Profile' : 'Profilo'}</span>
+            </a>
+          )}
           <Segmented
             label={t.language}
             options={[

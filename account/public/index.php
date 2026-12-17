@@ -12,6 +12,7 @@
 //   PUT    /collection  {items}         replaces the saved collection
 //   GET    /scans                       scans made and ad-free scans left
 //   PUT    /scans       {scans, ad_free} saves them (the count never goes down)
+//   /profile, /wishlist                  the trainer profile, badges and wishlist (see src/profile.php)
 //   /listings...                         cards for sale (see src/listings.php)
 //   /business...                         Cardoscope Business (see src/business.php)
 declare(strict_types=1);
@@ -35,6 +36,7 @@ try {
         check_same_origin();
     }
     route_listings($method, $path);
+    route_profile($method, $path);
     route_business($method, $path);
     match ([$method, $path]) {
         ['GET', '/config'] => json_answer(200, [
@@ -188,20 +190,20 @@ function verify(): never
 
     set_session_cookie($session, $expires);
     // A new session has no area yet: a shop member chooses Personale or Lavoro next (src/areas.php).
-    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state(['id' => $user['id'], 'area' => null]));
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state(['id' => $user['id'], 'area' => null]) + profile_state($user));
 }
 
 function me(): never
 {
     $user = current_user();
-    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user));
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user) + profile_state($user));
 }
 
 /** Personale or Lavoro, once per session (src/areas.php). */
 function choose_area(): never
 {
     $user = area_choose(current_user(), json_body()['area'] ?? null);
-    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user));
+    json_answer(200, ['email' => $user['email'], 'created_at' => (int) $user['created_at']] + area_state($user) + profile_state($user));
 }
 
 function logout(): never
@@ -221,6 +223,9 @@ function delete_account(): never
     $db->beginTransaction();
     business_delete_user($user['id'], $user['email']);
     run('DELETE FROM acct_collections WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_wishlist WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_avatars WHERE user_id = ?', [$user['id']]);
+    run('DELETE FROM acct_profiles WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_scan_counts WHERE user_id = ?', [$user['id']]);
     run('DELETE FROM acct_listing_reports WHERE user_id = ? OR listing_id IN (SELECT id FROM acct_listings WHERE user_id = ?)', [$user['id'], $user['id']]);
     run('DELETE FROM acct_listings WHERE user_id = ?', [$user['id']]);

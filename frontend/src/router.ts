@@ -6,6 +6,7 @@
 //   /card/sv01-025     card details
 //   /collection        the user's collection
 //   /tesori            the same, for a shop's owner: the treasure room, apart from the shop
+//   /profilo           the trainer profile: badges and wishlist
 //   /privacy, /terms   the privacy policy and the terms of use
 //   /help              Help for everyone: report a problem (shops: also disputes)
 //   /business          Cardoscope Business: the shop (sessions, staff, plan)
@@ -24,6 +25,7 @@ export type Route =
   | { page: 'card'; id: string }
   | { page: 'collection' }
   | { page: 'treasury' }
+  | { page: 'profile' }
   | { page: 'privacy' }
   | { page: 'terms' }
   | { page: 'help' }
@@ -47,6 +49,7 @@ export const paths = {
   card: (id: string) => `/card/${encodeURIComponent(id)}`,
   collection: '/collection',
   treasury: '/tesori',
+  profile: '/profilo',
   privacy: '/privacy',
   terms: '/terms',
   help: '/help',
@@ -84,6 +87,7 @@ export function parseRoute(location: string): Route {
   if (parts[0] === 'quick-scan' && parts.length === 1) return { page: 'quick' }
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }
   if (parts[0] === 'tesori' && parts.length === 1) return { page: 'treasury' }
+  if (parts[0] === 'profilo' && parts.length === 1) return { page: 'profile' }
   if (parts[0] === 'privacy' && parts.length === 1) return { page: 'privacy' }
   if (parts[0] === 'terms' && parts.length === 1) return { page: 'terms' }
   if (parts[0] === 'help' && parts.length === 1) return { page: 'help' }

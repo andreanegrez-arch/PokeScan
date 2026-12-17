@@ -68,7 +68,7 @@ function bx_rls_migrate(PDO $db): void
         $db->exec("DROP POLICY IF EXISTS shop_rows ON $table");
         $db->exec('CREATE POLICY shop_rows ON ' . $table . ' FOR ALL TO ' . BX_RLS_ROLE . " USING ($rule) WITH CHECK ($rule)");
     }
-    // The personal area: in the collection and the scan counts, only the person's own row.
+    // The personal area: in the collection, the scan counts, the profile, the photo and the wishlist, only the person's own rows.
     $me = "user_id = current_setting('app.user_id', true)";
     foreach (BX_RLS_PERSONAL_OWN as $table) {
         $db->exec("ALTER TABLE $table ENABLE ROW LEVEL SECURITY");
@@ -78,9 +78,9 @@ function bx_rls_migrate(PDO $db): void
 }
 
 /** Personal tables where the personal area sees only the signed-in person's row. */
-const BX_RLS_PERSONAL_OWN = ['acct_collections', 'acct_scan_counts'];
+const BX_RLS_PERSONAL_OWN = ['acct_collections', 'acct_scan_counts', 'acct_profiles', 'acct_avatars', 'acct_wishlist'];
 /** Personal tables the personal area writes (listings: everyone's to read, the code checks the seller). */
-const BX_RLS_PERSONAL_TABLES = ['acct_collections', 'acct_scan_counts', 'acct_listings', 'acct_listing_reports', 'acct_reports'];
+const BX_RLS_PERSONAL_TABLES = ['acct_collections', 'acct_scan_counts', 'acct_profiles', 'acct_avatars', 'acct_wishlist', 'acct_listings', 'acct_listing_reports', 'acct_reports'];
 
 /**
  * What each role may touch, table by table, rebuilt at every start:

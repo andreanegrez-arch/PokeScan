@@ -87,6 +87,7 @@ function bx_ops_migrate(PDO $db): void
     bx_import_migrate($db);
     bx_archive_migrate($db);
     bx_terms_migrate($db);
+    profile_migrate($db);
     area_migrate($db);
     bx_rls_migrate($db);  // last: every table exists
 }

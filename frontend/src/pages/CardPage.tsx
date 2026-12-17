@@ -9,6 +9,7 @@ import {
   type VariantPrices,
 } from '../api/client'
 import { inWork, useAccount } from '../account'
+import { WishButton } from './ProfilePage'
 import { AddToCollection } from '../components/AddToCollection'
 import { AdSlot } from '../components/AdSlot'
 import { CardListings } from '../components/CardListings'
@@ -33,7 +34,8 @@ export function CardPage({
   condition: ConditionEstimate | null
 }) {
   const { lang, t } = useLang()
-  const work = inWork(useAccount())
+  const account = useAccount()
+  const work = inWork(account)
   const { data, error, loading } = useApi(`${lang}|${cardId}`, (signal) =>
     getCard(cardId, lang, signal),
   )
@@ -88,6 +90,7 @@ export function CardPage({
         ) : (
           <>
             <AddToCollection key={card.card_id} card={card} scanned={condition} />
+            {account.status === 'signed-in' && account.profile && <WishButton cardId={card.card_id} />}
             <CardListings card={card} />
             <AdSlot key={card.card_id} place="card" />
           </>

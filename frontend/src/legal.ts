@@ -4,7 +4,7 @@
 import type { Lang } from './api/client'
 
 export const CONTACT_EMAIL = 'info@cardoscope.app'
-const UPDATED = { it: '16 dicembre 2026', en: '16 December 2026' }
+const UPDATED = { it: '17 dicembre 2026', en: '17 December 2026' }
 
 /** The version of the Cardoscope Business terms: the same as BUSINESS_TERMS_VERSION in account/src/business.php. */
 export const BUSINESS_TERMS_VERSION = '2026-12-16'
@@ -60,6 +60,35 @@ const privacyIt: LegalDoc = {
           'chiesto e all’ora, per limitare i tentativi di abuso (al massimo pochi codici ' +
           'all’ora). Base giuridica: il nostro legittimo interesse a proteggere il servizio e ' +
           'gli account (art. 6, par. 1, lett. f GDPR).',
+      ],
+    },
+    {
+      title: 'Profilo da allenatore, badge e wishlist',
+      id: 'profilo',
+      body: [
+        'Al primo accesso ti chiediamo di presentarti. Trattiamo:',
+        [
+          'obbligatori: nome o soprannome, data di nascita e provincia (o “fuori Italia”);',
+          'facoltativi: sesso (anche “preferisco non dirlo”), da quanto giochi o collezioni, cosa ' +
+            'ti interessa (collezionare, giocare, scambiare), il tuo Pokémon preferito (una carta ' +
+            'del catalogo), una foto o un avatar disegnato;',
+          'la wishlist: le carte che cerchi e, se lo indichi, il prezzo massimo;',
+          'i badge: li calcoliamo da ciò che fai nell’app (carte in collezione, set completati, ' +
+            'scansioni, annunci, wishlist) e da ciò che scrivi nel profilo; conserviamo il livello ' +
+            'più alto raggiunto.',
+        ],
+        'Perché: la data di nascita serve a verificare l’età minima di 14 anni (sul profilo ' +
+          'mostriamo solo la fascia d’età); la provincia serve, più avanti, a contare quanti ' +
+          'collezionisti ci sono in una zona; gli altri dati servono al tuo profilo, ai badge e ' +
+          'alla wishlist. Base giuridica: fornirti il servizio che hai chiesto (art. 6, par. 1, ' +
+          'lett. b GDPR). Non mostriamo questi dati ad altri utenti né ai negozi, e non li usiamo ' +
+          'per pubblicità o offerte: se un giorno lo proporremo, ti chiederemo un consenso a ' +
+          'parte, e solo se hai almeno 18 anni.',
+        'La foto: la ritagliamo quadrata, la riduciamo a 512 pixel e la ridisegniamo, così non ' +
+          'conserviamo i dati nascosti nel file (per esempio il luogo in cui è stata scattata). ' +
+          'Puoi toglierla quando vuoi.',
+        'Puoi cambiare tutto dalla pagina Profilo. Profilo, foto, badge e wishlist si cancellano ' +
+          'con l’account.',
       ],
     },
     {
@@ -224,6 +253,7 @@ const privacyIt: LegalDoc = {
       body: [
         [
           'account e collezione online: finché non elimini l’account;',
+          'profilo, foto, badge e wishlist: finché non li cambi o elimini l’account;',
           'codici di accesso, con l’indirizzo IP: cancellati automaticamente circa 24 ore dopo ' +
             'la scadenza (il codice vale 15 minuti);',
           'sessioni: 90 giorni, o fino a quando esci;',
@@ -343,6 +373,34 @@ const privacyEn: LegalDoc = {
           'of the code, with the IP address that asked for it and the time, to limit abuse (a ' +
           'few codes per hour at most). Legal basis: our legitimate interest in protecting the ' +
           'service and the accounts (Art. 6(1)(f) GDPR).',
+      ],
+    },
+    {
+      title: 'Trainer profile, badges and wishlist',
+      id: 'profilo',
+      body: [
+        'At your first sign-in we ask you to introduce yourself. We process:',
+        [
+          'required: name or nickname, date of birth and province (or “outside Italy”);',
+          'optional: sex (including “prefer not to say”), how long you have played or collected, ' +
+            'what you are into (collecting, playing, trading), your favourite Pokémon (a card of the ' +
+            'catalogue), a photo or a drawn avatar;',
+          'the wishlist: the cards you are looking for and, if you set it, the highest price;',
+          'the badges: worked out from what you do in the app (cards in the collection, sets ' +
+            'completed, scans, listings, wishlist) and from your profile; we keep the highest level ' +
+            'reached.',
+        ],
+        'Why: the date of birth checks the minimum age of 14 (the profile shows only your age ' +
+          'range); the province will later let us count how many collectors there are in an ' +
+          'area; the rest serves your profile, badges and wishlist. Legal basis: providing the ' +
+          'service you asked for (Art. 6(1)(b) GDPR). We do not show these details to other users ' +
+          'or to shops, and we do not use them for advertising or offers: if we ever propose it, ' +
+          'we will ask for a separate consent, and only if you are at least 18.',
+        'The photo: we crop it square, shrink it to 512 pixels and redraw it, so we keep none of ' +
+          'the data hidden in the file (such as where it was taken). You can remove it at any ' +
+          'time.',
+        'You can change everything from the Profile page. Profile, photo, badges and wishlist ' +
+          'are deleted with the account.',
       ],
     },
     {
@@ -498,6 +556,7 @@ const privacyEn: LegalDoc = {
       body: [
         [
           'account and online collection: until you delete the account;',
+          'profile, photo, badges and wishlist: until you change them or delete the account;',
           'sign-in codes, with the IP address: deleted automatically about 24 hours after they ' +
             'expire (a code works for 15 minutes);',
           'sessions: 90 days, or until you sign out;',

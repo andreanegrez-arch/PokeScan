@@ -3,6 +3,7 @@
 // stays only in this browser; signing in merges it with the online copy.
 import { useSyncExternalStore } from 'react'
 import type { Lang } from './api/client'
+import type { ProfileBrief } from './profile'
 import {
   getItems,
   getVersion,
@@ -28,6 +29,8 @@ export type AreaInfo = {
   shop: { name: string; role: 'owner' | 'staff' } | null
   /** The employee pass: the Pro advantages of the app (no ads) from a real, active Pro shop. */
   pass: { shop: string } | null
+  /** The trainer profile (src/profile.ts); null: the first-sign-in step is still to do. */
+  profile: ProfileBrief | null
 }
 
 export type AccountState =
@@ -115,10 +118,30 @@ type Me = {
   needs_area: boolean
   shop: { name: string; role: 'owner' | 'staff' } | null
   pass: { shop: string } | null
+  profile: ProfileBrief | null
 }
 
 function areaInfo(me: Me): AreaInfo {
-  return { area: me.area ?? null, needsArea: Boolean(me.needs_area), shop: me.shop ?? null, pass: me.pass ?? null }
+  return {
+    area: me.area ?? null,
+    needsArea: Boolean(me.needs_area),
+    shop: me.shop ?? null,
+    pass: me.pass ?? null,
+    profile: me.profile ?? null,
+  }
+}
+
+/** The profile changed (first-sign-in step, new photo, new name): the top bar follows. */
+export function setProfileBrief(profile: ProfileBrief) {
+  if (state.status === 'signed-in') setState({ ...state, profile })
+}
+
+/**
+ * Signed in, in the personal area, with no profile yet: the app asks for it
+ * before anything else (name, date of birth, province).
+ */
+export function needsProfile(account: AccountState = state): boolean {
+  return account.status === 'signed-in' && personalAllowed(account) && account.profile === null
 }
 
 /**

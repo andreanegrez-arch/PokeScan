@@ -32,6 +32,7 @@ declare(strict_types=1);
 require __DIR__ . '/biz/routes.php';
 // Personale and Lavoro: the area chosen at sign-in, checked at every request.
 require __DIR__ . '/areas.php';
+require __DIR__ . '/profile.php';
 
 const BIZ_INVITE_HOURS = 72;
 const BIZ_INVITE_ATTEMPTS = 5;
