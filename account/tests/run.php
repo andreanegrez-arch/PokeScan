@@ -981,6 +981,23 @@ test('inventory and overview by game: all together, or one game only (stock, ord
     eq([1, 80.0], [$om['shipments']['da_spedire'], $om['to_watch'][0]['total']], 'the mixed order counts, with its Magic lines only');
     $oy = bx_overview($shop, $now, 'yugioh');
     eq([0, 0], [$oy['stock']['products'], $oy['shipments']['open']], 'a game with nothing: zeros');
+
+    // Several games together, and the totals split game by game.
+    eq(['pokemon' => ['cards' => 2, 'value_at_cost' => 40.0, 'value_at_price' => 100.0], 'magic' => ['cards' => 1, 'value_at_cost' => 60.0, 'value_at_price' => 80.0]],
+        $all['by_game'], 'inventory: every game, split by game');
+    eq([], $m['by_game'], 'one game: nothing to split');
+    $two = bx_products_list($shop, ['game' => 'magic,pokemon']);
+    eq([2, 3, 180.0, 2], [$two['total'], $two['stock']['cards'], $two['stock']['value_at_price'], count($two['by_game'])], 'two games: their sum, and the split');
+    $py = bx_products_list($shop, ['game' => 'yugioh,pokemon,pokemon']);
+    eq([1, ['pokemon', 'yugioh']], [$py['total'], array_keys($py['by_game'])], 'each game once; a game with nothing shows its zeros');
+    fails(422, fn () => bx_products_list($shop, ['game' => 'pokemon,scacchi']), 'one unknown game in the list');
+    eq(['pokemon', 'magic'], array_keys($o['by_game']), 'overview: every game, split, in the games\' order');
+    eq([60.0, 20.0], [$o['by_game']['pokemon']['potential_margin'], $o['by_game']['magic']['potential_margin']], 'margin by game');
+    run("UPDATE biz_orders SET status = 'consegnato', updated_at = ? WHERE id = ?", [$now, $orderId]);
+    $o2 = bx_overview($shop, $now, ['pokemon', 'magic']);
+    eq(['pokemon,magic', 130.0, 50.0, 80.0], [$o2['game'], $o2['closed_this_month']['delivered_total'], $o2['by_game']['pokemon']['delivered_total'], $o2['by_game']['magic']['delivered_total']],
+        'delivered this month, in total and by game');
+    eq([], bx_overview($shop, $now, 'pokemon')['by_game'], 'overview of one game: no split');
 });
 
 // ---------------------------------------------------------------- inventory import (biz/import.php)

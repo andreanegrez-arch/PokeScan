@@ -57,11 +57,19 @@ export function BizShell({ section, title, actions, children }: { section: BizSe
 }
 
 /** One number with its label. */
-export function Kpi({ label, value, tone }: { label: string; value: string; tone?: 'gold' | 'good' | 'bad' }) {
+/** A total, with a label; `parts`: what each game adds to it, on a line below. */
+export function Kpi({ label, value, tone, parts }: { label: string; value: string; tone?: 'gold' | 'good' | 'bad'; parts?: { label: string; value: string }[] }) {
   return (
     <div className="bx-kpi">
       <span className={tone ? `bx-kpi-value ${tone}` : 'bx-kpi-value'}>{value}</span>
       <span className="bx-kpi-label">{label}</span>
+      {parts && parts.length > 1 && (
+        <ul className="bx-kpi-parts" aria-label="Per gioco">
+          {parts.map((p) => (
+            <li key={p.label}>{p.label} <strong>{p.value}</strong></li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

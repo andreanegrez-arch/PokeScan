@@ -209,7 +209,7 @@ function route_business_ops(string $method, string $path): bool
     }
     if ($is('GET', '/overview')) {
         [, $shop] = business_member();
-        json_answer(200, bx_overview($shop, null, bx_query_game($_GET)));
+        json_answer(200, bx_overview($shop, null, bx_query_games($_GET)));
     }
     if ($is('GET', '/products')) {
         [, $shop] = business_member();
@@ -620,11 +620,11 @@ function bx_products_list(array $shop, array $get): array
     if (($get['stock'] ?? '') === '1') {
         $where[] = 'qty_on_hand > 0';
     }
-    // The game, and the days the copies came in (Italian dates, both ends included).
-    $game = bx_query_game($get);
-    if ($game !== null) {
-        $where[] = 'game = ?';
-        $params[] = $game;
+    // The games, and the days the copies came in (Italian dates, both ends included).
+    $games = bx_query_games($get);
+    if ($games !== null) {
+        $where[] = 'game IN (' . implode(',', array_fill(0, count($games), '?')) . ')';
+        array_push($params, ...$games);
     }
     foreach (['from' => '>=', 'to' => '<'] as $key => $op) {
         if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($get[$key] ?? '')) === 1) {
@@ -648,21 +648,25 @@ function bx_products_list(array $shop, array $get): array
         default => 'updated_at DESC',
     };
     $list = rows("SELECT * $sql ORDER BY $order, id LIMIT $limit OFFSET $offset", $params);
-    // The totals above the list: of the game chosen, or of every game.
-    $gameOnly = $game === null ? '' : ' AND game = ?';
-    $gameParam = $game === null ? [] : [$game];
+    // The totals above the list: of the games chosen, or of every game; with
+    // two games or more, also game by game (by_game).
+    $gameOnly = $games === null ? '' : ' AND game IN (' . bx_games_sql($games) . ')';
     $value = row("SELECT (SELECT COALESCE(SUM(l.qty_left * COALESCE(l.unit_cost_cents, 0)), 0) FROM biz_lots l JOIN biz_products lp ON lp.id = l.product_id
                           WHERE l.shop_id = ?" . str_replace('game', 'lp.game', $gameOnly) . ") AS c,
                          COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
-                  FROM biz_products WHERE shop_id = ?$gameOnly", [$shop['id'], ...$gameParam, $shop['id'], ...$gameParam]);
+                  FROM biz_products WHERE shop_id = ?$gameOnly", [$shop['id'], $shop['id']]);
+    $stockGames = bx_stock_games($shop['id']);
+    $byGame = array_map(fn ($n) => ['cards' => $n['cards'], 'value_at_cost' => $n['value_at_cost'], 'value_at_price' => $n['value_at_price']],
+        bx_overview_by_game($shop['id'], time(), $games ?? array_keys($stockGames)));
     $categories = [];
-    foreach (rows("SELECT category, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS n FROM biz_products WHERE shop_id = ?$gameOnly GROUP BY category", [$shop['id'], ...$gameParam]) as $c) {
+    foreach (rows("SELECT category, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS n FROM biz_products WHERE shop_id = ?$gameOnly GROUP BY category", [$shop['id']]) as $c) {
         $categories[$c['category']] = (int) $c['n'];
     }
     return ['total' => $total, 'products' => bx_products_with_costs($list),
         'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])],
         'categories' => $categories,
-        'games' => bx_stock_games($shop['id']),
+        'games' => $stockGames,
+        'by_game' => $byGame,
         'graders' => array_column(rows("SELECT grader, COUNT(*) AS n FROM biz_products WHERE shop_id = ?$gameOnly AND grader IS NOT NULL AND qty_on_hand > 0
-                                        GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id'], ...$gameParam]), 'n', 'grader')];
+                                        GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id']]), 'n', 'grader')];
 }

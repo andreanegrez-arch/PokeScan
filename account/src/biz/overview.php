@@ -2,21 +2,33 @@
 // Cardoscope Business, the overview page (Riepilogo): stock, shipments in
 // progress and closed, and the month by channel, in one call.
 //
-//   GET /overview[?game=magic]   any member of the shop; with a game, every
-//                                 number is that game's only
+//   GET /overview[?game=magic[,pokemon]]   any member of the shop; with
+//       games, every number is of those games only; with two games or more
+//       (or every game), by_game splits the main totals game by game
 declare(strict_types=1);
 
-/** The game asked in the query (?game=), among the shop's games; null: every game. */
-function bx_query_game(array $get): ?string
+/**
+ * The games asked in the query (?game=pokemon or ?game=pokemon,magic), among
+ * BIZ_GAMES, each once, in BIZ_GAMES order; null: every game.
+ */
+function bx_query_games(array $get): ?array
 {
-    $game = (string) ($get['game'] ?? '');
-    if ($game === '' || $game === 'tutti') {
+    $asked = array_filter(array_map('trim', explode(',', (string) ($get['game'] ?? ''))), fn ($g) => $g !== '');
+    if ($asked === [] || in_array('tutti', $asked, true)) {
         return null;
     }
-    if (!in_array($game, BIZ_GAMES, true)) {
-        throw new HttpError(422, 'Gioco sconosciuto.', ['field' => 'game']);
+    foreach ($asked as $g) {
+        if (!in_array($g, BIZ_GAMES, true)) {
+            throw new HttpError(422, 'Gioco sconosciuto.', ['field' => 'game']);
+        }
     }
-    return $game;
+    return array_values(array_intersect(BIZ_GAMES, $asked));
+}
+
+/** A games choice as a SQL list for IN (...): every one is in BIZ_GAMES. */
+function bx_games_sql(array $games): string
+{
+    return implode(', ', array_map(fn ($g) => db()->quote($g), $games));
 }
 
 /** The games in the shop's stock, with how many products of each have copies. */
@@ -32,18 +44,19 @@ function bx_stock_games(string $shopId): array
 const BX_TRACK_MOVING = ['etichetta_creata', 'in_transito', 'in_consegna'];
 const BX_TRACK_TROUBLE = ['eccezione', 'in_giacenza', 'reso_al_mittente'];
 
-function bx_overview(array $shop, ?int $now = null, ?string $game = null): array
+function bx_overview(array $shop, ?int $now = null, string|array|null $games = null): array
 {
     $now ??= time();
     $shopId = $shop['id'];
-    // With a game: only its products, only the orders with its cards, and of
-    // those orders only its lines' amounts. $game is one of BIZ_GAMES (checked).
-    $g = $game === null ? null : db()->quote($game);
-    $productGame = $g === null ? '' : " AND game = $g";
-    $lotGame = $g === null ? '' : " AND p.game = $g";
-    $orderGame = $g === null ? '' : " AND id IN (SELECT l.order_id FROM biz_order_lines l JOIN biz_products lp ON lp.id = l.product_id WHERE lp.game = $g)";
+    $games = is_string($games) ? [$games] : $games;
+    // With games: only their products, only the orders with their cards, and
+    // of those orders only their lines' amounts. Each is one of BIZ_GAMES.
+    $g = $games === null ? null : bx_games_sql($games);
+    $productGame = $g === null ? '' : " AND game IN ($g)";
+    $lotGame = $g === null ? '' : " AND p.game IN ($g)";
+    $orderGame = $g === null ? '' : " AND id IN (SELECT l.order_id FROM biz_order_lines l JOIN biz_products lp ON lp.id = l.product_id WHERE lp.game IN ($g))";
     $goods = $g === null ? 'goods_cents'
-        : "(SELECT COALESCE(SUM(l.qty * l.unit_price_cents), 0) FROM biz_order_lines l JOIN biz_products lp ON lp.id = l.product_id WHERE l.order_id = biz_orders.id AND lp.game = $g)";
+        : "(SELECT COALESCE(SUM(l.qty * l.unit_price_cents), 0) FROM biz_order_lines l JOIN biz_products lp ON lp.id = l.product_id WHERE l.order_id = biz_orders.id AND lp.game IN ($g))";
     $month = (new DateTimeImmutable('@' . $now))->setTimezone(new DateTimeZone('Europe/Rome'))->modify('first day of this month')->setTime(0, 0)->getTimestamp();
 
     $stock = row(
@@ -104,9 +117,11 @@ function bx_overview(array $shop, ?int $now = null, ?string $game = null): array
     $rank = fn (array $o): int => in_array($o['tracking_status'], BX_TRACK_TROUBLE, true) && $o['status'] === 'spedito' ? 0
         : ($o['status'] === 'pagato' && (int) $o['placed_at'] < $now - 2 * 86400 ? 1 : ($o['status'] === 'pagato' ? 2 : 3));
     usort($open, fn ($a, $b) => [$rank($a), (int) $a['placed_at']] <=> [$rank($b), (int) $b['placed_at']]);
+    $stockGames = bx_stock_games($shopId);
     return [
-        'game' => $game,
-        'games' => bx_stock_games($shopId),
+        'game' => $games === null ? null : implode(',', $games),
+        'games' => $stockGames,
+        'by_game' => bx_overview_by_game($shopId, $month, $games ?? array_keys($stockGames)),
         'stock' => [
             'products' => (int) $stock['products'], 'cards' => (int) $stock['cards'], 'reserved' => (int) $stock['reserved'],
             'value_at_cost' => bx_eur((int) $stock['at_cost']), 'value_at_price' => bx_eur((int) $stock['at_price']),
@@ -126,4 +141,47 @@ function bx_overview(array $shop, ?int $now = null, ?string $game = null): array
             'trouble' => $o['status'] === 'spedito' && in_array($o['tracking_status'], BX_TRACK_TROUBLE, true),
         ], array_slice($open, 0, 10)),
     ];
+}
+
+
+/**
+ * The main totals game by game, for the line under each total when the
+ * numbers are of two games or more: stock (cards, products, value at cost
+ * and at price, potential margin) and what was delivered this month (that
+ * game's lines). Empty with fewer than two games. A line whose product was
+ * deleted has no game and counts in the total only.
+ */
+function bx_overview_by_game(string $shopId, int $month, array $games): array
+{
+    $games = array_values(array_intersect(BIZ_GAMES, $games));
+    if (count($games) < 2) {
+        return [];
+    }
+    $in = bx_games_sql($games);
+    $out = [];
+    foreach ($games as $game) {
+        $out[$game] = ['products' => 0, 'cards' => 0, 'cost' => 0, 'price' => 0, 'delivered' => 0];
+    }
+    foreach (rows("SELECT game, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS products, COALESCE(SUM(qty_on_hand), 0) AS cards,
+                          COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS price
+                   FROM biz_products WHERE shop_id = ? AND game IN ($in) GROUP BY game", [$shopId]) as $r) {
+        $out[$r['game']]['products'] = (int) $r['products'];
+        $out[$r['game']]['cards'] = (int) $r['cards'];
+        $out[$r['game']]['price'] = (int) $r['price'];
+    }
+    foreach (rows("SELECT p.game, COALESCE(SUM(l.qty_left * COALESCE(l.unit_cost_cents, 0)), 0) AS cost
+                   FROM biz_lots l JOIN biz_products p ON p.id = l.product_id
+                   WHERE l.shop_id = ? AND p.game IN ($in) GROUP BY p.game", [$shopId]) as $r) {
+        $out[$r['game']]['cost'] = (int) $r['cost'];
+    }
+    foreach (rows("SELECT lp.game, COALESCE(SUM(l.qty * l.unit_price_cents), 0) AS delivered
+                   FROM biz_orders o JOIN biz_order_lines l ON l.order_id = o.id JOIN biz_products lp ON lp.id = l.product_id
+                   WHERE o.shop_id = ? AND o.status = 'consegnato' AND o.updated_at >= ? AND lp.game IN ($in) GROUP BY lp.game", [$shopId, $month]) as $r) {
+        $out[$r['game']]['delivered'] = (int) $r['delivered'];
+    }
+    return array_map(fn ($n) => [
+        'products' => $n['products'], 'cards' => $n['cards'],
+        'value_at_cost' => bx_eur($n['cost']), 'value_at_price' => bx_eur($n['price']),
+        'potential_margin' => bx_eur($n['price'] - $n['cost']), 'delivered_total' => bx_eur($n['delivered']),
+    ], $out);
 }

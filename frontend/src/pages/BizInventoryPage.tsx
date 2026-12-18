@@ -3,7 +3,7 @@
 // loaded into stock as purchases.
 import { useEffect, useState, type FormEvent } from 'react'
 import { listSessions, useBusiness, type BizSession } from '../business'
-import { CATEGORY_LABEL, CONDITION_SHORT, GAME_LABEL, ops, day, eur, type Category, type Lot, type Move, type Product } from '../businessOps'
+import { CATEGORY_LABEL, CONDITION_SHORT, GAME_LABEL, ops, day, eur, gameParts, gamesParam, type Category, type Lot, type Move, type Product } from '../businessOps'
 import { BizGameFilter } from '../components/BizGameFilter'
 import { BizShell, Kpi, Notice, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
@@ -36,7 +36,7 @@ export function BizInventoryPage() {
   const [category, setCategory] = useState<Category | 'tutte'>('tutte')
   const [graders, setGraders] = useState<string[]>([])
   const [band, setBand] = useState(0)
-  const [game, setGame] = useState('tutti')
+  const [games, setGames] = useState<string[]>([])
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [sort, setSort] = useState<'recent' | 'name' | 'newest' | 'oldest'>('recent')
@@ -49,13 +49,13 @@ export function BizInventoryPage() {
       category: category === 'tutte' ? undefined : category,
       grader: category === 'graded' && graders.length ? graders.join(',') : undefined,
       min: category === 'graded' ? BANDS[band].min : undefined, max: category === 'graded' ? BANDS[band].max : undefined,
-      game: game === 'tutti' ? undefined : game, from: from || undefined, to: to || undefined, sort: sort === 'recent' ? undefined : sort,
+      game: gamesParam(games), from: from || undefined, to: to || undefined, sort: sort === 'recent' ? undefined : sort,
     })
       .then(setData).catch((e) => setNotice({ text: errorText(e), tone: 'error' }))
   useEffect(() => {
     const t = setTimeout(load, 250)
     return () => clearTimeout(t)
-  }, [q, filter, category, graders, band, game, from, to, sort])
+  }, [q, filter, category, graders, band, games.join(','), from, to, sort])
 
   return (
     <BizShell
@@ -67,12 +67,12 @@ export function BizInventoryPage() {
       </>}
     >
       {notice && <Notice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
-      {data && <BizGameFilter games={data.games ?? {}} value={game} onChange={setGame} />}
+      {data && <BizGameFilter games={data.games ?? {}} value={games} onChange={setGames} />}
       {data && (
         <div className="bx-kpis">
-          <Kpi label="Carte in magazzino" value={String(data.stock.cards)} />
-          <Kpi label="Valore a costo" value={eur(data.stock.value_at_cost)} />
-          <Kpi label="Valore ai prezzi di vendita" value={eur(data.stock.value_at_price)} tone="gold" />
+          <Kpi label="Carte in magazzino" value={String(data.stock.cards)} parts={gameParts(data.by_game, (g) => g.cards, String)} />
+          <Kpi label="Valore a costo" value={eur(data.stock.value_at_cost)} parts={gameParts(data.by_game, (g) => g.value_at_cost, eur)} />
+          <Kpi label="Valore ai prezzi di vendita" value={eur(data.stock.value_at_price)} tone="gold" parts={gameParts(data.by_game, (g) => g.value_at_price, eur)} />
         </div>
       )}
       <Purchases onDone={(n) => { setNotice(n); load() }} />
@@ -133,7 +133,7 @@ export function BizInventoryPage() {
                   <th>
                     <button type="button" className="text-button" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{p.name}</button>
                     <span className="muted small"> {p.set_code} {p.number}</span>
-                    {game === 'tutti' && p.game !== 'pokemon' && <span className="inv-cat">{GAME_LABEL[p.game] ?? p.game}</span>}
+                    {games.length !== 1 && p.game !== 'pokemon' && <span className="inv-cat">{GAME_LABEL[p.game] ?? p.game}</span>}
                     {p.grader && <span className="inv-slab">{p.grader === '?' ? 'Gradata' : p.grader} {p.grade}</span>}
                     {p.category !== 'carta' && p.category !== 'graded' && <span className="inv-cat">{CATEGORY_LABEL[p.category]}</span>}
                   </th>

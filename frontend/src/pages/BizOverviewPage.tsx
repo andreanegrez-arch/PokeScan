@@ -3,7 +3,7 @@
 // progress (to be paid, to ship, late, travelling, in trouble), the ones
 // closed this month, the month by channel and the orders to look at first.
 import { useEffect, useState } from 'react'
-import { CHANNEL_LABEL, GAME_LABEL, STATUS_LABEL, ops, day, eur, type Overview } from '../businessOps'
+import { CHANNEL_LABEL, GAME_LABEL, STATUS_LABEL, ops, day, eur, gameParts, gamesParam, type Overview } from '../businessOps'
 import { BizGameFilter } from '../components/BizGameFilter'
 import { BizShell, Kpi, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
@@ -35,20 +35,23 @@ export function BizOverviewPage() {
   useTitle('Riepilogo')
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [game, setGame] = useState('tutti')
+  const [games, setGames] = useState<string[]>([])
 
   useEffect(() => {
-    ops.overview(game === 'tutti' ? undefined : game).then(setData).catch((e) => setError(errorText(e)))
-  }, [game])
+    ops.overview(gamesParam(games)).then(setData).catch((e) => setError(errorText(e)))
+  }, [games.join(',')])
 
   const s = data?.stock
   const sh = data?.shipments
   return (
     <BizShell section="riepilogo" title="Riepilogo">
       {error && <p className="error">{error}</p>}
-      {data && <BizGameFilter games={data.games ?? {}} value={game} onChange={setGame} />}
+      {data && <BizGameFilter games={data.games ?? {}} value={games} onChange={setGames} />}
       {data && data.game && (
-        <p className="muted small">I numeri qui sotto sono solo di {GAME_LABEL[data.game] ?? data.game}: per gli ordini con carte di più giochi contano solo le sue righe.</p>
+        <p className="muted small">
+          I numeri qui sotto sono solo di {data.game.split(',').map((g) => GAME_LABEL[g] ?? g).join(' e ')}: per gli ordini con carte di
+          altri giochi contano solo le righe di {data.game.includes(',') ? 'questi giochi' : 'questo gioco'}.
+        </p>
       )}
       {data && s && sh && (
         <>
@@ -64,10 +67,11 @@ export function BizOverviewPage() {
               </p>
             )}
             <div className="bx-kpis">
-              <Kpi label={`Carte in magazzino (${s.products} prodotti)`} value={String(s.cards)} />
-              <Kpi label="Valore a costo" value={eur(s.value_at_cost)} />
-              <Kpi label="Valore ai prezzi di vendita" value={eur(s.value_at_price)} tone="gold" />
-              <Kpi label="Margine potenziale" value={eur(s.potential_margin)} tone={s.potential_margin >= 0 ? 'good' : 'bad'} />
+              <Kpi label={`Carte in magazzino (${s.products} prodotti)`} value={String(s.cards)} parts={gameParts(data.by_game, (g) => g.cards, String)} />
+              <Kpi label="Valore a costo" value={eur(s.value_at_cost)} parts={gameParts(data.by_game, (g) => g.value_at_cost, eur)} />
+              <Kpi label="Valore ai prezzi di vendita" value={eur(s.value_at_price)} tone="gold" parts={gameParts(data.by_game, (g) => g.value_at_price, eur)} />
+              <Kpi label="Margine potenziale" value={eur(s.potential_margin)} tone={s.potential_margin >= 0 ? 'good' : 'bad'}
+                parts={gameParts(data.by_game, (g) => g.potential_margin, eur)} />
             </div>
             <ul className="ov-notes">
               <li className={s.aging.cards > 0 ? 'ov-warn' : undefined}>
@@ -129,7 +133,8 @@ export function BizOverviewPage() {
             <section className="bx-card">
               <h2>Chiuse questo mese</h2>
               <div className="bx-kpis">
-                <Kpi label={`Consegnate (${eur(data.closed_this_month.delivered_total)})`} value={String(data.closed_this_month.delivered)} tone="good" />
+                <Kpi label={`Consegnate (${eur(data.closed_this_month.delivered_total)})`} value={String(data.closed_this_month.delivered)} tone="good"
+                  parts={gameParts(data.by_game, (g) => g.delivered_total, eur)} />
                 <Kpi label="Annullate" value={String(data.closed_this_month.cancelled)} />
                 <Kpi label="Rimborsate" value={String(data.closed_this_month.refunded)} tone={data.closed_this_month.refunded > 0 ? 'bad' : undefined} />
               </div>

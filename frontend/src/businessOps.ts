@@ -259,11 +259,31 @@ export const GAME_LABEL: Record<string, string> = {
   dragonball: 'Dragon Ball',
 }
 
+/** The games chosen, for ?game=: none is every game. */
+export const gamesParam = (games: string[]) => (games.length ? games.join(',') : undefined)
+
+/** One game's share of the totals, when they are of two games or more. */
+export type GameShare = {
+  cards: number
+  value_at_cost: number
+  value_at_price: number
+  products?: number
+  potential_margin?: number
+  delivered_total?: number
+}
+
+/** The parts of a total, game by game, for the line under it ([] with fewer than two games). */
+export function gameParts(byGame: Record<string, GameShare> | undefined, pick: (s: GameShare) => number | undefined, show: (n: number) => string) {
+  return Object.entries(byGame ?? {}).map(([id, s]) => ({ label: GAME_LABEL[id] ?? id, value: show(pick(s) ?? 0) }))
+}
+
 export type Overview = {
-  /** The game the numbers are of; null: every game. */
+  /** The games the numbers are of, comma separated; null: every game. */
   game: string | null
   /** The games in stock, with how many products of each have copies. */
   games: Record<string, number>
+  /** With two games or more (or every game, when the shop has two): the totals game by game. */
+  by_game?: Record<string, GameShare>
   stock: {
     products: number
     cards: number
@@ -366,10 +386,10 @@ export const ops = {
 
   products: (params: {
     q?: string; stock?: 1; aging?: number; limit?: number; offset?: number; category?: Category; grader?: string; min?: number; max?: number
-    /** One game only; from / to: the days the copies came in (YYYY-MM-DD, both included). */
+    /** Some games only (comma separated); from / to: the days the copies came in (YYYY-MM-DD, both included). */
     game?: string; from?: string; to?: string; sort?: 'recent' | 'name' | 'newest' | 'oldest'
   } = {}) =>
-    request<{ total: number; products: Product[]; stock: Report['stock']; categories: Partial<Record<Category, number>>; games: Record<string, number>; graders: Record<string, number> }>('GET', `${B}/products${q(params)}`),
+    request<{ total: number; products: Product[]; stock: Report['stock']; categories: Partial<Record<Category, number>>; games: Record<string, number>; by_game?: Record<string, GameShare>; graders: Record<string, number> }>('GET', `${B}/products${q(params)}`),
   setProduct: (id: string, body: { price?: number; location?: string; category?: Category; grader?: string; grade?: string; cert?: string }) =>
     request<Product>('PATCH', `${B}/products/${id}`, body),
   setLotCost: (id: string, cost: string) => request<{ lots: Lot[] }>('PATCH', `${B}/lots/${id}`, { cost }),
