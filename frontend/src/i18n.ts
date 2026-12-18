@@ -126,7 +126,7 @@ const it = {
   searchGame: 'Gioco',
   searchPlaceholderGame: { magic: 'Llanowar Elves, oppure DMU 123' } as Record<string, string>,
   searchHintGame: {
-    magic: 'Per nome, anche in italiano, oppure con la sigla del set e il numero stampati in basso a sinistra.',
+    magic: 'Per nome (in inglese), oppure con la sigla del set e il numero stampati in basso a sinistra.',
   } as Record<string, string>,
   foil: 'Foil',
   sourceCredit: {
@@ -525,7 +525,7 @@ const en: Strings = {
   searchGame: 'Game',
   searchPlaceholderGame: { magic: 'Llanowar Elves, or DMU 123' },
   searchHintGame: {
-    magic: 'By name, Italian names too, or with the set code and number printed at the bottom left.',
+    magic: 'By name (in English), or with the set code and number printed at the bottom left.',
   },
   foil: 'Foil',
   sourceCredit: {
