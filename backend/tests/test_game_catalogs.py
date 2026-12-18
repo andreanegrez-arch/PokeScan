@@ -52,3 +52,29 @@ def test_ygoprodeck_build_and_join():
     assert cardmarket.join_ids(catalog.cards, names, products) == 2
     assert catalog.cards["yugioh:SDK-001"][5] == 5
     assert "dark magician" not in cardmarket.unique_names(products)
+
+
+def test_stream_array_reads_a_big_file_piece_by_piece():
+    import json
+
+    import httpx
+
+    from jobs.import_game_catalog import stream_array
+
+    items = [{"name": f"Card {i}", "oracle": "a, b ] [ } {", "faces": [{"n": i}]} for i in range(300)]
+    body = ("[\n" + ",\n".join(json.dumps(item) for item in items) + "\n]").encode()
+
+    class _Pieces(httpx.SyncByteStream):
+        def __init__(self, data: bytes, size: int):
+            self.data, self.size = data, size
+
+        def __iter__(self):
+            for start in range(0, len(self.data), self.size):
+                yield self.data[start : start + self.size]
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        # Small pieces, so that cards are cut across them.
+        return httpx.Response(200, stream=_Pieces(body, 37))
+
+    with httpx.Client(transport=httpx.MockTransport(answer)) as client:
+        assert list(stream_array(client, "https://data.example/bulk.json")) == items

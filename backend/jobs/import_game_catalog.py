@@ -9,8 +9,10 @@ safe to run again: rows are updated in place.
 """
 
 import argparse
+import json
 import logging
 import sys
+from collections.abc import Iterator
 from typing import Any
 
 import httpx
@@ -29,11 +31,48 @@ def fetch(client: httpx.Client, url: str, **params: Any) -> Any:
     return response.json()
 
 
+def stream_array(client: httpx.Client, url: str) -> Iterator[Any]:
+    """The items of a JSON array, one at a time, as they arrive.
+
+    Scryfall's bulk files are big (default_cards about 500 MB, all_cards a
+    few GB): read whole, they would not fit in the server's memory.
+    """
+    decoder = json.JSONDecoder()
+    with client.stream("GET", url) as response:
+        response.raise_for_status()
+        buffer, opened = "", False
+        for chunk in response.iter_text():
+            buffer += chunk
+            pos = 0
+            while True:
+                while pos < len(buffer) and buffer[pos] in " \t\r\n,":
+                    pos += 1
+                if pos >= len(buffer):
+                    break
+                if not opened:
+                    if buffer[pos] != "[":
+                        raise ValueError("not a JSON array")
+                    opened, pos = True, pos + 1
+                    continue
+                if buffer[pos] == "]":
+                    return
+                try:
+                    item, end = decoder.raw_decode(buffer, pos)
+                except json.JSONDecodeError:
+                    break  # the item goes on in the next chunk
+                yield item
+                pos = end
+            buffer = buffer[pos:]
+    if opened:
+        raise ValueError("the JSON array ends early")
+
+
 def build_magic(client: httpx.Client, with_italian: bool) -> common.Catalog:
     index = fetch(client, scryfall.BULK_INDEX)
-    cards = fetch(client, scryfall.bulk_url(index, "default_cards"))
+    cards: Iterator[Any] = stream_array(client, scryfall.bulk_url(index, "default_cards"))
     if with_italian:
-        cards += [c for c in fetch(client, scryfall.bulk_url(index, "all_cards")) if c.get("lang") == "it"]
+        italian = (c for c in stream_array(client, scryfall.bulk_url(index, "all_cards")) if c.get("lang") == "it")
+        cards = (card for part in (cards, italian) for card in part)
     return scryfall.build(cards)
 
 
@@ -65,6 +104,10 @@ def main(argv: list[str] | None = None) -> int:
             catalog = build_yugioh(client, url)
     log.info("%s: %d sets, %d cards (%d entries skipped)",
              game.name, len(catalog.sets), len(catalog.cards), catalog.skipped)
+    with_cardmarket = sum(1 for row in catalog.cards.values() if row[5])
+    log.info("with a Cardmarket id: %d of %d cards", with_cardmarket, len(catalog.cards))
+    for row in list(catalog.cards.values())[:: max(1, len(catalog.cards) // 3)][:3]:
+        log.info("sample: %s", row)
     if args.dry_run:
         return 0
 
