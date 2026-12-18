@@ -9,6 +9,13 @@ again a few times before giving up with SourceUnavailable.
 Checked on 11 December 2026 (jobs.cardtrader_probe): Pokémon is game 5;
 blueprints carry Cardmarket ids (card_market_ids); offers carry condition,
 pokemon_language, pokemon_reverse, first_edition, signed, altered, graded.
+Checked on 18 December 2026 (API documentation): Magic is game 1; its
+blueprints carry card_market_ids and scryfall_id; its offers carry
+condition, mtg_language, mtg_foil, signed, altered.
+
+Terms (CardTrader's terms of service, "Web Services, Applications & APIs",
+read 18 December 2026): the API may be used without asking to handle one's
+inventory; market data (prices, availability) is given on request.
 """
 
 import logging
@@ -21,6 +28,8 @@ log = logging.getLogger("cardtrader")
 
 API = "https://api.cardtrader.com/api/v2"
 POKEMON_GAME = 5
+# CardTrader's game ids, as last checked; game_ids() reads them again from /games.
+GAMES = {"pokemon": POKEMON_GAME, "magic": 1}
 MARKETPLACE_WAIT = 1.1  # CardTrader: at most 1 marketplace call a second
 WAIT = 0.3
 RETRY_WAITS = (5, 20, 60)
@@ -82,7 +91,38 @@ def getter(api_token: str, sleep: Callable[[float], None] = time.sleep) -> Get:
 
 
 def pokemon_expansions(get: Get) -> list[dict[str, Any]]:
-    return [e for e in get("/expansions", None) if e.get("game_id") == POKEMON_GAME]
+    return game_expansions(get, POKEMON_GAME)
+
+
+def game_expansions(get: Get, game_id: int) -> list[dict[str, Any]]:
+    return [e for e in get("/expansions", None) if e.get("game_id") == game_id]
+
+
+def _plain(text: Any) -> str:
+    import unicodedata
+    folded = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode()
+    return "".join(ch for ch in folded.lower() if ch.isalnum())
+
+
+def game_ids(get: Get, games: list[str]) -> dict[str, int]:
+    """Our games -> CardTrader's game id, read from /games by name ("Pokemon",
+    "Magic"); a game /games does not name keeps the id last checked (GAMES)."""
+    listed = get("/games", None) or []
+    if isinstance(listed, dict):  # {"array": [...]} on some versions of the API
+        listed = listed.get("array") or listed.get("games") or []
+    found: dict[str, int] = {}
+    for game in games:
+        for item in listed:
+            names = (_plain(item.get("name")), _plain(item.get("display_name")))
+            if any(n.startswith(game) for n in names) and isinstance(item.get("id"), int):
+                found[game] = item["id"]
+                break
+        else:
+            log.warning("CardTrader's /games does not name %s: using id %s", game, GAMES[game])
+            found[game] = GAMES[game]
+        if found[game] != GAMES[game]:
+            log.warning("CardTrader's id for %s is now %s (was %s)", game, found[game], GAMES[game])
+    return found
 
 
 def cardmarket_ids(blueprint: dict[str, Any]) -> list[int]:

@@ -901,6 +901,33 @@ test('CardTrader: import of the existing stock adds what is missing and links th
     eq(['read' => 2, 'linked' => 1, 'added_copies' => 0, 'skipped' => 1], bx_ct_import_stock($ctShop, $ctOwner, bx_channel($ctShop['id'], 'cardtrader')), 'again: nothing added');
 });
 
+test('CardTrader: Magic cards too, with Magic\'s properties (language, foil, Heavily Played); stock import keeps the game', function () use ($ctShop, $ctOwner) {
+    db()->exec("DELETE FROM cardtrader_cards WHERE card_id LIKE 'magic:ctt-%'");
+    db()->exec("DELETE FROM cards WHERE card_id LIKE 'magic:ctt-%'");
+    db()->exec("DELETE FROM sets WHERE set_id = 'magic:ctt'");
+    db()->exec("INSERT INTO sets (set_id, abbreviation, game) VALUES ('magic:ctt', 'CTT', 'magic')");
+    db()->exec("INSERT INTO cards (card_id, set_id, local_number, rarity, game) VALUES ('magic:ctt-1', 'magic:ctt', '1', 'mythic', 'magic'), ('magic:ctt-2', 'magic:ctt', '2', 'rare', 'magic')");
+    run('INSERT INTO cardtrader_cards (card_id, blueprint_id, shared) VALUES (?, ?, false), (?, ?, false)', ['magic:ctt-1', 555101, 'magic:ctt-2', 555102]);
+    $sim = sim();
+    $channel = bx_channel($ctShop['id'], 'cardtrader');
+    $mtg = bx_product_for($ctShop['id'], ['card_id' => 'magic:ctt-1', 'set_code' => 'CTT', 'number' => '1', 'lang' => 'ja',
+        'card_condition' => 'played', 'variant' => 'foil', 'name' => 'Sheoldred', 'price_cents' => 9000]);
+    eq('magic', $mtg['game'], 'a Magic product');
+    bx_move($ctShop['id'], $mtg['id'], 'carico_acquisto', 1, ['unit_cost_cents' => 5000]);
+    eq(1, bx_ct_publish($ctShop, $channel, [$mtg['id']])['published'], 'published');
+    $post = array_values(array_filter($sim->calls, fn ($c) => $c['method'] === 'POST' && str_ends_with($c['url'], '/products')))[0];
+    $body = json_decode($post['body'], true);
+    eq([555101, ['condition' => 'Heavily Played', 'mtg_language' => 'jp', 'mtg_foil' => true]], [$body['blueprint_id'], $body['properties']], 'Magic properties');
+
+    $sim->on('GET', '~api\.cardtrader\.com/api/v2/products/export~', fn () => [200, [
+        ['id' => 880, 'blueprint_id' => 555102, 'quantity' => 2, 'price_cents' => 300, 'name_en' => 'Some Rare',
+         'properties_hash' => ['condition' => 'Slightly Played', 'mtg_language' => 'it', 'mtg_foil' => true]],
+    ]]);
+    eq(['read' => 1, 'linked' => 1, 'added_copies' => 2, 'skipped' => 0], bx_ct_import_stock($ctShop, $ctOwner, $channel), 'Magic stock imported');
+    $rare = row("SELECT * FROM biz_products WHERE shop_id = ? AND card_id = 'magic:ctt-2'", [$ctShop['id']]);
+    eq(['magic', 'it', 'foil', 'excellent', 2], [$rare['game'], $rare['lang'], $rare['variant'], $rare['card_condition'], (int) $rare['qty_on_hand']], 'game, language, foil, condition');
+});
+
 test('CardTrader: account report for a period', function () use ($ctShop) {
     $r = bx_ct_report($ctShop, strtotime('2026-12-01'), strtotime('2027-01-01'));
     ok($r['orders'] >= 2, 'orders');

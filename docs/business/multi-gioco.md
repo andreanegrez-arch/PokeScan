@@ -18,7 +18,7 @@ Ogni gioco è un modulo in `backend/app/games/` che descrive un oggetto `Game` (
 | Gioco | Stato | Catalogo | Prezzi Cardmarket | Codice stampato |
 |---|---|---|---|---|
 | Pokémon | live | TCGdex | id 6 ✅ | `SVI 025/198`, in basso a sinistra |
-| Magic: The Gathering | live (18/12/2026: ricerca, pagina carta, prezzi e storico, sessioni Business con aggiunta da ricerca; scansione in arrivo) | Scryfall (bulk data JSON Lines, con `cardmarket_id`; esclusi i solo digitali) | id 1 ✅ | `0123/280 R` + `DMU • EN`, in basso a sinistra |
+| Magic: The Gathering | live (18/12/2026: ricerca, pagina carta, prezzi e storico, sessioni Business con aggiunta da ricerca; annunci CardTrader dei negozi (collegamento del lunedì, gioco 1, `mtg_language` e `mtg_foil`); scansione in arrivo) | Scryfall (bulk data JSON Lines, con `cardmarket_id`; esclusi i solo digitali) | id 1 ✅ | `0123/280 R` + `DMU • EN`, in basso a sinistra |
 | Yu-Gi-Oh! | ready | YGOPRODeck API v7 (anche nomi italiani) | id 3 ✅ (idProduct unito per nome: solo nomi unici) | `LOB-EN001`, sotto l'illustrazione |
 | One Piece | planned | da scegliere | id 18 da verificare | `OP01-001`, in basso a destra |
 | Dragon Ball Super Fusion World | planned | da scegliere | id da trovare | `FB01-001`, in basso a destra |

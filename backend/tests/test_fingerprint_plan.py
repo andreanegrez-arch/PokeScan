@@ -227,6 +227,8 @@ from contextlib import nullcontext
 
 import psycopg
 
+from app.db import connect as real_connect
+
 from jobs.build_fingerprints import DONE, LEFT_FOR_LATER, NOT_SAVED, SourceUnavailable
 
 
@@ -270,7 +272,7 @@ def run_new(monkeypatch, db, tmp_path, failing, retries=2):
     monkeypatch.setattr(builder, "glare", lambda picture, rng: picture)
     monkeypatch.setattr(builder, "_listing", lambda client, path: [])  # not at pokemontcg.io
     monkeypatch.setattr(builder, "_client", lambda: nullcontext(None))
-    monkeypatch.setattr(builder, "connect", lambda **k: psycopg.Connection(db.info.dbname if hasattr(db, "info") else db.dbname, True))
+    monkeypatch.setattr(builder, "connect", lambda **k: real_connect(dbname=db.info.dbname, **k))
     args = argparse.Namespace(new=True, out=tmp_path, retries=retries, retry_wait=0)
     return builder._build_new(args), calls, checked
 

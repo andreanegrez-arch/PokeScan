@@ -1,8 +1,11 @@
-"""Weekly job: link CardTrader's Pokémon items (blueprints) to our cards.
+"""Weekly job: link CardTrader's items (blueprints) to our cards, game by game.
 
-Reads CardTrader's Pokémon expansions and, for each, its blueprints; a
-blueprint whose Cardmarket id is one of our cards' becomes a link
-(cardtrader_cards). Boosters, boxes and accessories match no card and are not
+For each game (Pokémon and Magic; --game for one), reads CardTrader's
+expansions of that game and, for each, its blueprints; a blueprint whose
+Cardmarket id is one of our cards' of that game becomes a link
+(cardtrader_cards). The links serve the shops' CardTrader listings
+(account/src/biz/cardtrader.php) and, for Pokémon only, the daily prices
+(jobs.snapshot_cardtrader). Boosters, boxes and accessories match no card and are not
 kept. A blueprint standing for several of our cards, or a card with several
 blueprints, is marked shared: its condition prices are uncertain.
 
@@ -12,7 +15,7 @@ were. Exit code 0: done; 3: expansions left for the next run; 1: refused or
 no database.
 
 Run on the server after the weekly catalog import (deploy/pokescan.cron):
-    python -m jobs.import_cardtrader
+    python -m jobs.import_cardtrader [--game magic]
 """
 
 import argparse
@@ -27,23 +30,25 @@ from typing import Any
 import psycopg
 
 from app.db import CONNECTION_HINT, connect
-from jobs.cardtrader_api import (Get, Refused, SourceUnavailable, cardmarket_ids, getter,
-                                 pokemon_expansions, token)
+from jobs.cardtrader_api import (GAMES, Get, Refused, SourceUnavailable, cardmarket_ids,
+                                 game_expansions, game_ids, getter, token)
 
 log = logging.getLogger("import_cardtrader")
 
 DONE, LEFT_FOR_LATER = 0, 3
+GAME_NAMES = {"pokemon": "Pokémon", "magic": "Magic"}
 
 
 @dataclass
 class Linking:
-    expansions: int = 0  # Pokémon expansions at CardTrader
+    game: str = "pokemon"
+    expansions: int = 0  # the game's expansions at CardTrader
     read: int = 0  # of which read this run
     failed: list[str] = field(default_factory=list)  # names of those that could not be read
     blueprints: int = 0  # blueprints in the expansions read
     linked: int = 0  # of which linked to our cards
     cards: int = 0  # our cards with a blueprint (all expansions)
-    with_cardmarket_id: int = 0  # our Pokémon cards having a Cardmarket id
+    with_cardmarket_id: int = 0  # our cards of the game having a Cardmarket id
     shared: int = 0  # links marked shared
 
 
@@ -70,12 +75,12 @@ def read_blueprints(get: Get, expansions: list[dict[str, Any]], retries: int, re
     return found, todo
 
 
-def our_cards(conn: psycopg.Connection) -> dict[int, list[str]]:
-    """Our Pokémon cards by Cardmarket id."""
+def our_cards(conn: psycopg.Connection, game: str = "pokemon") -> dict[int, list[str]]:
+    """Our cards of one game by Cardmarket id."""
     cards: dict[int, list[str]] = defaultdict(list)
     for card_id, cm_id in conn.execute(
             "SELECT card_id, cardmarket_id FROM cards"
-            " WHERE game = 'pokemon' AND cardmarket_id IS NOT NULL ORDER BY card_id"):
+            " WHERE game = %s AND cardmarket_id IS NOT NULL ORDER BY card_id", (game,)):
         cards[cm_id].append(card_id)
     return cards
 
@@ -92,15 +97,16 @@ def links(blueprints: Iterable[dict[str, Any]], cards: dict[int, list[str]]
 
 
 def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
-         found: dict[int, list[dict[str, Any]]], cards: dict[int, list[str]]) -> Linking:
-    """Store the expansions, and replace the links of those read. In the
-    caller's transaction."""
-    report = Linking(expansions=len(expansions), read=len(found))
+         found: dict[int, list[dict[str, Any]]], cards: dict[int, list[str]],
+         game: str = "pokemon") -> Linking:
+    """Store the game's expansions, and replace the links of those read. In
+    the caller's transaction."""
+    report = Linking(game=game, expansions=len(expansions), read=len(found))
     conn.cursor().executemany(
-        "INSERT INTO cardtrader_expansions (expansion_id, code, name) VALUES (%s, %s, %s)"
+        "INSERT INTO cardtrader_expansions (expansion_id, code, name, game) VALUES (%s, %s, %s, %s)"
         " ON CONFLICT (expansion_id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name,"
-        " updated_at = now()",
-        [(e["id"], e.get("code"), e.get("name") or "?") for e in expansions])
+        " game = EXCLUDED.game, updated_at = now()",
+        [(e["id"], e.get("code"), e.get("name") or "?", game) for e in expansions])
     for expansion_id, blueprints in found.items():
         linked = links(blueprints, cards)
         report.blueprints += len(blueprints)
@@ -131,7 +137,8 @@ def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
         " (SELECT count(*) FROM cardtrader_cards o WHERE o.blueprint_id = c.blueprint_id) > 1"
         " OR (SELECT count(*) FROM cardtrader_cards o WHERE o.card_id = c.card_id) > 1")
     report.cards, report.shared = conn.execute(
-        "SELECT count(DISTINCT card_id), count(*) FILTER (WHERE shared) FROM cardtrader_cards"
+        "SELECT count(DISTINCT l.card_id), count(*) FILTER (WHERE l.shared)"
+        " FROM cardtrader_cards l JOIN cards c ON c.card_id = l.card_id WHERE c.game = %s", (game,)
     ).fetchone()
     report.with_cardmarket_id = sum(len(ids) for ids in cards.values())
     return report
@@ -139,6 +146,7 @@ def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
 
 def summary(report: Linking) -> str:
     lines = [
+        f"== {GAME_NAMES.get(report.game, report.game)}",
         f"CardTrader expansions: {report.expansions}, read {report.read}",
         f"Blueprints read: {report.blueprints}, linked to our cards: {report.linked}"
         " (the others are boosters, boxes, accessories or cards we don't have)",
@@ -153,16 +161,23 @@ def summary(report: Linking) -> str:
 
 
 def run(get: Get, retries: int, retry_wait: int,
-        sleep: Callable[[float], None] = time.sleep) -> int:
-    expansions = pokemon_expansions(get)
-    log.info("%d Pokémon expansions at CardTrader", len(expansions))
-    found, failed = read_blueprints(get, expansions, retries, retry_wait, sleep)
-    with connect() as conn:
-        report = save(conn, expansions, found, our_cards(conn))
-        conn.commit()
-    report.failed = [e.get("name") or str(e["id"]) for e in failed]
-    print(summary(report))
-    return LEFT_FOR_LATER if failed else DONE
+        sleep: Callable[[float], None] = time.sleep, games: list[str] | None = None) -> int:
+    """Each game in turn, each saved on its own: a game CardTrader could not
+    serve leaves the other's links done."""
+    games = games or list(GAMES)
+    ids = game_ids(get, games)
+    left = False
+    for game in games:
+        expansions = game_expansions(get, ids[game])
+        log.info("%d %s expansions at CardTrader", len(expansions), GAME_NAMES.get(game, game))
+        found, failed = read_blueprints(get, expansions, retries, retry_wait, sleep)
+        with connect() as conn:
+            report = save(conn, expansions, found, our_cards(conn, game), game)
+            conn.commit()
+        report.failed = [e.get("name") or str(e["id"]) for e in failed]
+        print(summary(report))
+        left = left or bool(failed)
+    return LEFT_FOR_LATER if left else DONE
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -171,6 +186,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="times to try again the expansions CardTrader could not serve")
     parser.add_argument("--retry-wait", type=int, default=600, metavar="SECONDS",
                         help="wait before trying them again (default 600)")
+    parser.add_argument("--game", choices=sorted(GAMES), action="append",
+                        help="link this game only (may be given twice; default: every game)")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     api_token = token()
@@ -178,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         log.error("CARDTRADER_TOKEN is not set: add it to /opt/pokescan/.env")
         return 1
     try:
-        return run(getter(api_token), args.retries, args.retry_wait)
+        return run(getter(api_token), args.retries, args.retry_wait, games=args.game)
     except Refused as error:
         log.error("%s", error)
         return 1

@@ -14,7 +14,11 @@
 // GET /info, GET /products/export, POST /products, PUT|DELETE /products/:id,
 // GET /orders?order_as=seller, PUT /orders/:id/tracking_code, PUT /orders/:id/ship;
 // 200 calls every 10 seconds. Cards are matched through our cardtrader_cards
-// table (CardTrader blueprints linked to our cards by Cardmarket id).
+// table (CardTrader blueprints linked to our cards by Cardmarket id, for
+// Pokémon and Magic: backend/jobs/import_cardtrader.py). Each game has its
+// own properties: Pokémon pokemon_language and pokemon_reverse, Magic
+// mtg_language and mtg_foil (checked on 18 December 2026). CardTrader's terms
+// allow the API without asking to handle one's own inventory.
 declare(strict_types=1);
 
 const BX_CT_API = 'https://api.cardtrader.com/api/v2';
@@ -22,6 +26,11 @@ const BX_CT_CONDITIONS = [
     'mint' => 'Near Mint', 'near_mint' => 'Near Mint', 'excellent' => 'Slightly Played', 'good' => 'Moderately Played',
     'light_played' => 'Played', 'played' => 'Played', 'poor' => 'Poor',
 ];
+// Magic has Heavily Played as well: Played goes there.
+const BX_CT_MTG_CONDITIONS = ['played' => 'Heavily Played'] + BX_CT_CONDITIONS;
+// Our languages as CardTrader writes them, where they differ.
+const BX_CT_LANGS = ['ja' => 'jp', 'ko' => 'kr', 'zh' => 'zh-CN'];
+const BX_CT_LANGS_BACK = ['jp' => 'ja', 'kr' => 'ko', 'zh-CN' => 'zh', 'zh-TW' => 'zh'];
 // CardTrader's condition back to ours (the best of the two when two of ours share one).
 const BX_CT_FROM_CONDITION = [
     'Mint' => 'mint', 'Near Mint' => 'near_mint', 'Slightly Played' => 'excellent', 'Moderately Played' => 'good',
@@ -88,15 +97,34 @@ function bx_ct_blueprint(?string $cardId): ?int
     return $found === null ? null : (int) $found['blueprint_id'];
 }
 
-/** What CardTrader needs to tell copies of the same card apart. */
+/** What CardTrader needs to tell copies of the same card apart, by game. */
 function bx_ct_properties(array $product): array
 {
     $lang = (string) ($product['lang'] ?? 'it');
+    $lang = BX_CT_LANGS[$lang] ?? $lang;
+    $condition = $product['card_condition'] ?? 'near_mint';
+    $variant = $product['variant'] ?? 'normal';
+    if (($product['game'] ?? 'pokemon') === 'magic') {
+        return [
+            'condition' => BX_CT_MTG_CONDITIONS[$condition] ?? 'Near Mint',
+            'mtg_language' => $lang,
+            'mtg_foil' => in_array($variant, ['foil', 'reverse'], true),
+        ];
+    }
     return [
-        'condition' => BX_CT_CONDITIONS[$product['card_condition'] ?? 'near_mint'] ?? 'Near Mint',
-        'pokemon_language' => $lang === 'ja' ? 'jp' : $lang,
-        'pokemon_reverse' => ($product['variant'] ?? 'normal') === 'reverse',
+        'condition' => BX_CT_CONDITIONS[$condition] ?? 'Near Mint',
+        'pokemon_language' => $lang,
+        'pokemon_reverse' => $variant === 'reverse',
     ];
+}
+
+/** Our product's language and variant from a CardTrader offer's properties. */
+function bx_ct_lang_variant(array $props, string $game): array
+{
+    $lang = (string) ($props[$game === 'magic' ? 'mtg_language' : 'pokemon_language'] ?? ($game === 'magic' ? 'en' : 'it'));
+    $lang = BX_CT_LANGS_BACK[$lang] ?? $lang;
+    $variant = $game === 'magic' ? (!empty($props['mtg_foil']) ? 'foil' : 'normal') : (!empty($props['pokemon_reverse']) ? 'reverse' : 'normal');
+    return [in_array($lang, BIZ_LANGS, true) ? $lang : 'en', $variant];
 }
 
 function bx_ct_available(array $product): int
@@ -155,7 +183,8 @@ function bx_ct_publish(array $shop, array $channel, ?array $productIds = null, i
         }
         $blueprint = bx_ct_blueprint($product['card_id']);
         if ($blueprint === null) {
-            $skip('carta non trovata su CardTrader');
+            $skip(in_array($product['game'] ?? 'pokemon', ['pokemon', 'magic'], true)
+                ? 'carta non trovata su CardTrader' : 'su CardTrader per ora pubblichiamo solo Pokémon e Magic');
             continue;
         }
         $body = ['price' => round((int) $product['price_cents'] / 100, 2), 'quantity' => $qty,
@@ -231,7 +260,7 @@ function bx_ct_import_stock(array $shop, ?array $user, array $channel): array
     foreach ($products as $p) {
         $result['read']++;
         $card = row(
-            'SELECT c.card_id, c.local_number, s.abbreviation, t.name FROM cardtrader_cards l JOIN cards c ON c.card_id = l.card_id'
+            'SELECT c.card_id, c.local_number, c.game, s.abbreviation, t.name FROM cardtrader_cards l JOIN cards c ON c.card_id = l.card_id'
             . ' JOIN sets s ON s.set_id = c.set_id LEFT JOIN card_translations t ON t.card_id = c.card_id AND t.lang = \'en\''
             . ' WHERE l.blueprint_id = ? ORDER BY l.shared, c.card_id LIMIT 1',
             [(int) ($p['blueprint_id'] ?? 0)],
@@ -242,13 +271,14 @@ function bx_ct_import_stock(array $shop, ?array $user, array $channel): array
             continue;
         }
         $props = $p['properties_hash'] ?? [];
-        $lang = (string) ($props['pokemon_language'] ?? 'it');
+        $game = (string) ($card['game'] ?? 'pokemon');
+        [$lang, $variant] = bx_ct_lang_variant($props, $game);
         $price = bx_ct_cents($p['price'] ?? null) ?: (int) ($p['price_cents'] ?? 0);
         $product = bx_product_for($shop['id'], [
-            'card_id' => $card['card_id'], 'game' => 'pokemon', 'name' => $card['name'] ?? $p['name_en'] ?? $card['card_id'],
-            'set_code' => $card['abbreviation'], 'number' => $card['local_number'], 'lang' => $lang === 'jp' ? 'ja' : $lang,
+            'card_id' => $card['card_id'], 'game' => $game, 'name' => $card['name'] ?? $p['name_en'] ?? $p['name'] ?? $card['card_id'],
+            'set_code' => $card['abbreviation'], 'number' => $card['local_number'], 'lang' => $lang,
             'card_condition' => BX_CT_FROM_CONDITION[$props['condition'] ?? 'Near Mint'] ?? 'near_mint',
-            'variant' => !empty($props['pokemon_reverse']) ? 'reverse' : 'normal',
+            'variant' => $variant,
             'price_cents' => $price > 0 ? $price : null,
         ]);
         $missing = $qty - (int) $product['qty_on_hand'];

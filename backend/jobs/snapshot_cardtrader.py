@@ -118,7 +118,8 @@ def linked_expansions(conn: psycopg.Connection) -> dict[int, tuple[str, set[int]
             "SELECT b.expansion_id, coalesce(e.name, b.expansion_id::text), b.blueprint_id"
             " FROM cardtrader_blueprints b"
             " LEFT JOIN cardtrader_expansions e ON e.expansion_id = b.expansion_id"
-            " WHERE EXISTS (SELECT 1 FROM cardtrader_cards c WHERE c.blueprint_id = b.blueprint_id)"
+            " WHERE EXISTS (SELECT 1 FROM cardtrader_cards c JOIN cards k ON k.card_id = c.card_id"
+            "               WHERE c.blueprint_id = b.blueprint_id AND k.game = 'pokemon')"
             " ORDER BY b.expansion_id"):
         found.setdefault(expansion_id, (name, set()))[1].add(blueprint_id)
     return found

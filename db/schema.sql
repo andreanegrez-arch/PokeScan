@@ -208,6 +208,9 @@ CREATE TABLE IF NOT EXISTS cardtrader_expansions (
     linked        INTEGER NOT NULL DEFAULT 0,  -- of which linked to cards of our catalog
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- The game the expansion is of (Pokémon, Magic): the links serve the shops'
+-- listings for every game; the daily prices read Pokémon only.
+ALTER TABLE cardtrader_expansions ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'pokemon';
 
 -- CardTrader items (blueprints) that are cards of our catalog. Linked through
 -- the Cardmarket ids CardTrader gives each blueprint; boosters, boxes and

@@ -1,6 +1,8 @@
 import datetime as dt
 
 import psycopg
+
+from app.db import connect as real_connect
 import pytest
 
 from jobs import import_cardtrader as importer
@@ -26,7 +28,7 @@ def catalog(db, monkeypatch):
                    " VALUES (%s, %s, %s, %s)", (card_id, set_id, number, cm))
     db.commit()
     for module in (importer, snap):
-        monkeypatch.setattr(module, "connect", lambda **k: psycopg.Connection(dbname(db), True))
+        monkeypatch.setattr(module, "connect", lambda **k: real_connect(dbname=dbname(db), **k))
     return db
 
 
@@ -38,6 +40,8 @@ BLUEPRINTS = {
            {"id": 111, "name": "Alakazam", "card_market_ids": [273699]},
            {"id": 112, "name": "Blastoise", "card_market_ids": [273700]}],
     2309: [{"id": 200, "name": "Not ours", "card_market_ids": [999]}],
+    9: [{"id": 900, "name": "Sheoldred", "card_market_ids": [700001], "scryfall_id": "x"},
+        {"id": 901, "name": "Blastoise lookalike", "card_market_ids": [273700]}],
 }
 
 
@@ -59,6 +63,9 @@ def api(offers=None, failing=()):
         if (path, expansion) in failing:
             failing.remove((path, expansion))
             raise SourceUnavailable(f"{path}: HTTP 503")
+        if path == "/games":
+            return [{"id": 1, "name": "Magic", "display_name": "Magic: the Gathering"},
+                    {"id": 5, "name": "Pokemon", "display_name": "Pokémon"}]
         if path == "/expansions":
             return EXPANSIONS
         if path == "/blueprints/export":
@@ -112,6 +119,29 @@ def test_a_blueprint_gone_from_cardtrader_loses_its_link(catalog, monkeypatch):
 
     assert catalog.execute("SELECT card_id, shared FROM cardtrader_cards").fetchall() == [
         ("base1-1", False)]
+
+
+def test_magic_is_linked_too_by_its_own_cards_and_kept_out_of_the_daily_prices(catalog, capsys):
+    catalog.execute("INSERT INTO sets (set_id, game) VALUES ('magic:dmu', 'magic')")
+    catalog.execute("INSERT INTO cards (card_id, set_id, local_number, cardmarket_id, game)"
+                    " VALUES ('magic:dmu-107', 'magic:dmu', '107', 700001, 'magic')")
+    catalog.commit()
+
+    assert importer.run(api(), retries=0, retry_wait=0) == importer.DONE
+
+    assert catalog.execute("SELECT card_id, blueprint_id FROM cardtrader_cards WHERE blueprint_id >= 900"
+                           ).fetchall() == [("magic:dmu-107", 900)]  # a Pokémon card's id in a Magic set: no link
+    assert catalog.execute("SELECT game FROM cardtrader_expansions WHERE expansion_id = 9").fetchone() == ("magic",)
+    out = capsys.readouterr().out
+    assert "== Pokémon" in out and "== Magic" in out
+    assert "Our cards with a CardTrader blueprint: 1 of 1" in out.split("== Magic")[1]
+    assert 9 not in snap.linked_expansions(catalog)
+
+
+def test_one_game_only(catalog):
+    importer.run(api(), retries=0, retry_wait=0, games=["magic"])
+    assert catalog.execute("SELECT count(*) FROM cardtrader_cards").fetchone() == (0,)
+    assert catalog.execute("SELECT game FROM cardtrader_expansions").fetchall() == [("magic",)]
 
 
 # ---------------------------------------------------------------------------
