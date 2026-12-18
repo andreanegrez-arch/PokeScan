@@ -67,11 +67,24 @@ def stream_array(client: httpx.Client, url: str) -> Iterator[Any]:
         raise ValueError("the JSON array ends early")
 
 
+def magic_file(client: httpx.Client, index: dict[str, Any], kind: str) -> str:
+    """The address of one of Scryfall's bulk files, asking the item's own page when the index leaves it out."""
+    item = scryfall.bulk_item(index, kind)
+    url = scryfall.download_url(item)
+    if url is None and isinstance(item.get("uri"), str):
+        item = fetch(client, item["uri"])
+        url = scryfall.download_url(item)
+    if url is None:
+        raise ValueError(f"Scryfall's {kind!r} item has no download address (keys: {sorted(item)})")
+    log.info("Scryfall %s: %s", kind, url)
+    return url
+
+
 def build_magic(client: httpx.Client, with_italian: bool) -> common.Catalog:
     index = fetch(client, scryfall.BULK_INDEX)
-    cards: Iterator[Any] = stream_array(client, scryfall.bulk_url(index, "default_cards"))
+    cards: Iterator[Any] = stream_array(client, magic_file(client, index, "default_cards"))
     if with_italian:
-        italian = (c for c in stream_array(client, scryfall.bulk_url(index, "all_cards")) if c.get("lang") == "it")
+        italian = (c for c in stream_array(client, magic_file(client, index, "all_cards")) if c.get("lang") == "it")
         cards = (card for part in (cards, italian) for card in part)
     return scryfall.build(cards)
 

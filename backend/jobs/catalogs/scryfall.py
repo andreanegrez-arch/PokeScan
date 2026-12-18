@@ -58,8 +58,25 @@ def build(cards: Iterable[dict[str, Any]]) -> Catalog:
     return catalog
 
 
-def bulk_url(index: dict[str, Any], kind: str = "default_cards") -> str:
+def bulk_item(index: dict[str, Any], kind: str = "default_cards") -> dict[str, Any]:
     for item in index.get("data", []):
         if item.get("type") == kind:
-            return item["download_uri"]
+            return item
     raise ValueError(f"Scryfall's bulk index has no {kind!r} file")
+
+
+def download_url(item: dict[str, Any]) -> str | None:
+    """Where the file is. Scryfall has named it download_uri, and lately a
+    permalink too; an item without either sends us to its own page (uri)."""
+    for key in ("download_uri", "permalink_uri"):
+        if isinstance(item.get(key), str) and item[key]:
+            return item[key]
+    return None
+
+
+def bulk_url(index: dict[str, Any], kind: str = "default_cards") -> str:
+    item = bulk_item(index, kind)
+    url = download_url(item)
+    if url is None:
+        raise ValueError(f"Scryfall's {kind!r} item has no download address (keys: {sorted(item)})")
+    return url

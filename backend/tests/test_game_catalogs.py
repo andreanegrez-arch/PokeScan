@@ -40,6 +40,12 @@ def test_scryfall_bulk_url():
     assert scryfall.bulk_url(index) == "https://x/default.json"
 
 
+def test_scryfall_download_address_variants():
+    assert scryfall.download_url({"download_uri": "https://data.scryfall.io/a.json"}) == "https://data.scryfall.io/a.json"
+    assert scryfall.download_url({"permalink_uri": "https://data.scryfall.io/b.json"}) == "https://data.scryfall.io/b.json"
+    assert scryfall.download_url({"uri": "https://api.scryfall.com/bulk-data/x"}) is None
+
+
 def test_ygoprodeck_build_and_join():
     catalog = ygoprodeck.build(YGO, {89631139: "Drago Bianco Occhi Blu"})
     assert set(catalog.cards) == {"yugioh:LOB-001", "yugioh:SDK-001"}
