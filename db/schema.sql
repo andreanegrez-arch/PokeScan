@@ -136,6 +136,9 @@ ALTER TABLE cards ADD COLUMN IF NOT EXISTS game TEXT NOT NULL DEFAULT 'pokemon';
 -- The code as printed when it is a single token ('LOB-EN001', 'OP01-001'):
 -- the scan and the search look it up directly.
 ALTER TABLE cards ADD COLUMN IF NOT EXISTS printed_code TEXT;
+-- The card's id at its catalogue's source (Scryfall's id for Magic): links
+-- CardTrader's Magic blueprints to the exact printing.
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS source_id TEXT;
 CREATE INDEX IF NOT EXISTS cards_game_set_idx ON cards (game, set_id);
 CREATE INDEX IF NOT EXISTS cards_printed_code_idx ON cards (upper(printed_code));
 
@@ -233,6 +236,9 @@ CREATE TABLE IF NOT EXISTS cardtrader_cards (
     PRIMARY KEY (card_id, blueprint_id)
 );
 CREATE INDEX IF NOT EXISTS cardtrader_cards_blueprint_idx ON cardtrader_cards (blueprint_id);
+-- exact = linked by the printing's own id (Scryfall's, for Magic), not only by
+-- the Cardmarket id: a card with an exact link keeps that one alone.
+ALTER TABLE cardtrader_cards ADD COLUMN IF NOT EXISTS exact BOOLEAN NOT NULL DEFAULT false;
 
 -- One row per saved day. complete = false: some expansions could not be read
 -- that day; their prices stay as last saved.

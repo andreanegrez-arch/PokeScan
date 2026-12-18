@@ -52,6 +52,8 @@ def build(cards: Iterable[dict[str, Any]]) -> Catalog:
                 cid, sid, card["collector_number"], card.get("rarity"), card.get("artist"),
                 card.get("cardmarket_id"), None, GAME,
             )
+            if card.get("id"):  # the English printing's Scryfall id, as CardTrader gives it
+                catalog.source_ids[cid] = str(card["id"])
         name = card.get("printed_name") if lang != "en" else None
         catalog.card_translations.append((cid, "it" if lang == "it" else "en", name or card["name"], image(card)))
     # One name per card and language: the last read wins.

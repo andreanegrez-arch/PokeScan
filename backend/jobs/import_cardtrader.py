@@ -7,7 +7,10 @@ Cardmarket id is one of our cards' of that game becomes a link
 (account/src/biz/cardtrader.php) and, for Pokémon only, the daily prices
 (jobs.snapshot_cardtrader). Boosters, boxes and accessories match no card and are not
 kept. A blueprint standing for several of our cards, or a card with several
-blueprints, is marked shared: its condition prices are uncertain.
+blueprints, is marked shared: its condition prices are uncertain. A Magic
+blueprint also carries the printing's Scryfall id: when it is one of our
+cards' (cards.source_id), the link is exact, to that card alone, and the
+card keeps no other link.
 
 An expansion CardTrader could not serve (see jobs.cardtrader_api) is tried
 again after --retry-wait seconds, --retries times; its old links stay as they
@@ -50,6 +53,7 @@ class Linking:
     cards: int = 0  # our cards with a blueprint (all expansions)
     with_cardmarket_id: int = 0  # our cards of the game having a Cardmarket id
     shared: int = 0  # links marked shared
+    exact: int = 0  # links by the printing's own id (Scryfall's)
 
 
 def read_blueprints(get: Get, expansions: list[dict[str, Any]], retries: int, retry_wait: int,
@@ -85,20 +89,31 @@ def our_cards(conn: psycopg.Connection, game: str = "pokemon") -> dict[int, list
     return cards
 
 
-def links(blueprints: Iterable[dict[str, Any]], cards: dict[int, list[str]]
-          ) -> dict[int, list[str]]:
-    """Blueprint id -> our cards it stands for (only blueprints standing for some)."""
+def our_source_ids(conn: psycopg.Connection, game: str) -> dict[str, str]:
+    """Our cards of one game by their id at the catalogue's source (Scryfall's)."""
+    return {source_id: card_id for card_id, source_id in conn.execute(
+        "SELECT card_id, source_id FROM cards WHERE game = %s AND source_id IS NOT NULL", (game,))}
+
+
+def links(blueprints: Iterable[dict[str, Any]], cards: dict[int, list[str]],
+          by_source: dict[str, str] | None = None) -> dict[int, tuple[list[str], bool]]:
+    """Blueprint id -> (our cards it stands for, exact): by the printing's own
+    id when we have it, else by Cardmarket id (only blueprints standing for some)."""
     found = {}
     for blueprint in blueprints:
+        exact = (by_source or {}).get(str(blueprint.get("scryfall_id") or ""))
+        if exact:
+            found[blueprint["id"]] = ([exact], True)
+            continue
         ids = sorted({c for cm in cardmarket_ids(blueprint) for c in cards.get(cm, [])})
         if ids:
-            found[blueprint["id"]] = ids
+            found[blueprint["id"]] = (ids, False)
     return found
 
 
 def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
          found: dict[int, list[dict[str, Any]]], cards: dict[int, list[str]],
-         game: str = "pokemon") -> Linking:
+         game: str = "pokemon", by_source: dict[str, str] | None = None) -> Linking:
     """Store the game's expansions, and replace the links of those read. In
     the caller's transaction."""
     report = Linking(game=game, expansions=len(expansions), read=len(found))
@@ -108,7 +123,7 @@ def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
         " game = EXCLUDED.game, updated_at = now()",
         [(e["id"], e.get("code"), e.get("name") or "?", game) for e in expansions])
     for expansion_id, blueprints in found.items():
-        linked = links(blueprints, cards)
+        linked = links(blueprints, cards, by_source)
         report.blueprints += len(blueprints)
         report.linked += len(linked)
         kept = [b for b in blueprints if b["id"] in linked]
@@ -125,19 +140,24 @@ def save(conn: psycopg.Connection, expansions: list[dict[str, Any]],
             " cardmarket_ids = EXCLUDED.cardmarket_ids, updated_at = now()",
             [(b["id"], expansion_id, b.get("name") or "?", cardmarket_ids(b)) for b in kept])
         conn.cursor().executemany(
-            "INSERT INTO cardtrader_cards (card_id, blueprint_id) VALUES (%s, %s)"
-            " ON CONFLICT DO NOTHING",
-            [(card_id, blueprint_id) for blueprint_id, ids in linked.items() for card_id in ids])
+            "INSERT INTO cardtrader_cards (card_id, blueprint_id, exact) VALUES (%s, %s, %s)"
+            " ON CONFLICT (card_id, blueprint_id) DO UPDATE SET exact = EXCLUDED.exact",
+            [(card_id, blueprint_id, exact) for blueprint_id, (ids, exact) in linked.items()
+             for card_id in ids])
         conn.execute("UPDATE cardtrader_expansions SET blueprints = %s, linked = %s,"
                      " updated_at = now() WHERE expansion_id = %s",
                      (len(blueprints), len(linked), expansion_id))
+    # A card linked exactly keeps that link alone.
+    conn.execute(
+        "DELETE FROM cardtrader_cards f WHERE NOT f.exact AND EXISTS"
+        " (SELECT 1 FROM cardtrader_cards e WHERE e.card_id = f.card_id AND e.exact)")
     # Shared, over every expansion: a blueprint with several cards, a card with several blueprints.
     conn.execute(
         "UPDATE cardtrader_cards c SET shared ="
         " (SELECT count(*) FROM cardtrader_cards o WHERE o.blueprint_id = c.blueprint_id) > 1"
         " OR (SELECT count(*) FROM cardtrader_cards o WHERE o.card_id = c.card_id) > 1")
-    report.cards, report.shared = conn.execute(
-        "SELECT count(DISTINCT l.card_id), count(*) FILTER (WHERE l.shared)"
+    report.cards, report.shared, report.exact = conn.execute(
+        "SELECT count(DISTINCT l.card_id), count(*) FILTER (WHERE l.shared), count(*) FILTER (WHERE l.exact)"
         " FROM cardtrader_cards l JOIN cards c ON c.card_id = l.card_id WHERE c.game = %s", (game,)
     ).fetchone()
     report.with_cardmarket_id = sum(len(ids) for ids in cards.values())
@@ -150,8 +170,9 @@ def summary(report: Linking) -> str:
         f"CardTrader expansions: {report.expansions}, read {report.read}",
         f"Blueprints read: {report.blueprints}, linked to our cards: {report.linked}"
         " (the others are boosters, boxes, accessories or cards we don't have)",
-        f"Our cards with a CardTrader blueprint: {report.cards} of {report.with_cardmarket_id}"
-        " having a Cardmarket id",
+        f"Our cards with a CardTrader blueprint: {report.cards}"
+        f" (our cards with a Cardmarket id: {report.with_cardmarket_id})",
+        f"Exact links (by the printing's Scryfall id): {report.exact}",
         f"Shared links (condition prices uncertain): {report.shared}",
         f"Expansions not read, left for the next run: {len(report.failed)}",
     ]
@@ -172,7 +193,8 @@ def run(get: Get, retries: int, retry_wait: int,
         log.info("%d %s expansions at CardTrader", len(expansions), GAME_NAMES.get(game, game))
         found, failed = read_blueprints(get, expansions, retries, retry_wait, sleep)
         with connect() as conn:
-            report = save(conn, expansions, found, our_cards(conn, game), game)
+            report = save(conn, expansions, found, our_cards(conn, game), game,
+                          our_source_ids(conn, game))
             conn.commit()
         report.failed = [e.get("name") or str(e["id"]) for e in failed]
         print(summary(report))

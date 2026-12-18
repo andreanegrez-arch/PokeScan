@@ -918,6 +918,9 @@ test('CardTrader: Magic cards too, with Magic\'s properties (language, foil, Hea
     $post = array_values(array_filter($sim->calls, fn ($c) => $c['method'] === 'POST' && str_ends_with($c['url'], '/products')))[0];
     $body = json_decode($post['body'], true);
     eq([555101, ['condition' => 'Heavily Played', 'mtg_language' => 'jp', 'mtg_foil' => true]], [$body['blueprint_id'], $body['properties']], 'Magic properties');
+    run('INSERT INTO cardtrader_cards (card_id, blueprint_id, shared, exact) VALUES (?, ?, false, true)', ['magic:ctt-1', 555199]);
+    eq(555199, bx_ct_blueprint('magic:ctt-1'), 'the exact printing (by Scryfall id) first');
+    run('DELETE FROM cardtrader_cards WHERE blueprint_id = 555199');
 
     $sim->on('GET', '~api\.cardtrader\.com/api/v2/products/export~', fn () => [200, [
         ['id' => 880, 'blueprint_id' => 555102, 'quantity' => 2, 'price_cents' => 300, 'name_en' => 'Some Rare',

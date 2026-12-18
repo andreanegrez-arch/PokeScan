@@ -5,9 +5,9 @@ from jobs.catalogs import cardmarket, scryfall, ygoprodeck
 SCRYFALL = [
     {"set": "dmu", "set_name": "Dominaria United", "set_type": "expansion", "collector_number": "123",
      "released_at": "2022-09-09", "lang": "en", "name": "Llanowar Elves", "rarity": "common",
-     "artist": "Chris Rahn", "cardmarket_id": 662001, "layout": "normal",
+     "artist": "Chris Rahn", "cardmarket_id": 662001, "layout": "normal", "id": "sf-en-123",
      "image_uris": {"normal": "https://cards.scryfall.io/normal/front/x.jpg"}},
-    {"set": "dmu", "set_name": "Dominaria United", "collector_number": "123", "lang": "it",
+    {"set": "dmu", "set_name": "Dominaria United", "collector_number": "123", "lang": "it", "id": "sf-it-123",
      "name": "Llanowar Elves", "printed_name": "Elfi di Llanowar", "layout": "normal",
      "image_uris": {"normal": "https://cards.scryfall.io/normal/front/y.jpg"}},
     {"set": "tdmu", "collector_number": "1", "layout": "token", "name": "Soldier"},
@@ -31,6 +31,7 @@ def test_scryfall_build():
     assert list(catalog.sets) == ["magic:dmu"]
     card = catalog.cards["magic:dmu-123"]
     assert card[5] == 662001 and card[7] == "magic"
+    assert catalog.source_ids == {"magic:dmu-123": "sf-en-123"}  # the English printing's, as CardTrader gives
     names = {(r[0], r[1]): r[2] for r in catalog.card_translations}
     assert names[("magic:dmu-123", "en")] == "Llanowar Elves"
     assert names[("magic:dmu-123", "it")] == "Elfi di Llanowar"

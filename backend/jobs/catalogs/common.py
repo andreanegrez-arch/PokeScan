@@ -16,6 +16,9 @@ class Catalog:
     #             cardmarket_id, printed_code, game)
     cards: dict[str, tuple] = field(default_factory=dict)
     card_translations: list[tuple] = field(default_factory=list)  # (card_id, lang, name, image_url)
+    # card_id -> the card's id at the catalogue's source (Scryfall's id for
+    # Magic): what CardTrader's blueprints give besides the Cardmarket id
+    source_ids: dict[str, str] = field(default_factory=dict)
     skipped: int = 0  # entries without what a card needs (set, number)
 
 
@@ -71,3 +74,5 @@ def save(conn: Any, catalog: Catalog) -> None:
         cur.executemany(UPSERT_SET_TRANSLATION, catalog.set_translations)
         cur.executemany(UPSERT_CARD, list(catalog.cards.values()))
         cur.executemany(UPSERT_CARD_TRANSLATION, catalog.card_translations)
+        cur.executemany("UPDATE cards SET source_id = %s WHERE card_id = %s AND source_id IS DISTINCT FROM %s",
+                        [(sid, cid, sid) for cid, sid in catalog.source_ids.items()])

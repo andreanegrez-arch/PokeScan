@@ -40,8 +40,11 @@ BLUEPRINTS = {
            {"id": 111, "name": "Alakazam", "card_market_ids": [273699]},
            {"id": 112, "name": "Blastoise", "card_market_ids": [273700]}],
     2309: [{"id": 200, "name": "Not ours", "card_market_ids": [999]}],
-    9: [{"id": 900, "name": "Sheoldred", "card_market_ids": [700001], "scryfall_id": "x"},
-        {"id": 901, "name": "Blastoise lookalike", "card_market_ids": [273700]}],
+    9: [{"id": 900, "name": "Sheoldred", "card_market_ids": [700001], "scryfall_id": "sf-107"},
+        {"id": 901, "name": "Blastoise lookalike", "card_market_ids": [273700]},
+        {"id": 902, "name": "Sheoldred (a printing we don't have)", "card_market_ids": [700001],
+         "scryfall_id": "sf-999"},
+        {"id": 903, "name": "No Cardmarket id", "card_market_ids": [], "scryfall_id": "sf-300"}],
 }
 
 
@@ -93,7 +96,7 @@ def test_blueprints_are_linked_by_cardmarket_id_and_shared_ones_marked(catalog, 
     assert catalog.execute("SELECT name, blueprints, linked FROM cardtrader_expansions"
                            " WHERE expansion_id = 1472").fetchone() == ("Base Set", 3, 2)
     out = capsys.readouterr().out
-    assert "Our cards with a CardTrader blueprint: 3 of 3" in out
+    assert "Our cards with a CardTrader blueprint: 3 (our cards with a Cardmarket id: 3)" in out
     assert "Shared links (condition prices uncertain): 2" in out
 
 
@@ -123,18 +126,24 @@ def test_a_blueprint_gone_from_cardtrader_loses_its_link(catalog, monkeypatch):
 
 def test_magic_is_linked_too_by_its_own_cards_and_kept_out_of_the_daily_prices(catalog, capsys):
     catalog.execute("INSERT INTO sets (set_id, game) VALUES ('magic:dmu', 'magic')")
-    catalog.execute("INSERT INTO cards (card_id, set_id, local_number, cardmarket_id, game)"
-                    " VALUES ('magic:dmu-107', 'magic:dmu', '107', 700001, 'magic')")
+    catalog.execute("INSERT INTO cards (card_id, set_id, local_number, cardmarket_id, game, source_id)"
+                    " VALUES ('magic:dmu-107', 'magic:dmu', '107', 700001, 'magic', 'sf-107'),"
+                    "        ('magic:dmu-300', 'magic:dmu', '300', NULL, 'magic', 'sf-300')")
     catalog.commit()
 
     assert importer.run(api(), retries=0, retry_wait=0) == importer.DONE
 
-    assert catalog.execute("SELECT card_id, blueprint_id FROM cardtrader_cards WHERE blueprint_id >= 900"
-                           ).fetchall() == [("magic:dmu-107", 900)]  # a Pokémon card's id in a Magic set: no link
+    # By Scryfall id: exact, and the other printing sharing the Cardmarket id is not linked to
+    # it; a card without a Cardmarket id is linked too; a Pokémon card's id in a Magic set: no link.
+    assert catalog.execute("SELECT card_id, blueprint_id, exact, shared FROM cardtrader_cards"
+                           " WHERE blueprint_id >= 900 ORDER BY 1").fetchall() == [
+        ("magic:dmu-107", 900, True, False), ("magic:dmu-300", 903, True, False)]
     assert catalog.execute("SELECT game FROM cardtrader_expansions WHERE expansion_id = 9").fetchone() == ("magic",)
     out = capsys.readouterr().out
     assert "== Pokémon" in out and "== Magic" in out
-    assert "Our cards with a CardTrader blueprint: 1 of 1" in out.split("== Magic")[1]
+    magic = out.split("== Magic")[1]
+    assert "Our cards with a CardTrader blueprint: 2 (our cards with a Cardmarket id: 1)" in magic
+    assert "Exact links (by the printing's Scryfall id): 2" in magic
     assert 9 not in snap.linked_expansions(catalog)
 
 

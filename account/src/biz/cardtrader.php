@@ -87,13 +87,13 @@ function bx_ct_connect(string $shopId, string $token): array
 
 // ---------------------------------------------------------------- cards and listings
 
-/** The CardTrader blueprint of one of our cards (a link not shared with other cards first). */
+/** The CardTrader blueprint of one of our cards (an exact link first, then one not shared with other cards). */
 function bx_ct_blueprint(?string $cardId): ?int
 {
     if ($cardId === null) {
         return null;
     }
-    $found = row('SELECT blueprint_id FROM cardtrader_cards WHERE card_id = ? ORDER BY shared, blueprint_id LIMIT 1', [$cardId]);
+    $found = row('SELECT blueprint_id FROM cardtrader_cards WHERE card_id = ? ORDER BY exact DESC, shared, blueprint_id LIMIT 1', [$cardId]);
     return $found === null ? null : (int) $found['blueprint_id'];
 }
 
@@ -262,7 +262,7 @@ function bx_ct_import_stock(array $shop, ?array $user, array $channel): array
         $card = row(
             'SELECT c.card_id, c.local_number, c.game, s.abbreviation, t.name FROM cardtrader_cards l JOIN cards c ON c.card_id = l.card_id'
             . ' JOIN sets s ON s.set_id = c.set_id LEFT JOIN card_translations t ON t.card_id = c.card_id AND t.lang = \'en\''
-            . ' WHERE l.blueprint_id = ? ORDER BY l.shared, c.card_id LIMIT 1',
+            . ' WHERE l.blueprint_id = ? ORDER BY l.exact DESC, l.shared, c.card_id LIMIT 1',
             [(int) ($p['blueprint_id'] ?? 0)],
         );
         $qty = (int) ($p['quantity'] ?? 0);
