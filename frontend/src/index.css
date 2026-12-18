@@ -5597,3 +5597,9 @@ nav a[aria-current='page'] {
   color: var(--text);
   font-weight: 700;
 }
+
+/* --- Scan: the card's game ------------------------------------------------ */
+
+.scan-games {
+  margin-bottom: 8px;
+}

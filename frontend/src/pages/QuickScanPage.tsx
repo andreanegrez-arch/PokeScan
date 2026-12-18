@@ -1,7 +1,7 @@
 // Quick scan: hold the cards in front of the camera one after the other; each
 // new card held still is photographed and recognized by itself (quickScan.ts).
 import { useEffect, useRef, useState } from 'react'
-import type { CardSummary } from '../api/client'
+import type { CardSummary, ScanGame } from '../api/client'
 import { cameraError } from '../components/CameraDialog'
 import { addItems, getSession } from '../business'
 import { useBusinessStrings } from '../businessStrings'
@@ -10,6 +10,7 @@ import { cardNumber, formatEuro } from '../format'
 import { useLang } from '../i18n'
 import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
+import { ScanGameChips } from '../components/ScanGameChips'
 import {
   MAX_PHOTOS,
   addPhoto,
@@ -62,10 +63,15 @@ export function QuickScanPage() {
   const [sessionName, setSessionName] = useState<string | null>(null)
   const [sessionAdded, setSessionAdded] = useState<number | null>(null)
   const [sessionError, setSessionError] = useState<string | null>(null)
+  // The game of the cards to scan; a shop's session fixes it.
+  const [game, setGame] = useState<ScanGame>('pokemon')
   useEffect(() => {
     if (!sessionId) return
     getSession(sessionId)
-      .then((found) => setSessionName(found.name))
+      .then((found) => {
+        setSessionName(found.name)
+        if (found.game === 'magic' || found.game === 'pokemon') setGame(found.game)
+      })
       .catch(() => setSessionName(null))
   }, [sessionId])
 
@@ -112,9 +118,11 @@ export function QuickScanPage() {
       </header>
 
       {on && !full ? (
-        <QuickCamera onStop={() => setOn(false)} missedAt={missedAt} waiting={waiting} />
+        <QuickCamera onStop={() => setOn(false)} missedAt={missedAt} waiting={waiting} game={game} />
       ) : (
         <div className="quick-start">
+          {!sessionId && <ScanGameChips value={game} onChange={setGame} />}
+          {sessionId && game === 'magic' && <ScanGameChips value={game} onChange={setGame} disabled />}
           {full ? (
             <p className="error">{t.quickFull(MAX_PHOTOS)}</p>
           ) : (
@@ -200,7 +208,7 @@ export function QuickScanPage() {
   )
 }
 
-function QuickCamera({ onStop, missedAt, waiting }: { onStop: () => void; missedAt: number | null; waiting: number }) {
+function QuickCamera({ onStop, missedAt, waiting, game }: { onStop: () => void; missedAt: number | null; waiting: number; game: ScanGame }) {
   const { lang, t } = useLang()
   const video = useRef<HTMLVideoElement>(null)
   const [deviceId, setDeviceId] = useState<string | null>(null)
@@ -218,6 +226,8 @@ function QuickCamera({ onStop, missedAt, waiting }: { onStop: () => void; missed
   langRef.current = lang
   const tRef = useRef(t)
   tRef.current = t
+  const gameRef = useRef(game)
+  gameRef.current = game
   /** Takes a photo now (tap on the picture or the button); set by the loop. */
   const takeNow = useRef<() => void>(() => {})
 
@@ -293,7 +303,7 @@ function QuickCamera({ onStop, missedAt, waiting }: { onStop: () => void; missed
       setSteady(0)
       capture(source)
         .then((shot) => {
-          if (shot && addPhoto(shot.photo, shot.thumb, langRef.current, tRef.current)) {
+          if (shot && addPhoto(shot.photo, shot.thumb, langRef.current, tRef.current, gameRef.current)) {
             setFlash((count) => count + 1)
             navigator.vibrate?.(40)
           }

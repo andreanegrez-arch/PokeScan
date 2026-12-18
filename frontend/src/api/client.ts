@@ -45,18 +45,23 @@ async function get<T>(path: string, params: Record<string, string | number>, sig
   return (await response.json()) as T
 }
 
-/** `lang`: language of the card names and of the condition notes. */
+/** The games the scan can read: Pokémon, and Magic (by its code at the bottom left, or its name). */
+export const SCAN_GAMES = ['pokemon', 'magic'] as const
+export type ScanGame = (typeof SCAN_GAMES)[number]
+
+/** `lang`: language of the card names and of the condition notes. `game`: the card's game. */
 export async function scanCard(
   front: File,
   back: File | null,
   lang: Lang = 'it',
   signal?: AbortSignal,
+  game: ScanGame = 'pokemon',
 ): Promise<ScanResult> {
   const form = new FormData()
   form.append('front', front)
-  if (back) form.append('back', back)
+  if (back && game === 'pokemon') form.append('back', back)
 
-  const response = await fetch(`${API_URL}/scan?lang=${lang}`, {
+  const response = await fetch(`${API_URL}/scan?lang=${lang}${game === 'pokemon' ? '' : `&game=${game}`}`, {
     method: 'POST',
     body: form,
     signal,

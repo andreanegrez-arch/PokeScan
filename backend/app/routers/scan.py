@@ -1,6 +1,6 @@
 import json
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 from fastapi import APIRouter, HTTPException, Query, UploadFile
@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, Query, UploadFile
 from app.config import ENV_FILE, settings
 from app.db import DbConnection
 from app.recognition.detect import UnreadableImage, decode
+from app.recognition import magic
 from app.recognition.identify import identify
 from app.schemas import Lang, ScanResult
 
@@ -64,6 +65,11 @@ def scan_card(
     front: UploadFile,
     back: UploadFile | None = None,
     lang: Lang = "it",
+    game: Annotated[Literal["pokemon", "magic"], Query(
+        description="The game of the card: Pokémon (default) or Magic. Magic cards are "
+                    "found by the code at the bottom left (set code and number), else by "
+                    "the name at the top; their condition is not estimated yet",
+    )] = "pokemon",
     set_id: Annotated[str | None, Query(
         description="The card's edition, if the user knows it (e.g. base1): its "
                     "illustrations are compared whatever set size is read",
@@ -105,6 +111,9 @@ def scan_card(
         read[side] = (photo, _read(photo))
     images = {side: _image(photo, data) for side, (photo, data) in read.items()}
 
-    result = identify(conn, images["front"], lang, images.get("back"), set_id=set_id)
+    if game == "magic":
+        result = magic.identify(conn, images["front"], lang)
+    else:
+        result = identify(conn, images["front"], lang, images.get("back"), set_id=set_id)
     _archive(read, lang, result)
     return result

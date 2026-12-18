@@ -1,4 +1,4 @@
-"""Magic: The Gathering (live: search, card pages and shop sessions; the scan is next).
+"""Magic: The Gathering (live: search, card pages, shop sessions and the scan: app/recognition/magic.py).
 
 Catalog: Scryfall bulk data. Every printing has its own Scryfall id, set
 code, collector number and, for most cards, Cardmarket's idProduct

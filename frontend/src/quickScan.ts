@@ -6,7 +6,7 @@
 // illustrations' fingerprints), one at a time. Results build up a list that
 // stays here while the user looks at a card and comes back.
 import { useSyncExternalStore } from 'react'
-import { getCard, scanCard, type CardDetail, type CardSummary, type Lang } from './api/client'
+import { getCard, scanCard, type CardDetail, type CardSummary, type Lang, type ScanGame } from './api/client'
 import { errorMessage, formatCode } from './format'
 import type { Strings } from './i18n'
 import { countScans } from './scanCounter'
@@ -39,7 +39,7 @@ type State = {
 
 let state: State = { items: [], taken: 0, waiting: 0, missedAt: null }
 const listeners = new Set<() => void>()
-const queue: { id: string; photo: File; lang: Lang; t: Strings }[] = []
+const queue: { id: string; photo: File; lang: Lang; t: Strings; game: ScanGame }[] = []
 let working = false
 
 function set(next: Partial<State>) {
@@ -86,9 +86,9 @@ async function work() {
   if (working) return
   working = true
   while (queue.length > 0) {
-    const { id, photo, lang, t } = queue.shift()!
+    const { id, photo, lang, t, game } = queue.shift()!
     try {
-      const result = await scanCard(photo, null, lang)
+      const result = await scanCard(photo, null, lang, undefined, game)
       const code = formatCode(result.code)
       // Each card counts as one scan for the ads (a photo without a card doesn't).
       if (result.status !== 'unreadable') countScans()
@@ -112,7 +112,7 @@ async function work() {
 }
 
 /** A photo taken by the page: listed at once as "reading…", then answered in turn. */
-export function addPhoto(photo: File, thumb: string, lang: Lang, t: Strings): boolean {
+export function addPhoto(photo: File, thumb: string, lang: Lang, t: Strings, game: ScanGame = 'pokemon'): boolean {
   if (state.taken >= MAX_PHOTOS) return false
   const id = newId()
   set({
@@ -123,7 +123,7 @@ export function addPhoto(photo: File, thumb: string, lang: Lang, t: Strings): bo
     taken: state.taken + 1,
     waiting: state.waiting + 1,
   })
-  queue.push({ id, photo, lang, t })
+  queue.push({ id, photo, lang, t, game })
   void work()
   return true
 }

@@ -1,0 +1,143 @@
+"""Scanning Magic cards (app/recognition/magic.py), offline.
+
+Cards are drawn with OpenCV like Magic's: black border, the name at the top
+left, the code at the bottom left in small white type on two lines; then
+turned into phone-like photos (jobs/evaluate_scan.py). The OCR runs for real.
+"""
+
+import cv2
+import numpy as np
+import pytest
+
+from fastapi.testclient import TestClient
+
+from app.db import get_conn
+from app.main import app
+from app.recognition import detect, magic
+from jobs.evaluate_scan import make_photo
+
+WOOD_TABLE = (70, 110, 150)
+SET_CODES = {"DMU", "ONE", "M21", "SLD", "LEA"}
+
+
+def drawn_magic_card(name: str, code_lines: tuple[str, ...]) -> np.ndarray:
+    width, height = detect.CARD_SIZE
+    card = np.full((height, width, 3), 15, np.uint8)  # black border
+    cv2.rectangle(card, (40, 40), (width - 40, height - 95), (200, 215, 225), -1)  # the frame
+    cv2.rectangle(card, (70, 140), (width - 70, 560), (90, 120, 70), -1)  # the art
+    cv2.putText(card, name, (70, 105), cv2.FONT_HERSHEY_DUPLEX, 1.3, (20, 20, 20), 2, cv2.LINE_AA)
+    for i, line in enumerate(code_lines):
+        cv2.putText(card, line, (48, height - 60 + 32 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.85,
+                    (235, 235, 235), 2, cv2.LINE_AA)
+    return card
+
+
+def jpeg(name: str, *code_lines: str, turn: int = 0) -> bytes:
+    return make_photo(drawn_magic_card(name, code_lines), np.random.default_rng(3), turn=turn,
+                      background=WOOD_TABLE)
+
+
+def photo(name: str, *code_lines: str, turn: int = 0) -> np.ndarray:
+    return detect.decode(jpeg(name, *code_lines, turn=turn))
+
+
+# ---------------------------------------------------------------------------
+# Reading the corner
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(("lines", "numbers", "codes"), [
+    (["0107/281 M", "DMU • EN"], ["107"], ["DMU"]),
+    (["0107 R", "DMUEN"], ["107"], ["DMU"]),  # recent frames: no set size; the dot lost
+    (["R 0107", "DMU-EN Chris Rahn"], ["107"], ["DMU"]),
+    (["O107/28I M", "ONE • IT"], ["107"], ["ONE"]),  # O and I for 0 and 1
+    (["0045 C", "M21 EN"], ["45"], ["M21"]),  # a set code with digits
+    (["0107/281 M", "XYZ EN"], ["107"], []),  # not a Magic set of the catalog
+    (["™ & © 2022 Wizards of the Coast"], [], []),
+])
+def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
+    assert magic.read_magic_code(lines, SET_CODES) == (numbers, codes)
+
+
+# ---------------------------------------------------------------------------
+# Whole scan
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def catalog(db):
+    sets = [("magic:dmu", "DMU", "2022-09-09"), ("magic:one", "ONE", "2023-02-10"),
+            ("magic:lea", "LEA", "1993-08-05")]
+    for set_id, code, released in sets:
+        db.execute("INSERT INTO sets (set_id, abbreviation, release_date, game) VALUES (%s, %s, %s, 'magic')",
+                   (set_id, code, released))
+        db.execute("INSERT INTO set_translations (set_id, lang, name) VALUES (%s, 'en', %s)", (set_id, code))
+    cards = [("magic:dmu-107", "magic:dmu", "107", "Sheoldred, the Apocalypse"),
+             ("magic:dmu-168", "magic:dmu", "168", "Llanowar Elves"),
+             ("magic:one-107", "magic:one", "107", "Elesh Norn, Mother of Machines"),
+             ("magic:lea-210", "magic:lea", "210", "Llanowar Elves")]
+    for card_id, set_id, number, name in cards:
+        db.execute("INSERT INTO cards (card_id, set_id, local_number, game) VALUES (%s, %s, %s, 'magic')",
+                   (card_id, set_id, number))
+        db.execute("INSERT INTO card_translations (card_id, lang, name) VALUES (%s, 'en', %s)",
+                   (card_id, name))
+    db.commit()
+    return db
+
+
+def test_set_code_and_number_find_the_printing(catalog):
+    result = magic.identify(catalog, photo("Sheoldred, the Apocalypse", "0107/281 M", "DMU EN"), "it")
+
+    assert result.status == "matched"
+    assert result.match.card_id == "magic:dmu-107"
+    assert (result.code.set_code, result.code.number) == ("DMU", "107")
+    assert result.condition is None
+
+
+def test_the_same_number_in_another_set(catalog):
+    result = magic.identify(catalog, photo("Elesh Norn", "0107 M", "ONE EN"), "it")
+
+    assert result.match.card_id == "magic:one-107"
+
+
+def test_an_upside_down_card_is_read(catalog):
+    result = magic.identify(catalog, photo("Sheoldred", "0107/281 M", "DMU EN", turn=180), "it")
+
+    assert result.match.card_id == "magic:dmu-107"
+
+
+def test_without_a_code_the_name_offers_every_printing_newest_first(catalog):
+    result = magic.identify(catalog, photo("Llanowar Elves"), "it")
+
+    assert result.status == "ambiguous"
+    assert [c.card_id for c in result.candidates] == ["magic:dmu-168", "magic:lea-210"]
+    assert result.code is None
+
+
+def test_the_name_and_the_set_code_read_pick_one_printing(catalog):
+    result = magic.identify(catalog, photo("Llanowar Elves", "DMU EN"), "it")
+
+    assert result.status == "matched"
+    assert result.match.card_id == "magic:dmu-168"
+
+
+def test_a_code_no_card_has_is_not_found(catalog):
+    result = magic.identify(catalog, photo("Nobody Known", "0999 R", "DMU EN"), "it")
+
+    assert result.status == "not_found"
+    assert (result.code.set_code, result.code.number) == ("DMU", "999")
+
+
+def test_a_photo_without_a_card_is_unreadable(catalog):
+    blank = np.full((1200, 900, 3), WOOD_TABLE, np.uint8)
+    assert magic.identify(catalog, blank, "it").status == "unreadable"
+
+
+def test_the_scan_endpoint_reads_magic_when_asked(catalog):
+    app.dependency_overrides[get_conn] = lambda: catalog
+    try:
+        client = TestClient(app)
+        files = {"front": ("card.jpg", jpeg("Sheoldred", "0107/281 M", "DMU EN"), "image/jpeg")}
+        body = client.post("/scan?game=magic", files=files).json()
+        assert (body["status"], body["match"]["card_id"], body["match"]["game"]) == ("matched", "magic:dmu-107", "magic")
+        assert client.post("/scan?game=chess", files=files).status_code == 422
+    finally:
+        app.dependency_overrides.clear()

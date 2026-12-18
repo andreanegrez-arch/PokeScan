@@ -1,5 +1,5 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
-import { scanCard, type ScanResult } from '../api/client'
+import { scanCard, type ScanGame, type ScanResult } from '../api/client'
 import { Emblem } from '../components/Emblem'
 import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
@@ -7,13 +7,14 @@ import { CardTile } from '../components/CardTile'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { ScanProgress } from '../components/ScanProgress'
+import { ScanGameChips } from '../components/ScanGameChips'
 import { errorMessage, formatCode } from '../format'
 import { useLang } from '../i18n'
 import { currentRoute, navigate, paths, useTitle } from '../router'
 import { countScans } from '../scanCounter'
 
 /** Kept by the app, so the photos and result are still there after visiting a card. */
-export type ScanState = { front: File | null; back: File | null; result: ScanResult | null }
+export type ScanState = { front: File | null; back: File | null; result: ScanResult | null; game?: ScanGame }
 
 // How long the emblem shows the card caught before opening it.
 const CAUGHT_MS = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100
@@ -29,6 +30,7 @@ export function ScanPage({
   const [phase, setPhase] = useState<'idle' | 'scanning' | 'caught'>('idle')
   const [error, setError] = useState<string | null>(null)
   const busy = phase !== 'idle'
+  const game = scan.game ?? 'pokemon'
   useTitle(t.scanTitle, t.siteDescription)
 
   async function handleScan(event: FormEvent) {
@@ -37,7 +39,7 @@ export function ScanPage({
     setPhase('scanning')
     setError(null)
     try {
-      const result = await scanCard(scan.front, scan.back, lang)
+      const result = await scanCard(scan.front, scan.back, lang, undefined, game)
       // A scan that found a card (or its code) counts for the ads; an unreadable photo doesn't.
       if (result.status !== 'unreadable') countScans()
       if (result.match) {
@@ -71,6 +73,7 @@ export function ScanPage({
         <ScanProgress photo={scan.front} caught={phase === 'caught'} />
       ) : (
         <form className="scan-form" onSubmit={handleScan}>
+          <ScanGameChips value={game} disabled={busy} onChange={(next) => setScan((current) => ({ ...current, game: next, result: null }))} />
           <div className="pickers">
             <PhotoPicker
               side={t.front}
@@ -80,14 +83,14 @@ export function ScanPage({
               disabled={busy}
               onChange={(front) => setScan((current) => ({ ...current, front, result: null }))}
             />
-            <PhotoPicker
+            {game === 'pokemon' && <PhotoPicker
               side={t.backSide}
               hint={t.backHint}
               kind="back"
               photo={scan.back}
               disabled={busy}
               onChange={(back) => setScan((current) => ({ ...current, back, result: null }))}
-            />
+            />}
           </div>
           <p className="fine-print">{t.photoTips}</p>
           <button type="submit" className="primary scan-button" disabled={!scan.front}>
@@ -102,7 +105,7 @@ export function ScanPage({
           {error}
         </p>
       )}
-      {!busy && scan.result && <ScanOutcome result={scan.result} />}
+      {!busy && scan.result && <ScanOutcome result={scan.result} game={game} />}
       {!busy && scan.result?.condition && <ConditionPanel condition={scan.result.condition} />}
       {/* A found card opens its page, which has its own ad place. */}
       {!busy && scan.result && !scan.result.match && scan.result.status !== 'unreadable' && (
@@ -112,7 +115,7 @@ export function ScanPage({
   )
 }
 
-function ScanOutcome({ result }: { result: ScanResult }) {
+function ScanOutcome({ result, game }: { result: ScanResult; game: ScanGame }) {
   const { t } = useLang()
   const code = formatCode(result.code)
   switch (result.status) {
@@ -144,7 +147,7 @@ function ScanOutcome({ result }: { result: ScanResult }) {
         <section className="outcome missed" aria-live="polite">
           <p>{result.status === 'unreadable' ? t.unreadable : t.notFound(code)}</p>
           {result.status === 'not_found' && <p className="fine-print">{t.otherSets}</p>}
-          <a className="button" href={paths.search(code)}>
+          <a className="button" href={paths.search(code, game)}>
             {t.searchByHand}
           </a>
         </section>

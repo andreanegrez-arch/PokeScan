@@ -118,6 +118,10 @@ const it = {
     'Il catalogo ha le espansioni internazionali (inglese, italiano e le altre lingue ' +
     'europee). Le carte giapponesi, cinesi e coreane hanno espansioni proprie e non ci sono.',
   searchByHand: 'Cerca a mano',
+  scanGameLabel: 'Gioco della carta',
+  scanGameNames: { pokemon: 'Pokémon', magic: 'Magic' } as Record<string, string>,
+  scanMagicNote:
+    'Magic: troviamo la carta dal codice in basso a sinistra (sigla del set e numero) o, sulle carte più vecchie, dal nome. La stima delle condizioni per Magic arriverà più avanti.',
 
   searchTitle: 'Cerca una carta',
   searchLabel: 'Nome o codice della carta',
@@ -517,6 +521,10 @@ const en: Strings = {
     'The catalog has the international sets (English, Italian and the other European ' +
     "languages). Japanese, Chinese and Korean cards have sets of their own and aren't in it.",
   searchByHand: 'Search by hand',
+  scanGameLabel: 'Card game',
+  scanGameNames: { pokemon: 'Pokémon', magic: 'Magic' } as Record<string, string>,
+  scanMagicNote:
+    'Magic: we find the card from the code at the bottom left (set code and number) or, on older cards, from its name. Condition estimates for Magic are coming later.',
 
   searchTitle: 'Search for a card',
   searchLabel: 'Card name or code',

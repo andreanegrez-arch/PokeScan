@@ -25,7 +25,7 @@ import { navigate, paths, useTitle } from '../router'
 import { businessError } from './BusinessPage'
 
 /** Games the series scan reads today; the others are added by search. */
-const SCANNABLE = ['pokemon']
+const SCANNABLE = ['pokemon', 'magic']
 
 /** Search the session's game and add a card with one press (also where the scan doesn't read the game yet). */
 function SearchAdd({ game, onAdd }: { game: string; onAdd: (card: CardSummary, foil: boolean) => Promise<void> }) {
