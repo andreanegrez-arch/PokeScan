@@ -139,8 +139,9 @@ function profile_input(array $body, ?string $today = null): array
 
     $fav = $body['fav_card_id'] ?? null;
     if ($fav !== null && $fav !== '') {
-        if (!is_string($fav) || row('SELECT 1 AS x FROM cards WHERE card_id = ?', [$fav]) === null) {
-            throw new HttpError(422, 'Carta non trovata.', ['field' => 'fav_card_id']);
+        // The favourite Pokémon: a Pokémon card, never another game's.
+        if (!is_string($fav) || row("SELECT 1 AS x FROM cards WHERE card_id = ? AND game = 'pokemon'", [$fav]) === null) {
+            throw new HttpError(422, 'Scegli una carta Pokémon.', ['field' => 'fav_card_id']);
         }
     } else {
         $fav = null;
@@ -375,11 +376,32 @@ function profile_avatar_bytes(string $userId): ?string
 
 /** Rarities that do not count as a hunt (TCGdex names). */
 const PROFILE_PLAIN_RARITIES = ['Common', 'Uncommon', 'Rare', 'Rare Holo', 'None'];
+/** Magic rarities hunted (Scryfall names). */
+const PROFILE_MAGIC_HUNTED = ['mythic', 'special', 'bonus'];
+/** Magic's old frame: sets released before the modern frame of Eighth Edition. */
+const PROFILE_MAGIC_OLD_FRAME = '2003-07-28';
+
+/** A list of text values as a PostgreSQL array literal. */
+function profile_pg_list(array $values): string
+{
+    return '{' . implode(',', array_map(fn ($v) => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $v) . '"', $values)) . '}';
+}
+
+/** How many rows of the person's per-card table (wishlist, listings) are of each game. */
+function profile_count_by_game(string $table, string $userId): array
+{
+    $out = [];
+    foreach (rows("SELECT c.game, COUNT(*) AS n FROM $table t JOIN cards c ON c.card_id = t.card_id WHERE t.user_id = ? GROUP BY c.game", [$userId]) as $r) {
+        $out[$r['game']] = (int) $r['n'];
+    }
+    return $out;
+}
 
 /**
- * The badges: each one from what the person did in the app or told in the
- * profile. A level once reached stays (cards sold or removed from the
- * collection don't take it away): the best level is kept in the profile.
+ * The badges, in three groups: the general ones (scans, years of play), the
+ * Pokémon ones and the Magic ones, each from that game's cards only. A level
+ * once reached stays (cards sold or removed don't take it away): the best
+ * level is kept in the profile.
  */
 function profile_badges(string $userId, ?array $profile = null): array
 {
@@ -392,44 +414,61 @@ function profile_badges(string $userId, ?array $profile = null): array
         }
     }
     $ids = array_keys($ids);
-    $rare = 0;
-    $sets = 0;
+    $pokemon = ['cards' => 0, 'rare' => 0, 'sets' => 0];
+    $magic = ['cards' => 0, 'hunted' => 0, 'sets' => 0, 'old' => 0];
     if ($ids !== []) {
-        $list = '{' . implode(',', array_map(fn ($id) => '"' . str_replace(['\\', '"'], ['\\\\', '\\"'], $id) . '"', $ids)) . '}';
-        $plain = '{' . implode(',', array_map(fn ($r) => '"' . $r . '"', PROFILE_PLAIN_RARITIES)) . '}';
-        $rare = (int) row('SELECT COUNT(*) AS n FROM cards WHERE card_id = ANY(?::text[]) AND rarity IS NOT NULL AND NOT (rarity = ANY(?::text[]))',
-            [$list, $plain])['n'];
-        // A set is complete with every number up to the one printed after the slash.
-        $sets = (int) row(
+        $list = profile_pg_list($ids);
+        $counts = row(
+            "SELECT COUNT(*) FILTER (WHERE c.game = 'pokemon') AS pokemon,
+                    COUNT(*) FILTER (WHERE c.game = 'pokemon' AND c.rarity IS NOT NULL AND NOT (c.rarity = ANY(?::text[]))) AS rare,
+                    COUNT(*) FILTER (WHERE c.game = 'magic') AS magic,
+                    COUNT(*) FILTER (WHERE c.game = 'magic' AND c.rarity = ANY(?::text[])) AS hunted,
+                    COUNT(DISTINCT c.set_id) FILTER (WHERE c.game = 'magic') AS magic_sets,
+                    COUNT(*) FILTER (WHERE c.game = 'magic' AND s.release_date < ?::date) AS old
+               FROM cards c JOIN sets s ON s.set_id = c.set_id
+              WHERE c.card_id = ANY(?::text[])",
+            [profile_pg_list(PROFILE_PLAIN_RARITIES), profile_pg_list(PROFILE_MAGIC_HUNTED), PROFILE_MAGIC_OLD_FRAME, $list],
+        );
+        // A Pokémon set is complete with every number up to the one printed after the slash.
+        $done = (int) row(
             "SELECT COUNT(*) AS n FROM (
                  SELECT c.set_id FROM cards c JOIN sets s ON s.set_id = c.set_id
-                  WHERE c.card_id = ANY(?::text[]) AND s.official_count > 0
+                  WHERE c.card_id = ANY(?::text[]) AND c.game = 'pokemon' AND s.official_count > 0
                     AND c.local_number ~ '^[0-9]+$' AND c.local_number::int BETWEEN 1 AND s.official_count
                   GROUP BY c.set_id, s.official_count
                  HAVING COUNT(DISTINCT c.local_number::int) >= s.official_count) done",
             [$list])['n'];
+        $pokemon = ['cards' => (int) $counts['pokemon'], 'rare' => (int) $counts['rare'], 'sets' => $done];
+        $magic = ['cards' => (int) $counts['magic'], 'hunted' => (int) $counts['hunted'], 'sets' => (int) $counts['magic_sets'], 'old' => (int) $counts['old']];
     }
     $scans = (int) (row('SELECT scans FROM acct_scan_counts WHERE user_id = ?', [$userId])['scans'] ?? 0);
-    $listings = (int) row('SELECT COUNT(*) AS n FROM acct_listings WHERE user_id = ?', [$userId])['n'];
-    $wished = (int) row('SELECT COUNT(*) AS n FROM acct_wishlist WHERE user_id = ?', [$userId])['n'];
+    $listings = profile_count_by_game('acct_listings', $userId);
+    $wished = profile_count_by_game('acct_wishlist', $userId);
     $interests = $profile === null ? [] : (json_decode((string) $profile['interests'], true) ?: []);
+    $trades = in_array('scambi', $interests, true) ? 1 : 0;
     $years = ['lt1' => 1, '1-3' => 2, '3-10' => 3, 'gt10' => 4][$profile['playing_since'] ?? ''] ?? 0;
 
-    // id => [value, thresholds of levels 1..n]
+    // id => [group, value, thresholds of levels 1..n]
     $defs = [
-        'collezionista' => [count($ids), [10, 50, 150, 400, 1000]],
-        'cacciatore' => [$rare, [1, 5, 15, 40, 100]],
-        'completista' => [$sets, [1, 3, 5, 10, 20]],
-        'occhio' => [$scans, [25, 100, 500, 2000, 10000]],
-        'mercante' => [$listings + (in_array('scambi', $interests, true) ? 1 : 0), [1, 5, 15, 40, 100]],
-        'duellante' => [in_array('gioco', $interests, true) ? $years : 0, [1, 2, 3, 4]],
-        'veterano' => [$years, [2, 3, 4]],
-        'sognatore' => [$wished, [1, 10, 25, 50, 100]],
+        'occhio' => ['general', $scans, [25, 100, 500, 2000, 10000]],
+        'duellante' => ['general', in_array('gioco', $interests, true) ? $years : 0, [1, 2, 3, 4]],
+        'veterano' => ['general', $years, [2, 3, 4]],
+        'collezionista' => ['pokemon', $pokemon['cards'], [10, 50, 150, 400, 1000]],
+        'cacciatore' => ['pokemon', $pokemon['rare'], [1, 5, 15, 40, 100]],
+        'completista' => ['pokemon', $pokemon['sets'], [1, 3, 5, 10, 20]],
+        'mercante' => ['pokemon', ($listings['pokemon'] ?? 0) + $trades, [1, 5, 15, 40, 100]],
+        'sognatore' => ['pokemon', $wished['pokemon'] ?? 0, [1, 10, 25, 50, 100]],
+        'mtg_collezionista' => ['magic', $magic['cards'], [10, 50, 150, 400, 1000]],
+        'mtg_mitiche' => ['magic', $magic['hunted'], [1, 5, 15, 40, 100]],
+        'mtg_piani' => ['magic', $magic['sets'], [1, 5, 15, 40, 100]],
+        'mtg_antiquario' => ['magic', $magic['old'], [1, 5, 15, 40, 100]],
+        'mtg_mercante' => ['magic', $listings['magic'] ?? 0, [1, 5, 15, 40, 100]],
+        'mtg_sognatore' => ['magic', $wished['magic'] ?? 0, [1, 10, 25, 50, 100]],
     ];
     $best = $profile === null ? [] : (json_decode((string) $profile['badges_best'], true) ?: []);
     $out = [];
     $changed = false;
-    foreach ($defs as $id => [$value, $steps]) {
+    foreach ($defs as $id => [$group, $value, $steps]) {
         $level = 0;
         foreach ($steps as $i => $need) {
             if ($value >= $need) {
@@ -441,7 +480,7 @@ function profile_badges(string $userId, ?array $profile = null): array
             $changed = true;
         }
         $level = max($level, (int) ($best[$id] ?? 0));
-        $out[] = ['id' => $id, 'level' => $level, 'max_level' => count($steps), 'value' => $value,
+        $out[] = ['id' => $id, 'group' => $group, 'level' => $level, 'max_level' => count($steps), 'value' => $value,
             'next' => $steps[$level] ?? null];
     }
     // The favourite Pokémon's type: one badge, no levels.
@@ -450,7 +489,7 @@ function profile_badges(string $userId, ?array $profile = null): array
         $types = profile_pg_array(row('SELECT types FROM cards WHERE card_id = ?', [$profile['fav_card_id']])['types'] ?? '{}');
         $type = $types[0] ?? null;
     }
-    $out[] = ['id' => 'tipo', 'level' => $type === null ? 0 : 1, 'max_level' => 1, 'value' => $type, 'next' => null];
+    $out[] = ['id' => 'tipo', 'group' => 'pokemon', 'level' => $type === null ? 0 : 1, 'max_level' => 1, 'value' => $type, 'next' => null];
     if ($changed && $profile !== null) {
         run('UPDATE acct_profiles SET badges_best = ? WHERE user_id = ?', [json_encode($best), $userId]);
     }

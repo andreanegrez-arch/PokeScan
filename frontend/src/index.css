@@ -5549,3 +5549,13 @@ nav a[aria-current='page'] {
   display: flex;
   flex-direction: column;
 }
+
+.tb-group + .tb-group {
+  margin-top: 16px;
+}
+
+.tb-group h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--muted);
+}

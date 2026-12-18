@@ -1599,7 +1599,9 @@ test('onerous clauses: approved with a code by e-mail, proof kept; a wrong code 
 });
 
 // ---------------------------------------------------------------- trainer profile
-db()->exec("DELETE FROM card_translations WHERE card_id LIKE 'tpr-%'");
+db()->exec("DELETE FROM card_translations WHERE card_id LIKE 'tpr-%' OR card_id LIKE 'magic:tpr-%'");
+db()->exec("DELETE FROM cards WHERE card_id LIKE 'magic:tpr-%'");
+db()->exec("DELETE FROM sets WHERE set_id = 'magic:tpr'");
 db()->exec("DELETE FROM cards WHERE card_id LIKE 'tpr-%'");
 db()->exec("DELETE FROM set_translations WHERE set_id = 'tpr'");
 db()->exec("DELETE FROM sets WHERE set_id = 'tpr'");
@@ -1609,6 +1611,12 @@ foreach ([['tpr-1', '1', 'Common', '{Fire}', 'Charmander'], ['tpr-2', '2', 'Unco
           ['tpr-3', '3', 'Special illustration rare', '{Fire}', 'Charizard ex'], ['tpr-4', '4', 'Hyper rare', '{Water}', 'Squirtle']] as [$id, $n, $rarity, $types, $name]) {
     run("INSERT INTO cards (card_id, set_id, local_number, rarity, types, game) VALUES (?, 'tpr', ?, ?, ?::text[], 'pokemon')", [$id, $n, $rarity, $types]);
     run("INSERT INTO card_translations (card_id, lang, name, image_url) VALUES (?, 'it', ?, ?)", [$id, $name, "https://img.test/$id"]);
+}
+
+db()->exec("INSERT INTO sets (set_id, abbreviation, release_date, game) VALUES ('magic:tpr', 'TPR', '1999-02-15', 'magic')");
+foreach ([['magic:tpr-1', '1', 'mythic'], ['magic:tpr-2', '2', 'common'], ['magic:tpr-3', '3', 'special']] as [$id, $n, $rarity]) {
+    run("INSERT INTO cards (card_id, set_id, local_number, rarity, game) VALUES (?, 'magic:tpr', ?, ?, 'magic')", [$id, $n, $rarity]);
+    run("INSERT INTO card_translations (card_id, lang, name, image_url) VALUES (?, 'en', ?, ?)", [$id, "Magic $n", "https://cards.scryfall.io/normal/front/$n.jpg?1"]);
 }
 
 function profile_user(string $suffix): string
@@ -1636,6 +1644,7 @@ test('profile: name, birth date and province required; from 14 years; the rest o
     fails(422, fn () => profile_input(['interests' => ['ballo']] + $base, '2026-12-17'), 'unknown interest');
     fails(422, fn () => profile_input(['fav_card_id' => 'nope'] + $base, '2026-12-17'), 'favourite must exist');
     eq('tpr-3', profile_input(['fav_card_id' => 'tpr-3'] + $base, '2026-12-17')['fav_card_id'], 'favourite card');
+    eq('fav_card_id', fails(422, fn () => profile_input(['fav_card_id' => 'magic:tpr-1'] + $base, '2026-12-17'))->extra['field'], 'the favourite Pokémon is never a Magic card');
     eq(['14-17', '18-24', '25-34', '55+'], [profile_age_band(14), profile_age_band(18), profile_age_band(34), profile_age_band(70)], 'age bands');
 });
 
@@ -1682,10 +1691,13 @@ test('badges: from the collection, scans, listings, wishlist and profile; a leve
     $u = profile_user('badg');
     $user = row('SELECT * FROM acct_users WHERE id = ?', [$u]);
     profile_save($user, ['nickname' => 'Brock', 'birth_date' => '1990-03-01', 'province' => 'MI', 'fav_card_id' => 'tpr-2', 'playing_since' => 'gt10', 'interests' => ['gioco', 'scambi']]);
-    $items = json_encode([['id' => 'a', 'cardId' => 'tpr-1', 'quantity' => 1], ['id' => 'b', 'cardId' => 'tpr-2', 'quantity' => 2], ['id' => 'c', 'cardId' => 'tpr-3', 'quantity' => 1], ['id' => 'd', 'cardId' => 'tpr-4', 'quantity' => 1]]);
+    $items = json_encode([['id' => 'a', 'cardId' => 'tpr-1', 'quantity' => 1], ['id' => 'b', 'cardId' => 'tpr-2', 'quantity' => 2], ['id' => 'c', 'cardId' => 'tpr-3', 'quantity' => 1], ['id' => 'd', 'cardId' => 'tpr-4', 'quantity' => 1],
+        ['id' => 'e', 'cardId' => 'magic:tpr-1', 'quantity' => 1], ['id' => 'f', 'cardId' => 'magic:tpr-2', 'quantity' => 1], ['id' => 'g', 'cardId' => 'magic:tpr-3', 'quantity' => 1]]);
     run('INSERT INTO acct_collections (user_id, items, updated_at) VALUES (?, ?, ?)', [$u, $items, time()]);
     run('INSERT INTO acct_scan_counts (user_id, scans, ad_free, updated_at) VALUES (?, ?, ?, ?)', [$u, 120, 0, time()]);
     wishlist_put($u, 'tst-125', null);
+    wishlist_put($u, 'magic:tpr-2', null);
+    wishlist_put($u, 'magic:tpr-3', 10);
     $by = fn () => array_column(profile_badges($u), null, 'id');
     $b = $by();
     eq([0, 4], [$b['collezionista']['level'], $b['collezionista']['value']], '4 cards: not yet a collector');
@@ -1694,8 +1706,13 @@ test('badges: from the collection, scans, listings, wishlist and profile; a leve
     eq(2, $b['occhio']['level'], '120 scans');
     eq(1, $b['mercante']['level'], 'trading counts once');
     eq([4, 3], [$b['duellante']['level'], $b['veterano']['level']], 'plays for over 10 years');
-    eq(1, $b['sognatore']['level'], 'one wish');
+    eq([1, 1], [$b['sognatore']['level'], $b['sognatore']['value']], 'one Pokémon wish');
     eq([1, 'Fire'], [$b['tipo']['level'], $b['tipo']['value']], 'fire type');
+    // Magic: its own series, from its own cards only.
+    eq([3, 2, 1, 3, 2], [$b['mtg_collezionista']['value'], $b['mtg_mitiche']['value'], $b['mtg_piani']['value'], $b['mtg_antiquario']['value'], $b['mtg_sognatore']['value']],
+        'Magic: 3 cards, a mythic and a special, one plane, all old frame, two wishes');
+    eq([0, 1, 1, 1, 1], [$b['mtg_collezionista']['level'], $b['mtg_mitiche']['level'], $b['mtg_piani']['level'], $b['mtg_antiquario']['level'], $b['mtg_sognatore']['level']], 'Magic levels');
+    eq(['general', 'pokemon', 'magic'], [$b['occhio']['group'], $b['cacciatore']['group'], $b['mtg_mitiche']['group']], 'groups');
     eq(5, $b['cacciatore']['next'], 'next step shown');
     run('UPDATE acct_collections SET items = ? WHERE user_id = ?', ['[]', $u]);
     eq([1, 0], [$by()['cacciatore']['level'], $by()['cacciatore']['value']], 'cards gone, level kept');

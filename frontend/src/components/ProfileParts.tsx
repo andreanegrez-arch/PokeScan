@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { searchCards, type CardSummary } from '../api/client'
 import { useLang } from '../i18n'
-import { TYPE_NAMES, type Badge, type ProfileBrief, type ProfileCard } from '../profile'
+import { TYPE_NAMES, type Badge, type BadgeGroup, type ProfileBrief, type ProfileCard } from '../profile'
 import { useProfileStrings } from '../profileStrings'
 import { useImageFallback } from '../useImageFallback'
 import { AvatarFigure, type Avatar } from './TeamAvatar'
@@ -42,6 +42,7 @@ function BadgeIcon({ id, type }: { id: Badge['id']; type: string | null }) {
   const stroke = { fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
   switch (id) {
     case 'collezionista':
+    case 'mtg_collezionista':
       return (
         <g {...stroke}>
           <rect x="17" y="14" width="18" height="24" rx="3" transform="rotate(-12 26 26)" />
@@ -50,6 +51,7 @@ function BadgeIcon({ id, type }: { id: Badge['id']; type: string | null }) {
         </g>
       )
     case 'cacciatore':
+    case 'mtg_mitiche':
       return <path {...stroke} d="M20 22 L26 14 H38 L44 22 L32 44 Z M20 22 H44 M28 14 L26 22 L32 44 L38 22 L36 14" />
     case 'completista':
       return <path {...stroke} d="M22 14 H42 V22 A10 10 0 0 1 22 22 Z M22 17 H16 A6 6 0 0 0 22 26 M42 17 H48 A6 6 0 0 1 42 26 M32 32 V38 M24 44 H40 M27 38 H37 V44" />
@@ -61,13 +63,25 @@ function BadgeIcon({ id, type }: { id: Badge['id']; type: string | null }) {
         </g>
       )
     case 'mercante':
+    case 'mtg_mercante':
       return <path {...stroke} d="M14 22 H44 L37 15 M50 36 H20 L27 43" />
     case 'duellante':
       return <path {...stroke} d="M16 14 L44 42 M48 14 L20 42 M38 42 L46 34 M26 42 L18 34 M44 46 L48 42 M20 46 L16 42" />
     case 'veterano':
       return <path {...stroke} d="M32 10 L36 19 L46 20 L38 26 L41 36 L32 31 L23 36 L26 26 L18 20 L28 19 Z M20 42 L32 48 L44 42" />
     case 'sognatore':
+    case 'mtg_sognatore':
       return <path {...stroke} d="M30 12 L33 24 L45 27 L33 30 L30 42 L27 30 L15 27 L27 24 Z M45 38 L46.5 42 L50 43 L46.5 44 L45 48 L43.5 44 L40 43 L43.5 42 Z" />
+    case 'mtg_piani':
+      return (
+        <g {...stroke}>
+          <circle cx="32" cy="29" r="10" fill="currentColor" fillOpacity="0.25" />
+          <ellipse cx="32" cy="29" rx="20" ry="7" transform="rotate(-20 32 29)" />
+          <circle cx="50" cy="22" r="2.5" fill="currentColor" />
+        </g>
+      )
+    case 'mtg_antiquario':
+      return <path {...stroke} d="M20 12 H44 M20 46 H44 M23 12 C23 24 41 24 41 29 C41 34 23 34 23 46 M41 12 C41 24 23 24 23 29 C23 34 41 34 41 46 M27 41 H37" />
     case 'tipo': {
       const color = type ? TYPE_NAMES[type]?.color ?? '#999' : '#999'
       return (
@@ -117,15 +131,33 @@ export function BadgeMedal({ badge }: { badge: Badge }) {
   )
 }
 
+/**
+ * The badges by group: general, Pokémon, Magic. A game's group shows once
+ * the person has something of that game (Pokémon always).
+ */
 export function BadgeGrid({ badges }: { badges: Badge[] }) {
-  // Earned first (highest level first), then the ones still to unlock.
-  const sorted = [...badges].sort((a, b) => b.level / b.max_level - a.level / a.max_level)
+  const { p } = useProfileStrings()
+  const groups: BadgeGroup[] = ['general', 'pokemon', 'magic']
   return (
-    <ul className="tb-grid">
-      {sorted.map((badge) => (
-        <BadgeMedal key={badge.id} badge={badge} />
-      ))}
-    </ul>
+    <>
+      {groups.map((group) => {
+        const list = badges.filter((badge) => (badge.group ?? 'pokemon') === group)
+        const started = list.some((badge) => badge.level > 0 || (typeof badge.value === 'number' && badge.value > 0))
+        if (list.length === 0 || (group === 'magic' && !started)) return null
+        // Earned first (highest level first), then the ones still to unlock.
+        const sorted = [...list].sort((a, b) => b.level / b.max_level - a.level / a.max_level)
+        return (
+          <div key={group} className="tb-group">
+            <h3>{p.badgeGroups[group]}</h3>
+            <ul className="tb-grid">
+              {sorted.map((badge) => (
+                <BadgeMedal key={badge.id} badge={badge} />
+              ))}
+            </ul>
+          </div>
+        )
+      })}
+    </>
   )
 }
 

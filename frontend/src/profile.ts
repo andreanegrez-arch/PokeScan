@@ -48,8 +48,24 @@ export type BadgeId =
   | 'veterano'
   | 'sognatore'
   | 'tipo'
+  | 'mtg_collezionista'
+  | 'mtg_mitiche'
+  | 'mtg_piani'
+  | 'mtg_antiquario'
+  | 'mtg_mercante'
+  | 'mtg_sognatore'
 
-export type Badge = { id: BadgeId; level: number; max_level: number; value: number | string | null; next: number | null }
+/** general: scans and years of play; the others: that game's cards only. */
+export type BadgeGroup = 'general' | 'pokemon' | 'magic'
+
+export type Badge = {
+  id: BadgeId
+  group: BadgeGroup
+  level: number
+  max_level: number
+  value: number | string | null
+  next: number | null
+}
 
 export type ProfileInput = {
   nickname: string

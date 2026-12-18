@@ -1,6 +1,6 @@
 // Texts of the trainer profile, the badges and the wishlist, in Italian and English.
 import { useLang } from './i18n'
-import type { BadgeId, Interest, Playing, Sex } from './profile'
+import type { BadgeGroup, BadgeId, Interest, Playing, Sex } from './profile'
 
 const it = {
   nav: 'Profilo',
@@ -62,10 +62,17 @@ const it = {
     occhio: { name: 'Occhio di lince', what: 'scansioni fatte' },
     mercante: { name: 'Mercante', what: 'annunci pubblicati (scambiare conta uno)' },
     duellante: { name: 'Duellante', what: 'per chi gioca: cresce con gli anni di gioco' },
-    veterano: { name: 'Allenatore veterano', what: 'anni da allenatore' },
+    veterano: { name: 'Veterano', what: 'anni di gioco e collezione' },
     sognatore: { name: 'Sognatore', what: 'carte nella wishlist' },
     tipo: { name: 'Allenatore', what: 'il tipo del tuo Pokémon preferito' },
+    mtg_collezionista: { name: 'Collezionista di Magic', what: 'carte Magic diverse nella collezione' },
+    mtg_mitiche: { name: 'Cacciatore di mitiche', what: 'carte mitiche e speciali nella collezione' },
+    mtg_piani: { name: 'Viaggiatore dei piani', what: 'set Magic diversi nella collezione' },
+    mtg_antiquario: { name: 'Antiquario', what: 'carte Magic con la vecchia cornice (prima del 2003)' },
+    mtg_mercante: { name: 'Mercante di Magic', what: 'annunci di carte Magic pubblicati' },
+    mtg_sognatore: { name: 'Sognatore di Magic', what: 'carte Magic nella wishlist' },
   } as Record<BadgeId, { name: string; what: string }>,
+  badgeGroups: { general: 'Generali', pokemon: 'Pokémon', magic: 'Magic' } as Record<BadgeGroup, string>,
   typeTrainer: (type: string) => `Allenatore di tipo ${type}`,
   wishlistTitle: 'Wishlist',
   wishlistIntro: 'Le carte che cerchi. Presto ti avviseremo quando compaiono in vendita o scendono sotto il prezzo che indichi.',
@@ -143,10 +150,17 @@ const en: ProfileStrings = {
     occhio: { name: 'Eagle eye', what: 'scans made' },
     mercante: { name: 'Merchant', what: 'listings published (trading counts one)' },
     duellante: { name: 'Duellist', what: 'for players: grows with the years of play' },
-    veterano: { name: 'Veteran trainer', what: 'years as a trainer' },
+    veterano: { name: 'Veteran', what: 'years of playing and collecting' },
     sognatore: { name: 'Dreamer', what: 'cards in the wishlist' },
     tipo: { name: 'Trainer', what: 'the type of your favourite Pokémon' },
+    mtg_collezionista: { name: 'Magic collector', what: 'different Magic cards in the collection' },
+    mtg_mitiche: { name: 'Mythic hunter', what: 'mythic and special cards in the collection' },
+    mtg_piani: { name: 'Planeswalker', what: 'different Magic sets in the collection' },
+    mtg_antiquario: { name: 'Antiquarian', what: 'Magic cards with the old frame (before 2003)' },
+    mtg_mercante: { name: 'Magic merchant', what: 'listings of Magic cards published' },
+    mtg_sognatore: { name: 'Magic dreamer', what: 'Magic cards in the wishlist' },
   },
+  badgeGroups: { general: 'General', pokemon: 'Pokémon', magic: 'Magic' },
   typeTrainer: (type: string) => `${type}-type trainer`,
   wishlistTitle: 'Wishlist',
   wishlistIntro: 'The cards you are looking for. Soon we will tell you when they come up for sale or drop below the price you set.',
