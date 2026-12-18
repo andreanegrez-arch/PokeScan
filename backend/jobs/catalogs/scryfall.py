@@ -65,13 +65,23 @@ def bulk_item(index: dict[str, Any], kind: str = "default_cards") -> dict[str, A
     raise ValueError(f"Scryfall's bulk index has no {kind!r} file")
 
 
-def download_url(item: dict[str, Any]) -> str | None:
-    """Where the file is. Scryfall has named it download_uri, and lately a
-    permalink too; an item without either sends us to its own page (uri)."""
-    for key in ("download_uri", "permalink_uri"):
+# Where the file is, in the order we prefer. Since December 2026 Scryfall
+# gives it as JSON Lines (one card per line, jsonl_download_uri); before, as
+# one JSON array (download_uri).
+DOWNLOAD_KEYS = (("jsonl_download_uri", "jsonl"), ("download_uri", "json"), ("permalink_uri", "json"))
+
+
+def download(item: dict[str, Any]) -> tuple[str, str] | None:
+    """(address, "jsonl" or "json") of a bulk item; None: ask the item's own page (uri)."""
+    for key, kind in DOWNLOAD_KEYS:
         if isinstance(item.get(key), str) and item[key]:
-            return item[key]
+            return item[key], kind
     return None
+
+
+def download_url(item: dict[str, Any]) -> str | None:
+    found = download(item)
+    return found[0] if found else None
 
 
 def bulk_url(index: dict[str, Any], kind: str = "default_cards") -> str:

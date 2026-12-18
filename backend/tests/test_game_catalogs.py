@@ -41,6 +41,8 @@ def test_scryfall_bulk_url():
 
 
 def test_scryfall_download_address_variants():
+    both = {"download_uri": "https://data.scryfall.io/a.json", "jsonl_download_uri": "https://data.scryfall.io/a.jsonl"}
+    assert scryfall.download(both) == ("https://data.scryfall.io/a.jsonl", "jsonl")
     assert scryfall.download_url({"download_uri": "https://data.scryfall.io/a.json"}) == "https://data.scryfall.io/a.json"
     assert scryfall.download_url({"permalink_uri": "https://data.scryfall.io/b.json"}) == "https://data.scryfall.io/b.json"
     assert scryfall.download_url({"uri": "https://api.scryfall.com/bulk-data/x"}) is None
@@ -84,3 +86,28 @@ def test_stream_array_reads_a_big_file_piece_by_piece():
 
     with httpx.Client(transport=httpx.MockTransport(answer)) as client:
         assert list(stream_array(client, "https://data.example/bulk.json")) == items
+
+
+def test_stream_lines_plain_and_gzip():
+    import gzip
+    import json
+
+    import httpx
+
+    from jobs.import_game_catalog import stream_lines
+
+    items = [{"name": f"Card {i}", "text": "a\\nb"} for i in range(200)]
+    text = "\n".join(json.dumps(item) for item in items).encode() + b"\n"
+
+    class _Pieces(httpx.SyncByteStream):
+        def __init__(self, data: bytes):
+            self.data = data
+
+        def __iter__(self):
+            for start in range(0, len(self.data), 41):
+                yield self.data[start : start + 41]
+
+    for body in (text, gzip.compress(text)):
+        transport = httpx.MockTransport(lambda request, body=body: httpx.Response(200, stream=_Pieces(body)))
+        with httpx.Client(transport=transport) as client:
+            assert list(stream_lines(client, "https://data.example/cards.jsonl")) == items

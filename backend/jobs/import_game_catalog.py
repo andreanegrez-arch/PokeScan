@@ -12,6 +12,7 @@ import argparse
 import json
 import logging
 import sys
+import zlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -67,24 +68,57 @@ def stream_array(client: httpx.Client, url: str) -> Iterator[Any]:
         raise ValueError("the JSON array ends early")
 
 
-def magic_file(client: httpx.Client, index: dict[str, Any], kind: str) -> str:
-    """The address of one of Scryfall's bulk files, asking the item's own page when the index leaves it out."""
+def magic_file(client: httpx.Client, index: dict[str, Any], kind: str) -> Iterator[Any]:
+    """The cards of one of Scryfall's bulk files, one at a time (asking the item's own page when the index leaves the address out)."""
     item = scryfall.bulk_item(index, kind)
-    url = scryfall.download_url(item)
-    if url is None and isinstance(item.get("uri"), str):
+    found = scryfall.download(item)
+    if found is None and isinstance(item.get("uri"), str):
         item = fetch(client, item["uri"])
-        url = scryfall.download_url(item)
-    if url is None:
+        found = scryfall.download(item)
+    if found is None:
         raise ValueError(f"Scryfall's {kind!r} item has no download address (keys: {sorted(item)})")
-    log.info("Scryfall %s: %s", kind, url)
-    return url
+    url, form = found
+    log.info("Scryfall %s (%s): %s", kind, form, url)
+    return stream_lines(client, url) if form == "jsonl" else stream_array(client, url)
+
+
+def stream_lines(client: httpx.Client, url: str) -> Iterator[Any]:
+    """The items of a JSON Lines file (one JSON value per line), as they
+    arrive; also when the file itself is gzip-compressed."""
+    with client.stream("GET", url) as response:
+        response.raise_for_status()
+        inflate = None
+        head = b""  # the first two bytes say whether the file itself is gzip
+        pending = b""
+        for chunk in response.iter_bytes():
+            if head is not None:
+                head += chunk
+                if len(head) < 2:
+                    continue
+                chunk, head = head, None
+                if chunk[:2] == b"\x1f\x8b":  # a .gz file, not just a compressed transfer
+                    inflate = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            if inflate is not None:
+                chunk = inflate.decompress(chunk)
+            pending += chunk
+            *lines, pending = pending.split(b"\n")
+            for line in lines:
+                if line.strip():
+                    yield json.loads(line)
+        if head:
+            pending += head
+        if inflate is not None:
+            pending += inflate.flush()
+        for line in pending.split(b"\n"):
+            if line.strip():
+                yield json.loads(line)
 
 
 def build_magic(client: httpx.Client, with_italian: bool) -> common.Catalog:
     index = fetch(client, scryfall.BULK_INDEX)
-    cards: Iterator[Any] = stream_array(client, magic_file(client, index, "default_cards"))
+    cards: Iterator[Any] = magic_file(client, index, "default_cards")
     if with_italian:
-        italian = (c for c in stream_array(client, magic_file(client, index, "all_cards")) if c.get("lang") == "it")
+        italian = (c for c in magic_file(client, index, "all_cards") if c.get("lang") == "it")
         cards = (card for part in (cards, italian) for card in part)
     return scryfall.build(cards)
 
