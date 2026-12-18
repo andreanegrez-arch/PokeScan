@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.db import get_conn
 from app.main import app
-from tests.catalog_data import IMAGES, seed
+from tests.catalog_data import IMAGES, nov, seed
 
 
 @pytest.fixture
@@ -41,6 +41,7 @@ def test_search_by_set_code_and_number_returns_the_card_in_italian(client):
     assert result["results"] == [
         {
             "card_id": "swsh3-136",
+            "game": "pokemon",
             "name": "Furret",
             "set_name": "Oscurità Incandescente",
             "set_code": "DAA",
@@ -198,3 +199,83 @@ def test_database_down_is_503():
 
     assert response.status_code == 503
     assert response.json() == {"detail": "Database not reachable"}
+
+
+# ---------------------------------------------------------------------------
+# Another game: Magic (its own catalogue, prices and code)
+# ---------------------------------------------------------------------------
+
+SCRYFALL = "https://cards.scryfall.io/normal/front/a/b/ab12.jpg?1700000000"
+
+
+@pytest.fixture
+def magic(client, db):
+    db.execute(
+        "INSERT INTO sets (set_id, abbreviation, official_count, release_date, game)"
+        " VALUES ('magic:dmu', 'DMU', NULL, '2022-09-09', 'magic')"
+    )
+    db.execute("INSERT INTO set_translations (set_id, lang, name) VALUES ('magic:dmu', 'en', 'Dominaria United')")
+    for card_id, number, product, name in [
+        ("magic:dmu-123", "123", 662001, "Llanowar Elves"),
+        ("magic:dmu-25", "25", 662025, "Pikachu Look-alike"),
+    ]:
+        db.execute(
+            "INSERT INTO cards (card_id, set_id, local_number, rarity, cardmarket_id, game)"
+            " VALUES (%s, 'magic:dmu', %s, 'common', %s, 'magic')",
+            (card_id, number, product),
+        )
+        db.execute(
+            "INSERT INTO card_translations (card_id, lang, name, image_url) VALUES (%s, 'en', %s, %s)",
+            (card_id, name, SCRYFALL),
+        )
+    db.execute("INSERT INTO card_translations (card_id, lang, name) VALUES ('magic:dmu-123', 'it', 'Elfi di Llanowar')")
+    for day in (17, 18):
+        db.execute(
+            "INSERT INTO game_price_runs (game, snapshot_date, created_at, products, changed, removed)"
+            " VALUES ('magic', %s, now(), 2, 1, 0)",
+            (nov(day),),
+        )
+    db.execute(
+        "INSERT INTO game_prices (game, id_product, snapshot_date, trend, low, trend_holo)"
+        " VALUES ('magic', 662001, %s, 0.20, 0.05, 1.10)",
+        (nov(17),),
+    )
+    # The same product id in Pokémon's table must not be read for Magic.
+    db.execute(
+        "INSERT INTO cardmarket_prices (id_product, snapshot_date, trend) VALUES (662025, %s, 99)",
+        (nov(17),),
+    )
+    db.commit()
+    return client
+
+
+def test_magic_is_searched_apart_by_name_and_by_code(magic):
+    assert ids(search(magic, "Elfi", game="magic")) == ["magic:dmu-123"]
+    assert ids(search(magic, "DMU 123", game="magic")) == ["magic:dmu-123"]
+    assert ids(search(magic, "0123/280 R DMU • EN", game="magic")) == ["magic:dmu-123"]
+    # Pokémon's search never shows Magic cards, and the other way round.
+    assert "magic:dmu-25" not in ids(search(magic, "Pikachu"))
+    assert ids(search(magic, "Pikachu", game="magic")) == ["magic:dmu-25"]
+
+
+def test_magic_results_carry_the_game_price_and_image_sizes(magic):
+    [card] = search(magic, "Llanowar", game="magic", lang="en")["results"]
+    assert (card["game"], card["price_eur"], card["name"]) == ("magic", 0.2, "Llanowar Elves")
+    assert card["image_url"] == SCRYFALL  # Scryfall's "normal" in lists
+    detail = magic.get("/cards/magic:dmu-123", params={"lang": "it"}).json()
+    assert detail["name"] == "Elfi di Llanowar"
+    assert detail["image_url"] == SCRYFALL.replace("/normal/", "/large/")
+    assert detail["prices"]["updated_at"] == "2026-11-18"
+    assert detail["prices"]["normal"]["trend"] == 0.2
+    assert detail["prices"]["reverse"]["trend"] == 1.1  # foil
+
+
+def test_magic_prices_come_from_its_own_table(magic):
+    assert magic.get("/cards/magic:dmu-25").json()["prices"] is None
+    assert history(magic, "magic:dmu-123") == [("2026-11-17", 0.2), ("2026-11-18", 0.2)]
+    assert history(magic, "magic:dmu-123", variant="reverse") == [("2026-11-17", 1.1), ("2026-11-18", 1.1)]
+
+
+def test_games_not_live_are_refused(client):
+    assert client.get("/cards/search", params={"q": "Blue-Eyes", "game": "yugioh"}).status_code == 422
+    assert client.get("/cards/search", params={"q": "Pika", "game": "nope"}).status_code == 422

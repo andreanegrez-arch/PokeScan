@@ -11,7 +11,7 @@ def test_every_game_is_described():
         assert game.name and game.code_example and game.catalog_source
         if game.cardmarket_game_id is not None:
             assert game.price_guide_url.endswith(f"price_guide_{game.cardmarket_game_id}.json")
-    assert [g.id for g in games_with_status("live")] == ["pokemon"]
+    assert [g.id for g in games_with_status("live")] == ["pokemon", "magic"]
 
 
 def test_card_ids_never_collide():

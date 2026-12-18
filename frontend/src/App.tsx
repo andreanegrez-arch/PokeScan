@@ -104,7 +104,7 @@ export default function App() {
       page = <QuickScanPage />
       break
     case 'search':
-      page = <SearchPage query={route.q} />
+      page = <SearchPage query={route.q} game={route.game} />
       break
     case 'card':
       page = <CardPage cardId={route.id} condition={scannedCondition(scan, route.id)} />

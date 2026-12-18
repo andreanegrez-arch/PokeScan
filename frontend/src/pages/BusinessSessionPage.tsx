@@ -1,9 +1,10 @@
 // One scanning session of the shop: its cards, line by line, editable while
 // the session is open, and its exports (CSV, Cardmarket, CardTrader).
 import { useCallback, useEffect, useState } from 'react'
-import type { Condition } from '../api/client'
+import { searchCards, type CardSummary, type Condition } from '../api/client'
 import {
   EXPORT_FORMATS,
+  addItems,
   changeSession,
   deleteItem,
   deleteSession,
@@ -19,9 +20,73 @@ import {
   type PriceRule,
 } from '../business'
 import { LANG_LABELS, useBusinessStrings } from '../businessStrings'
-import { CONDITION_SCALE } from '../i18n'
+import { CONDITION_SCALE, useLang } from '../i18n'
 import { navigate, paths, useTitle } from '../router'
 import { businessError } from './BusinessPage'
+
+/** Games the series scan reads today; the others are added by search. */
+const SCANNABLE = ['pokemon']
+
+/** Search the session's game and add a card with one press (also where the scan doesn't read the game yet). */
+function SearchAdd({ game, onAdd }: { game: string; onAdd: (card: CardSummary, foil: boolean) => Promise<void> }) {
+  const { b } = useBusinessStrings()
+  const { lang } = useLang()
+  const [text, setText] = useState('')
+  const [foil, setFoil] = useState(false)
+  const [results, setResults] = useState<CardSummary[] | null>(null)
+
+  useEffect(() => {
+    const q = text.trim()
+    if (q.length < 2) {
+      setResults(null)
+      return
+    }
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      searchCards(q, lang, 24, controller.signal, game)
+        .then((answer) => setResults(answer.results))
+        .catch(() => {})
+    }, 300)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [text, lang, game])
+
+  return (
+    <section className="panel biz-card biz-search-add" aria-labelledby="biz-search-add-title">
+      <h2 id="biz-search-add-title">{b.searchAddTitle}</h2>
+      {!SCANNABLE.includes(game) && <p className="small">{b.scanSoon}</p>}
+      <div className="biz-actions">
+        <input type="search" className="grow" value={text} placeholder={b.searchAddHint} aria-label={b.searchAddTitle} onChange={(event) => setText(event.target.value)} />
+        {game === 'magic' && (
+          <label className="small">
+            <input type="checkbox" checked={foil} onChange={(event) => setFoil(event.target.checked)} /> {b.searchAddFoil}
+          </label>
+        )}
+      </div>
+      {results && (
+        <ul className="biz-search-results">
+          {results.map((card) => (
+            <li key={card.card_id}>
+              <button type="button" onClick={() => void onAdd(card, foil)}>
+                {card.image_url && <img src={card.image_url} alt="" width={56} loading="lazy" />}
+                <span>
+                  <strong>{card.name}</strong>
+                  <span className="small">
+                    {card.set_name} · {card.set_code ? `${card.set_code} ` : ''}
+                    {card.local_number}
+                    {card.price_eur != null ? ` · ${euro(card.price_eur)}` : ''}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
 
 type Loaded = BizSession & { items: BizItem[]; price_rule: PriceRule; prices_date: string | null }
 
@@ -81,7 +146,7 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
               <p className="muted">{b.lines(session.lines, session.cards)}</p>
             </div>
             <div className="biz-actions">
-              {!closed && (
+              {!closed && SCANNABLE.includes(session.game) && (
                 <a className="primary" href={`${paths.quick}?session=${session.id}`}>
                   {b.scanIntoSession}
                 </a>
@@ -110,6 +175,18 @@ export function BusinessSessionPage({ sessionId }: { sessionId: string }) {
               )}
             </div>
           </header>
+
+          {!closed && (
+            <SearchAdd
+              game={session.game}
+              onAdd={(card, foil) =>
+                act(async () => {
+                  await addItems(session.id, [{ card_id: card.card_id, quantity: 1, variant: foil ? 'foil' : 'normal' }])
+                  setNotice(b.searchAdded(card.name))
+                })
+              }
+            />
+          )}
 
           <section className="panel biz-card biz-export" aria-labelledby="biz-export-title">
             <h2 id="biz-export-title">{b.export}</h2>

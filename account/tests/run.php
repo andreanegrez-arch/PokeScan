@@ -1712,6 +1712,7 @@ test('wishlist: cards of the catalogue, a price ceiling, no doubles, removable',
     $byId = array_column($list, null, 'card_id');
     eq([99.0, 'Charizard ex', 'https://img.test/tpr-3/low.webp'], [$byId['tpr-3']['max_price'], $byId['tpr-3']['name'], $byId['tpr-3']['image_url']], 'price updated, card shown');
     fails(404, fn () => wishlist_put($u, 'nope', null), 'unknown card');
+    eq(['https://img.test/x/low.webp', 'https://cards.scryfall.io/normal/front/a.jpg?1'], [profile_image('https://img.test/x'), profile_image('https://cards.scryfall.io/normal/front/a.jpg?1')], 'TCGdex sized, other games as stored');
     fails(422, fn () => wishlist_put($u, 'tpr-2', -3), 'no negative price');
     db()->exec("DELETE FROM acct_users WHERE id = '$u'");
 });

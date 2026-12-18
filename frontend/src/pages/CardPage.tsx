@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   ApiError,
+  CARDMARKET_GAME,
   getCard,
   type CardDetail,
   type CardPrices,
@@ -82,7 +83,8 @@ export function CardPage({
           </p>
         </header>
         <Facts card={card} />
-        <Prices prices={card.prices} />
+        <Prices prices={card.prices} foil={card.game === 'magic'} />
+        {card.game && t.sourceCredit[card.game] && <p className="fine-print card-source">{t.sourceCredit[card.game]}</p>}
         <CardmarketLink card={card} />
         {condition && <ConditionPanel condition={condition} />}
         {work ? (
@@ -100,7 +102,7 @@ export function CardPage({
       {priced.length > 0 && (
         <section className="panel chart-panel" aria-labelledby="history-title">
           <h2 id="history-title">{t.history}</h2>
-          <PriceChart key={card.card_id} cardId={card.card_id} variants={priced} />
+          <PriceChart key={card.card_id} cardId={card.card_id} variants={priced} foil={card.game === 'magic'} />
         </section>
       )}
     </article>
@@ -157,7 +159,8 @@ function Facts({ card }: { card: CardDetail }) {
   )
 }
 
-function Prices({ prices }: { prices: CardPrices | null }) {
+/** `foil`: games whose second price is the foil one (Magic), not the reverse holo. */
+function Prices({ prices, foil = false }: { prices: CardPrices | null; foil?: boolean }) {
   const { t } = useLang()
   return (
     <section className="panel" aria-labelledby="prices-title">
@@ -169,7 +172,7 @@ function Prices({ prices }: { prices: CardPrices | null }) {
       {prices &&
         VARIANTS.map((variant) => {
           const values = prices[variant]
-          return values && <VariantRow key={variant} name={t.variants[variant]} values={values} />
+          return values && <VariantRow key={variant} name={variant === 'reverse' && foil ? t.foil : t.variants[variant]} values={values} />
         })}
       {prices && prices.shared_with.length > 0 && (
         <div className="warning" role="note">
@@ -192,7 +195,7 @@ function Prices({ prices }: { prices: CardPrices | null }) {
  * product. Without a product id it falls back to a search by name.
  */
 function cardmarketUrl(card: CardDetail, lang: string): string {
-  const base = `https://www.cardmarket.com/${lang}/Pokemon/Products`
+  const base = `https://www.cardmarket.com/${lang}/${CARDMARKET_GAME[card.game ?? 'pokemon'] ?? 'Pokemon'}/Products`
   if (card.cardmarket_id != null) return `${base}?idProduct=${card.cardmarket_id}`
   return `${base}/Search?searchString=${encodeURIComponent(card.name)}`
 }

@@ -65,9 +65,18 @@ export async function scanCard(
   return response.json()
 }
 
-/** Cards by name, or by the code printed on them ("SVI 025/198", "25/102"). */
-export function searchCards(q: string, lang: Lang, limit = 30, signal?: AbortSignal) {
-  return get<SearchResult>('/cards/search', { q, lang, limit }, signal)
+/** Cards by name, or by the code printed on them ("SVI 025/198", "25/102"); `game`: another game's cards ("DMU 123"). */
+export function searchCards(q: string, lang: Lang, limit = 30, signal?: AbortSignal, game = 'pokemon') {
+  return get<SearchResult>('/cards/search', game === 'pokemon' ? { q, lang, limit } : { q, lang, limit, game }, signal)
+}
+
+/** The Cardmarket section of each game, in its page addresses. */
+export const CARDMARKET_GAME: Record<string, string> = {
+  pokemon: 'Pokemon',
+  magic: 'Magic',
+  yugioh: 'YuGiOh',
+  onepiece: 'OnePiece',
+  dragonball: 'DragonBallSuper',
 }
 
 export function getCard(cardId: string, lang: Lang, signal?: AbortSignal) {

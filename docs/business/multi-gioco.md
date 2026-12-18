@@ -18,7 +18,7 @@ Ogni gioco è un modulo in `backend/app/games/` che descrive un oggetto `Game` (
 | Gioco | Stato | Catalogo | Prezzi Cardmarket | Codice stampato |
 |---|---|---|---|---|
 | Pokémon | live | TCGdex | id 6 ✅ | `SVI 025/198`, in basso a sinistra |
-| Magic: The Gathering | ready | Scryfall (bulk data, con `cardmarket_id`) | id 1 ✅ | `0123/280 R` + `DMU • EN`, in basso a sinistra |
+| Magic: The Gathering | live (18/12/2026: ricerca, pagina carta, prezzi e storico, sessioni Business con aggiunta da ricerca; scansione in arrivo) | Scryfall (bulk data JSON Lines, con `cardmarket_id`; esclusi i solo digitali) | id 1 ✅ | `0123/280 R` + `DMU • EN`, in basso a sinistra |
 | Yu-Gi-Oh! | ready | YGOPRODeck API v7 (anche nomi italiani) | id 3 ✅ (idProduct unito per nome: solo nomi unici) | `LOB-EN001`, sotto l'illustrazione |
 | One Piece | planned | da scegliere | id 18 da verificare | `OP01-001`, in basso a destra |
 | Dragon Ball Super Fusion World | planned | da scegliere | id da trovare | `FB01-001`, in basso a destra |
@@ -36,7 +36,7 @@ Ogni gioco è un modulo in `backend/app/games/` che descrive un oggetto `Game` (
 ## Attivare un gioco "ready" (es. Magic): checklist
 1. `--dry-run` di catalogo e prezzi: controllare numeri e campioni.
 2. Import vero del catalogo; prezzi una volta, poi nel cron come Pokémon (stessi orari).
-3. API: aggiungere il parametro `game` a `/cards/search` e `/cards/{id}` (oggi fisso a Pokémon) e leggere i prezzi da `game_prices` per gli altri giochi.
+3. API: `/cards/search?game=` (solo giochi `live`), `/cards/{id}` e `/cards/{id}/prices` leggono da soli il gioco della carta e i prezzi da `game_prices` (fatto il 18/12/2026).
 4. Scansione: leggere il codice nella zona `code_location` del gioco e cercarlo con `parse_code`; per Magic senza numero (carte prima del 2015) servono le impronte delle illustrazioni, come per i vecchi set Pokémon.
 5. Immagini: Scryfall chiede credito e immagini non modificate; YGOPRODeck chiede di scaricarle sul nostro server (mai collegate dal loro).
 6. Interfaccia: il gioco diventa selezionabile nelle sessioni Business (oggi i non-live sono "in arrivo").

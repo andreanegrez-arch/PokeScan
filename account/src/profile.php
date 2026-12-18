@@ -232,13 +232,25 @@ function profile_card(string $cardId, string $lang = 'it'): ?array
     return [
         'card_id' => $card['card_id'],
         'name' => $card['name'],
-        // TCGdex keeps the address without the size: the small picture, and the English one when the other is missing.
-        'image_url' => $card['image_url'] === null ? null : $card['image_url'] . '/low.webp',
-        'image_fallback_url' => $card['image_en'] === null || $card['image_en'] === $card['image_url'] ? null : $card['image_en'] . '/low.webp',
+        // The small picture, and the English one when the other is missing.
+        'image_url' => profile_image($card['image_url']),
+        'image_fallback_url' => $card['image_en'] === null || $card['image_en'] === $card['image_url'] ? null : profile_image($card['image_en']),
         'set_name' => $card['set_name'],
         'number' => $card['local_number'] . ($card['official_count'] ? '/' . $card['official_count'] : ''),
         'type' => $types[0] ?? null,
     ];
+}
+
+/**
+ * TCGdex keeps the address without the size (add '/low.webp'); the other
+ * games keep the whole file (Scryfall's "normal" size, already small enough).
+ */
+function profile_image(?string $url): ?string
+{
+    if ($url === null || $url === '') {
+        return null;
+    }
+    return preg_match('~\.(jpe?g|png|webp)(\?|$)~i', $url) ? $url : $url . '/low.webp';
 }
 
 /** A PostgreSQL text array as PHP ('{Fire,Water}' -> ['Fire', 'Water']). */

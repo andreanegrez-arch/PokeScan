@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app import catalog
 from app.db import DbConnection
+from app.games import GAMES
 from app.schemas import CardDetail, Lang, PriceHistory, SearchResult, Variant
 
 router = APIRouter(prefix="/cards", tags=["cards"])
@@ -20,6 +21,7 @@ def search_cards(
     ),
     lang: Lang = "it",
     limit: int = Query(default=20, ge=1, le=100),
+    game: str = Query(default="pokemon", description="The game to search in (a live one, see GET /games)"),
 ) -> SearchResult:
     """Manual search, the fallback when a scan can't read the code.
 
@@ -27,9 +29,11 @@ def search_cards(
     (leading zeros don't matter). Several cards may share a number and set
     size: all of them are returned, newest set first. When the query is not
     a code, or no card has that code, it is searched as a name, in Italian
-    and English.
+    and English. Other games read their own code (app/games).
     """
-    return catalog.search(conn, q, lang, limit)
+    if game not in GAMES or GAMES[game].status != "live":
+        raise HTTPException(status_code=422, detail="Unknown game, or not available yet")
+    return catalog.search(conn, q, lang, limit, game)
 
 
 @router.get("/{card_id}", response_model=CardDetail, responses=NOT_FOUND)

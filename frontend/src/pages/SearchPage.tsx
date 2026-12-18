@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { searchCards } from '../api/client'
+import { fetchGames, type GameInfo } from '../business'
 import { CardTile } from '../components/CardTile'
 import { errorMessage } from '../format'
 import { useLang } from '../i18n'
@@ -10,8 +11,12 @@ const DEBOUNCE_MS = 300
 const LIMIT = 60
 
 /** Search by name or printed code. The query lives in the URL, so results can be shared. */
-export function SearchPage({ query }: { query: string }) {
+export function SearchPage({ query, game = 'pokemon' }: { query: string; game?: string }) {
   const { lang, t } = useLang()
+  const [games, setGames] = useState<GameInfo[]>([])
+  useEffect(() => {
+    void fetchGames().then((all) => setGames(all.filter((g) => g.status === 'live')))
+  }, [])
   const [text, setText] = useState(query)
   const [followed, setFollowed] = useState(query)
   useTitle(query.trim() || t.searchTitle)
@@ -25,36 +30,51 @@ export function SearchPage({ query }: { query: string }) {
   // Typing updates the URL once the user pauses.
   useEffect(() => {
     if (text === query) return
-    const timer = setTimeout(() => navigate(paths.search(text), { replace: true }), DEBOUNCE_MS)
+    const timer = setTimeout(() => navigate(paths.search(text, game), { replace: true }), DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [text, query])
+  }, [text, query, game])
 
   const q = query.trim()
-  const { data, error, loading } = useApi(q.length >= 2 ? `${lang}|${q}` : null, (signal) =>
-    searchCards(q, lang, LIMIT, signal),
+  const { data, error, loading } = useApi(q.length >= 2 ? `${lang}|${game}|${q}` : null, (signal) =>
+    searchCards(q, lang, LIMIT, signal, game),
   )
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    navigate(paths.search(text), { replace: true })
+    navigate(paths.search(text, game), { replace: true })
   }
 
   return (
     <section className="page">
       <h1>{t.searchTitle}</h1>
       <form role="search" className="search-form" onSubmit={handleSubmit}>
+        {games.length > 1 && (
+          <div className="search-games" role="group" aria-label={t.searchGame}>
+            {games.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className="search-game"
+                aria-pressed={g.id === game}
+                onClick={() => navigate(paths.search(text, g.id), { replace: true })}
+              >
+                {g.name}
+              </button>
+            ))}
+          </div>
+        )}
         <label htmlFor="search-input">{t.searchLabel}</label>
         <input
           id="search-input"
           type="search"
           value={text}
-          placeholder={t.searchPlaceholder}
+          placeholder={t.searchPlaceholderGame[game] ?? t.searchPlaceholder}
           autoComplete="off"
           spellCheck={false}
           autoFocus
           onChange={(event) => setText(event.target.value)}
         />
-        <p className="fine-print">{t.searchHint}</p>
+        <p className="fine-print">{t.searchHintGame[game] ?? t.searchHint}</p>
       </form>
 
       {q.length >= 2 && (

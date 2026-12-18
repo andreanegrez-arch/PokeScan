@@ -147,6 +147,12 @@ export interface components {
              */
             card_id: string;
             /**
+             * Game
+             * @description The card's game (see GET /games)
+             * @default pokemon
+             */
+            game?: string;
+            /**
              * Name
              * @description In the requested language when available, else English
              */
@@ -250,6 +256,12 @@ export interface components {
              * @example swsh3-136
              */
             card_id: string;
+            /**
+             * Game
+             * @description The card's game (see GET /games)
+             * @default pokemon
+             */
+            game?: string;
             /**
              * Name
              * @description In the requested language when available, else English

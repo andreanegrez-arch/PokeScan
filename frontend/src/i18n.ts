@@ -123,6 +123,15 @@ const it = {
   searchLabel: 'Nome o codice della carta',
   searchPlaceholder: 'Pikachu, oppure SVI 025/198',
   searchHint: 'Per nome, oppure con il codice stampato in basso sulla carta.',
+  searchGame: 'Gioco',
+  searchPlaceholderGame: { magic: 'Llanowar Elves, oppure DMU 123' } as Record<string, string>,
+  searchHintGame: {
+    magic: 'Per nome, anche in italiano, oppure con la sigla del set e il numero stampati in basso a sinistra.',
+  } as Record<string, string>,
+  foil: 'Foil',
+  sourceCredit: {
+    magic: 'Dati e immagine della carta: Scryfall. Immagine non modificata, come chiede Scryfall.',
+  } as Record<string, string>,
   searchedAsCode: (code: string) => `Cercato come codice: ${code}`,
   results: (count: number) => (count === 1 ? '1 carta' : `${count} carte`),
   noResults: 'Nessuna carta trovata.',
@@ -513,6 +522,15 @@ const en: Strings = {
   searchLabel: 'Card name or code',
   searchPlaceholder: 'Pikachu, or SVI 025/198',
   searchHint: 'By name, or with the code printed at the bottom of the card.',
+  searchGame: 'Game',
+  searchPlaceholderGame: { magic: 'Llanowar Elves, or DMU 123' },
+  searchHintGame: {
+    magic: 'By name, Italian names too, or with the set code and number printed at the bottom left.',
+  },
+  foil: 'Foil',
+  sourceCredit: {
+    magic: 'Card data and image: Scryfall. Image unaltered, as Scryfall asks.',
+  },
   searchedAsCode: (code: string) => `Searched as a code: ${code}`,
   results: (count: number) => (count === 1 ? '1 card' : `${count} cards`),
   noResults: 'No cards found.',

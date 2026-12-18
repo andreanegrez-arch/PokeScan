@@ -4,12 +4,14 @@ Names, set names and images are given in the requested language, falling back
 to English (and to Italian for the few cards TCGdex has only in Italian).
 """
 
+import re
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
 
 from app.codes import code_variants, parse_code, total_count
+from app.games import GAMES
 from app.schemas import (
     CardDetail,
     CardPrices,
@@ -25,6 +27,9 @@ from app.schemas import (
 # TCGdex stores image base URLs; these suffixes pick the file.
 SMALL_IMAGE = "/low.webp"
 LARGE_IMAGE = "/high.webp"
+# Other games store the whole address of a file (Scryfall: its "normal" size).
+WHOLE_FILE = re.compile(r"\.(jpe?g|png|webp)(\?|$)", re.IGNORECASE)
+SCRYFALL_SIZES = {SMALL_IMAGE: "/normal/", LARGE_IMAGE: "/large/"}
 
 # Printed numbers and TCGdex numbers differ in zero padding ('025' vs '25',
 # 'TG05' vs 'TG5' in some sets): compare them without leading zeros.
@@ -55,14 +60,24 @@ LEFT JOIN LATERAL (
       AND t.image_url IS DISTINCT FROM image.image_url
 ) fallback ON true
 -- Latest stored prices; only the changes are stored, so they are still valid.
+-- Pokémon reads its own table; the other games theirs, by game (app/games).
 LEFT JOIN LATERAL (
-    SELECT * FROM cardmarket_prices p WHERE p.id_product = c.cardmarket_id
-    ORDER BY p.snapshot_date DESC LIMIT 1
+    (SELECT p.listed, p.trend, p.low, p.avg7, p.avg30,
+            p.trend_holo, p.low_holo, p.avg7_holo, p.avg30_holo
+     FROM cardmarket_prices p
+     WHERE c.game = 'pokemon' AND p.id_product = c.cardmarket_id
+     ORDER BY p.snapshot_date DESC LIMIT 1)
+    UNION ALL
+    (SELECT g.listed, g.trend, g.low, g.avg7, g.avg30,
+            g.trend_holo, g.low_holo, g.avg7_holo, g.avg30_holo
+     FROM game_prices g
+     WHERE c.game <> 'pokemon' AND g.game = c.game AND g.id_product = c.cardmarket_id
+     ORDER BY g.snapshot_date DESC LIMIT 1)
 ) price ON true
 """
 
 CARD_DISPLAY_COLUMNS = """
-    c.card_id, card_name.name, set_name.name AS set_name, s.abbreviation AS set_code,
+    c.card_id, c.game, card_name.name, set_name.name AS set_name, s.abbreviation AS set_code,
     c.local_number, s.official_count AS set_total, image.image_url,
     fallback.image_url AS image_fallback_url
 """
@@ -92,7 +107,7 @@ WHERE {NUMBER_WITHOUT_ZEROS.format("c.local_number")}
       = {NUMBER_WITHOUT_ZEROS.format("%(number)s::text")}
   AND (%(set_code)s::text IS NULL OR upper(s.abbreviation) = %(set_code)s::text)
   AND (%(total)s::int IS NULL OR s.official_count = %(total)s::int)
-  AND c.game = 'pokemon'  -- other games: Cardoscope Business, see app/games
+  AND c.game = 'pokemon'  -- the other games: FIND_BY_GAME_CODE
   AND (s.region = 'intl' OR NOT %(intl_only)s)
 ORDER BY rank
 LIMIT %(limit)s
@@ -116,7 +131,7 @@ FROM (
 ) m
 JOIN cards c ON c.card_id = m.card_id
 JOIN sets s ON s.set_id = c.set_id
-WHERE c.game = 'pokemon'
+WHERE c.game = %(game)s
 ORDER BY rank
 LIMIT %(limit)s
 """
@@ -129,7 +144,9 @@ SELECT {CARD_DISPLAY_COLUMNS},
        price.trend::float8, price.low::float8, price.avg7::float8, price.avg30::float8,
        price.trend_holo::float8, price.low_holo::float8,
        price.avg7_holo::float8, price.avg30_holo::float8,
-       (SELECT max(snapshot_date) FROM price_guide_runs) AS updated_at,
+       CASE WHEN c.game = 'pokemon' THEN (SELECT max(snapshot_date) FROM price_guide_runs)
+            ELSE (SELECT max(snapshot_date) FROM game_price_runs r WHERE r.game = c.game)
+       END AS updated_at,
        ARRAY(
            SELECT other.card_id FROM cards other
            WHERE other.cardmarket_id = c.cardmarket_id AND other.card_id <> c.card_id
@@ -153,13 +170,59 @@ ORDER BY day
 """
 PRICE_COLUMNS: dict[Variant, str] = {"normal": "trend", "reverse": "trend_holo"}
 
+# The same for another game: its own prices and saved days (game_prices keeps
+# only the changes; each saved day reads the version valid on it).
+GAME_PRICE_HISTORY = """
+WITH versions AS (
+    SELECT g.snapshot_date, g.listed, g.{column} AS value,
+           LEAD(g.snapshot_date) OVER (ORDER BY g.snapshot_date) AS valid_until
+    FROM game_prices g
+    WHERE g.game = %(game)s AND g.id_product = %(id_product)s
+)
+SELECT r.snapshot_date AS date, v.value::float8 AS price
+FROM versions v
+JOIN game_price_runs r
+  ON r.game = %(game)s
+ AND r.snapshot_date >= v.snapshot_date
+ AND (v.valid_until IS NULL OR r.snapshot_date < v.valid_until)
+WHERE v.listed AND v.value IS NOT NULL
+  AND r.snapshot_date > (SELECT max(snapshot_date) FROM game_price_runs WHERE game = %(game)s) - %(days)s::int
+ORDER BY r.snapshot_date
+"""
+
+# A code of another game: the set's printed code and the number (leading
+# zeros don't matter), or the whole code printed as one token ('LOB-EN001').
+FIND_BY_GAME_CODE = f"""
+SELECT c.card_id,
+       row_number() OVER (ORDER BY s.release_date DESC NULLS LAST, c.card_id) AS rank
+FROM cards c
+JOIN sets s ON s.set_id = c.set_id
+WHERE c.game = %(game)s
+  AND (
+      (upper(c.printed_code) = %(raw)s)
+      OR ({NUMBER_WITHOUT_ZEROS.format("c.local_number")} = {NUMBER_WITHOUT_ZEROS.format("%(number)s::text")}
+          AND (%(set_code)s::text IS NULL OR upper(s.abbreviation) = %(set_code)s::text)
+          AND (%(total)s::int IS NULL OR s.official_count IS NULL OR s.official_count = %(total)s::int))
+  )
+ORDER BY rank
+LIMIT %(limit)s
+"""
+
 
 def _escape_like(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _image(base_url: str | None, size: str) -> str | None:
-    return base_url + size if base_url else None
+    """TCGdex: the base address plus the size. Other games: the stored file,
+    in the size asked when the source has it in its address (Scryfall)."""
+    if not base_url:
+        return None
+    if WHOLE_FILE.search(base_url):
+        if "cards.scryfall.io/normal/" in base_url:
+            return base_url.replace("/normal/", SCRYFALL_SIZES[size], 1)
+        return base_url
+    return base_url + size
 
 
 def _images(row: dict[str, Any], size: str) -> dict[str, str | None]:
@@ -207,10 +270,11 @@ def summaries_of(conn: psycopg.Connection, card_ids: list[str], lang: Lang) -> l
 
 
 def search_by_name(
-    conn: psycopg.Connection, text: str, lang: Lang, limit: int
+    conn: psycopg.Connection, text: str, lang: Lang, limit: int, game: str = "pokemon"
 ) -> list[CardSummary]:
     escaped = _escape_like(text.strip())
     params = {
+        "game": game,
         "text": text.strip(),
         "starts_with": f"{escaped}%",
         "contains": f"%{escaped}%",
@@ -220,8 +284,29 @@ def search_by_name(
     return _summaries(conn, FIND_BY_NAME, params)
 
 
-def search(conn: psycopg.Connection, query: str, lang: Lang, limit: int) -> SearchResult:
+def search_game_code(
+    conn: psycopg.Connection, query: str, game: str, lang: Lang, limit: int
+) -> list[CardSummary]:
+    """Cards of another game whose printed code the query is (see app/games)."""
+    code = GAMES[game].parse_code(query)
+    if code is None:
+        return []
+    raw = "".join(query.upper().split())
+    params = {
+        "game": game, "raw": raw, "number": code.number, "set_code": code.set_code,
+        "total": int(code.total) if code.total and code.total.isdigit() else None,
+        "lang": lang, "limit": limit,
+    }
+    return _summaries(conn, FIND_BY_GAME_CODE, params)
+
+
+def search(
+    conn: psycopg.Connection, query: str, lang: Lang, limit: int, game: str = "pokemon"
+) -> SearchResult:
     """Search by card code when the query is one, else (or if nothing matches) by name."""
+    if game != "pokemon":
+        results = search_game_code(conn, query, game, lang, limit)
+        return SearchResult(code=None, results=results or search_by_name(conn, query, lang, limit, game))
     code = parse_code(query)
     if code is not None:
         results = search_by_code(conn, code, lang, limit)
@@ -278,13 +363,14 @@ def price_history(
 ) -> list[PricePoint] | None:
     """Daily trend prices of the last `days` saved days; None if the card doesn't exist."""
     card = conn.execute(
-        "SELECT cardmarket_id FROM cards WHERE card_id = %s", (card_id,)
+        "SELECT cardmarket_id, game FROM cards WHERE card_id = %s", (card_id,)
     ).fetchone()
     if card is None:
         return None
     if card[0] is None:
         return []
-    query = PRICE_HISTORY.format(column=PRICE_COLUMNS[variant])
+    template = PRICE_HISTORY if card[1] == "pokemon" else GAME_PRICE_HISTORY
+    query = template.format(column=PRICE_COLUMNS[variant])
     with conn.cursor(row_factory=dict_row) as cur:
-        rows = cur.execute(query, {"id_product": card[0], "days": days}).fetchall()
+        rows = cur.execute(query, {"id_product": card[0], "days": days, "game": card[1]}).fetchall()
     return [PricePoint(**row) for row in rows]

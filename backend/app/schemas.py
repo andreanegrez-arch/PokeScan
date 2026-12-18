@@ -24,7 +24,8 @@ Condition = Literal[
 
 
 class CardBase(BaseModel):
-    card_id: str = Field(description="TCGdex card id", examples=["swsh3-136"])
+    card_id: str = Field(description="TCGdex card id; other games prefixed ('magic:dmu-123')", examples=["swsh3-136"])
+    game: str = Field(default="pokemon", description="The card's game (see GET /games)", examples=["pokemon"])
     name: str = Field(description="In the requested language when available, else English")
     set_name: str
     set_code: str | None = Field(

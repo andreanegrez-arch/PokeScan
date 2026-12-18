@@ -2,7 +2,7 @@
 // search engines can read and people can share:
 //   /                  scan
 //   /quick-scan        many cards in a row with the camera
-//   /search?q=pika     search
+//   /search?q=pika     search (&game=magic: another game's cards)
 //   /card/sv01-025     card details
 //   /collection        the user's collection
 //   /tesori            the same, for a shop's owner: the treasure room, apart from the shop
@@ -21,7 +21,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 export type Route =
   | { page: 'scan' }
   | { page: 'quick' }
-  | { page: 'search'; q: string }
+  | { page: 'search'; q: string; game: string }
   | { page: 'card'; id: string }
   | { page: 'collection' }
   | { page: 'treasury' }
@@ -45,7 +45,12 @@ export type Route =
 export const paths = {
   scan: '/',
   quick: '/quick-scan',
-  search: (q = '') => (q ? `/search?${new URLSearchParams({ q })}` : '/search'),
+  search: (q = '', game = 'pokemon') => {
+    const params = new URLSearchParams(q ? { q } : {})
+    if (game !== 'pokemon') params.set('game', game)
+    const query = params.toString()
+    return query ? `/search?${query}` : '/search'
+  },
   card: (id: string) => `/card/${encodeURIComponent(id)}`,
   collection: '/collection',
   treasury: '/tesori',
@@ -82,7 +87,8 @@ export function parseRoute(location: string): Route {
   const parts = path.split('/').filter(Boolean)
   if (parts.length === 0) return { page: 'scan' }
   if (parts[0] === 'search' && parts.length === 1) {
-    return { page: 'search', q: new URLSearchParams(query).get('q') ?? '' }
+    const params = new URLSearchParams(query)
+    return { page: 'search', q: params.get('q') ?? '', game: params.get('game') || 'pokemon' }
   }
   if (parts[0] === 'quick-scan' && parts.length === 1) return { page: 'quick' }
   if (parts[0] === 'collection' && parts.length === 1) return { page: 'collection' }

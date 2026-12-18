@@ -5476,3 +5476,76 @@ nav a[aria-current='page'] {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* --- Search: the game ---------------------------------------------------- */
+
+.search-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.search-game {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.search-game[aria-pressed='true'] {
+  border-color: var(--yellow);
+  background: rgb(255 203 5 / 0.16);
+  color: var(--yellow);
+}
+
+.card-source {
+  margin-top: -4px;
+}
+
+.biz-search-add input[type='search'] {
+  flex: 1 1 220px;
+}
+
+.biz-search-results {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px;
+}
+
+.biz-search-results button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.biz-search-results button:hover,
+.biz-search-results button:focus-visible {
+  border-color: var(--yellow);
+  outline: none;
+}
+
+.biz-search-results img {
+  border-radius: 4px;
+  flex: none;
+}
+
+.biz-search-results span {
+  display: flex;
+  flex-direction: column;
+}

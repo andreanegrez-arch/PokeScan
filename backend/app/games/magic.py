@@ -1,4 +1,4 @@
-"""Magic: The Gathering (ready).
+"""Magic: The Gathering (live: search, card pages and shop sessions; the scan is next).
 
 Catalog: Scryfall bulk data. Every printing has its own Scryfall id, set
 code, collector number and, for most cards, Cardmarket's idProduct
@@ -47,7 +47,7 @@ def parse_code(text: str) -> GameCode | None:
 GAME = Game(
     id="magic",
     name="Magic: The Gathering",
-    status="ready",
+    status="live",
     cardmarket_game_id=1,
     cardmarket_id_verified=True,
     catalog_source="Scryfall (bulk data)",

@@ -17,7 +17,7 @@ const DAY = 86_400_000
 const TICK_SPACING = 96 // px between date labels, at least
 const END_LABEL_WIDTH = 64 // px, about "1.234,56 €"
 
-export function PriceChart({ cardId, variants }: { cardId: string; variants: Variant[] }) {
+export function PriceChart({ cardId, variants, foil = false }: { cardId: string; variants: Variant[]; foil?: boolean }) {
   const { t } = useLang()
   const [variant, setVariant] = useState<Variant>(variants[0])
   const [days, setDays] = useState(90)
@@ -40,7 +40,7 @@ export function PriceChart({ cardId, variants }: { cardId: string; variants: Var
         {variants.length > 1 && (
           <Segmented
             label={t.variant}
-            options={variants.map((value) => ({ value, label: t.variants[value] }))}
+            options={variants.map((value) => ({ value, label: value === 'reverse' && foil ? t.foil : t.variants[value] }))}
             value={variant}
             onChange={setVariant}
           />
