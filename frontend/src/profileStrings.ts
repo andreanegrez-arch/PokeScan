@@ -1,6 +1,6 @@
 // Texts of the trainer profile, the badges and the wishlist, in Italian and English.
 import { useLang } from './i18n'
-import type { BadgeGroup, BadgeId, Interest, Playing, Sex } from './profile'
+import type { BadgeGroup, BadgeId, GameChoice, Interest, Playing, Sex } from './profile'
 
 const it = {
   nav: 'Profilo',
@@ -23,6 +23,8 @@ const it = {
   playings: { lt1: 'Meno di 1 anno', '1-3': '1–3 anni', '3-10': '3–10 anni', gt10: 'Più di 10 anni' } as Record<Playing, string>,
   interests: 'Cosa ti interessa',
   interestNames: { collezione: 'Collezionare', gioco: 'Giocare', scambi: 'Scambiare e vendere' } as Record<Interest, string>,
+  games: 'Quali giochi ti interessano',
+  gameNames: { pokemon: 'Pokémon', magic: 'Magic: The Gathering', onepiece: 'One Piece', yugioh: 'Yu-Gi-Oh!' } as Record<GameChoice, string>,
   favorite: 'Pokémon preferito',
   favoriteHint: 'Cerca la carta che lo rappresenta meglio.',
   favoriteSearch: 'Cerca per nome, per esempio Charizard',
@@ -111,6 +113,8 @@ const en: ProfileStrings = {
   playings: { lt1: 'Less than 1 year', '1-3': '1–3 years', '3-10': '3–10 years', gt10: 'Over 10 years' },
   interests: 'What you are into',
   interestNames: { collezione: 'Collecting', gioco: 'Playing', scambi: 'Trading and selling' },
+  games: 'Which games you are into',
+  gameNames: { pokemon: 'Pokémon', magic: 'Magic: The Gathering', onepiece: 'One Piece', yugioh: 'Yu-Gi-Oh!' },
   favorite: 'Favourite Pokémon',
   favoriteHint: 'Search for the card that shows it best.',
   favoriteSearch: 'Search by name, e.g. Charizard',

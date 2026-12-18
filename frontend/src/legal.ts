@@ -70,7 +70,8 @@ const privacyIt: LegalDoc = {
         [
           'obbligatori: nome o soprannome, data di nascita e provincia (o “fuori Italia”);',
           'facoltativi: sesso (anche “preferisco non dirlo”), da quanto giochi o collezioni, cosa ' +
-            'ti interessa (collezionare, giocare, scambiare), il tuo Pokémon preferito (una carta ' +
+            'ti interessa (collezionare, giocare, scambiare), quali giochi ti interessano (Pokémon, ' +
+            'Magic, One Piece, Yu-Gi-Oh!), il tuo Pokémon preferito (una carta ' +
             'del catalogo), una foto o un avatar disegnato;',
           'la wishlist: le carte che cerchi e, se lo indichi, il prezzo massimo;',
           'i badge: li calcoliamo da ciò che fai nell’app (carte in collezione, set completati, ' +
@@ -383,7 +384,8 @@ const privacyEn: LegalDoc = {
         [
           'required: name or nickname, date of birth and province (or “outside Italy”);',
           'optional: sex (including “prefer not to say”), how long you have played or collected, ' +
-            'what you are into (collecting, playing, trading), your favourite Pokémon (a card of the ' +
+            'what you are into (collecting, playing, trading), which games you are into (Pokémon, ' +
+            'Magic, One Piece, Yu-Gi-Oh!), your favourite Pokémon (a card of the ' +
             'catalogue), a photo or a drawn avatar;',
           'the wishlist: the cards you are looking for and, if you set it, the highest price;',
           'the badges: worked out from what you do in the app (cards in the collection, sets ' +

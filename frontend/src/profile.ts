@@ -9,6 +9,7 @@ import type { Avatar } from './components/TeamAvatar'
 export type Sex = 'm' | 'f' | 'x' | 'nd'
 export type Playing = 'lt1' | '1-3' | '3-10' | 'gt10'
 export type Interest = 'collezione' | 'gioco' | 'scambi'
+export type GameChoice = 'pokemon' | 'magic' | 'onepiece' | 'yugioh'
 
 export type ProfileCard = {
   card_id: string
@@ -29,6 +30,7 @@ export type Profile = {
   sex: Sex | null
   playing_since: Playing | null
   interests: Interest[]
+  games: GameChoice[]
   fav_card: ProfileCard | null
   drawn: Avatar | null
   photo: string | null
@@ -74,6 +76,7 @@ export type ProfileInput = {
   sex: Sex | null
   playing_since: Playing | null
   interests: Interest[]
+  games: GameChoice[]
   fav_card_id: string | null
   drawn?: Avatar
 }

@@ -39,6 +39,8 @@ const PROFILE_PROVINCES = [
 const PROFILE_SEX = ['m', 'f', 'x', 'nd'];
 const PROFILE_PLAYING = ['lt1', '1-3', '3-10', 'gt10'];
 const PROFILE_INTERESTS = ['collezione', 'gioco', 'scambi'];
+/** The games someone is into (any of them, in this order). */
+const PROFILE_GAMES = ['pokemon', 'magic', 'onepiece', 'yugioh'];
 /** The drawn avatar's pieces: the same as the Team's (biz/team.php, components/TeamAvatar.tsx). */
 const PROFILE_DRAWN = BX_TEAM_AVATAR;
 
@@ -53,6 +55,7 @@ function profile_migrate(PDO $db): void
         sex            TEXT,
         playing_since  TEXT,
         interests      TEXT   NOT NULL DEFAULT '[]',
+        games          TEXT   NOT NULL DEFAULT '[]',
         fav_card_id    TEXT,
         drawn          TEXT,
         badges_best    TEXT   NOT NULL DEFAULT '{}',
@@ -60,6 +63,7 @@ function profile_migrate(PDO $db): void
         updated_at     BIGINT NOT NULL
     )
     SQL);
+    $db->exec("ALTER TABLE acct_profiles ADD COLUMN IF NOT EXISTS games TEXT NOT NULL DEFAULT '[]'");
     $db->exec(<<<SQL
     CREATE TABLE IF NOT EXISTS acct_avatars (
         user_id     TEXT PRIMARY KEY REFERENCES acct_users (id) ON DELETE CASCADE,
@@ -136,6 +140,11 @@ function profile_input(array $body, ?string $today = null): array
         throw new HttpError(422, 'Interessi non validi.', ['field' => 'interests']);
     }
     $interests = array_values(array_intersect(PROFILE_INTERESTS, $interests));  // fixed order, no repeats
+    $games = $body['games'] ?? [];
+    if (!is_array($games) || array_diff($games, PROFILE_GAMES) !== []) {
+        throw new HttpError(422, 'Giochi non validi.', ['field' => 'games']);
+    }
+    $games = array_values(array_intersect(PROFILE_GAMES, $games));
 
     $fav = $body['fav_card_id'] ?? null;
     if ($fav !== null && $fav !== '') {
@@ -151,7 +160,7 @@ function profile_input(array $body, ?string $today = null): array
         $drawn = profile_drawn($body['drawn']);
     }
     return ['nickname' => $nickname, 'birth_date' => $birth, 'province' => $province, 'sex' => $sex,
-        'playing_since' => $playing, 'interests' => $interests, 'fav_card_id' => $fav, 'drawn' => $drawn];
+        'playing_since' => $playing, 'interests' => $interests, 'games' => $games, 'fav_card_id' => $fav, 'drawn' => $drawn];
 }
 
 /** An optional choice among fixed values: null when not given. */
@@ -203,6 +212,7 @@ function profile_out(string $userId, string $lang = 'it'): ?array
         'sex' => $p['sex'],
         'playing_since' => $p['playing_since'],
         'interests' => json_decode($p['interests'], true) ?: [],
+        'games' => json_decode($p['games'] ?? '[]', true) ?: [],
         'fav_card' => $fav,
         'drawn' => $p['drawn'] === null ? null : json_decode($p['drawn'], true),
         'photo' => $avatar === null ? null : '/account/profile/avatar?v=' . (int) $avatar['updated_at'],
@@ -289,14 +299,14 @@ function profile_save(array $user, array $body): array
     $existing = row('SELECT drawn FROM acct_profiles WHERE user_id = ?', [$user['id']]);
     $drawn = $in['drawn'] ?? ($existing === null ? null : json_decode((string) $existing['drawn'], true));
     run(
-        'INSERT INTO acct_profiles (user_id, nickname, birth_date, province, sex, playing_since, interests, fav_card_id, drawn, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        'INSERT INTO acct_profiles (user_id, nickname, birth_date, province, sex, playing_since, interests, games, fav_card_id, drawn, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (user_id) DO UPDATE SET nickname = excluded.nickname, birth_date = excluded.birth_date,
              province = excluded.province, sex = excluded.sex, playing_since = excluded.playing_since,
-             interests = excluded.interests, fav_card_id = excluded.fav_card_id, drawn = excluded.drawn,
+             interests = excluded.interests, games = excluded.games, fav_card_id = excluded.fav_card_id, drawn = excluded.drawn,
              updated_at = excluded.updated_at',
         [$user['id'], $in['nickname'], $in['birth_date'], $in['province'], $in['sex'], $in['playing_since'],
-            json_encode($in['interests']), $in['fav_card_id'], $drawn === null ? null : json_encode($drawn), $now, $now],
+            json_encode($in['interests']), json_encode($in['games']), $in['fav_card_id'], $drawn === null ? null : json_encode($drawn), $now, $now],
     );
     return $in;
 }

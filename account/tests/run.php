@@ -1642,6 +1642,8 @@ test('profile: name, birth date and province required; from 14 years; the rest o
     eq('nd', profile_input(['sex' => 'nd'] + $base, '2026-12-17')['sex'], 'prefer not to say');
     eq(['collezione', 'scambi'], profile_input(['interests' => ['scambi', 'collezione', 'scambi']] + $base, '2026-12-17')['interests'], 'interests: fixed order, once');
     fails(422, fn () => profile_input(['interests' => ['ballo']] + $base, '2026-12-17'), 'unknown interest');
+    eq(['pokemon', 'magic', 'yugioh'], profile_input(['games' => ['yugioh', 'pokemon', 'magic', 'pokemon']] + $base, '2026-12-17')['games'], 'games: several, fixed order, once');
+    eq('games', fails(422, fn () => profile_input(['games' => ['scacchi']] + $base, '2026-12-17'))->extra['field'], 'unknown game');
     fails(422, fn () => profile_input(['fav_card_id' => 'nope'] + $base, '2026-12-17'), 'favourite must exist');
     eq('tpr-3', profile_input(['fav_card_id' => 'tpr-3'] + $base, '2026-12-17')['fav_card_id'], 'favourite card');
     eq('fav_card_id', fails(422, fn () => profile_input(['fav_card_id' => 'magic:tpr-1'] + $base, '2026-12-17'))->extra['field'], 'the favourite Pokémon is never a Magic card');
@@ -1652,7 +1654,8 @@ test('profile: saved, shown in /me, the age band and the adult flag instead of t
     $u = profile_user('prof');
     $user = row('SELECT * FROM acct_users WHERE id = ?', [$u]);
     eq(['profile' => null], profile_state($user), 'not filled in: the app asks');
-    profile_save($user, ['nickname' => 'Misty', 'birth_date' => '2010-01-10', 'province' => 'GE', 'sex' => 'f', 'fav_card_id' => 'tpr-4', 'playing_since' => '3-10', 'interests' => ['gioco']]);
+    profile_save($user, ['nickname' => 'Misty', 'birth_date' => '2010-01-10', 'province' => 'GE', 'sex' => 'f', 'fav_card_id' => 'tpr-4', 'playing_since' => '3-10', 'interests' => ['gioco'], 'games' => ['pokemon', 'onepiece']]);
+    eq(['pokemon', 'onepiece'], profile_out($u)['games'], 'games kept');
     eq('Misty', profile_state($user)['profile']['nickname'], '/me knows');
     $out = profile_out($u);
     eq(['14-17', false, 'Squirtle', 'Water', 'Set di prova', '4/3'], [$out['age_band'], $out['adult'], $out['fav_card']['name'], $out['fav_card']['type'], $out['fav_card']['set_name'], $out['fav_card']['number']], 'shown');

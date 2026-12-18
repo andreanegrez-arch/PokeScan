@@ -20,6 +20,7 @@ import {
   wishAdd,
   wishRemove,
   type Badge,
+  type GameChoice,
   type Interest,
   type Playing,
   type Profile,
@@ -32,6 +33,7 @@ import { paths, useTitle } from '../router'
 const SEXES: Sex[] = ['f', 'm', 'x', 'nd']
 const PLAYINGS: Playing[] = ['lt1', '1-3', '3-10', 'gt10']
 const INTERESTS: Interest[] = ['collezione', 'gioco', 'scambi']
+const GAMES: GameChoice[] = ['pokemon', 'magic', 'onepiece', 'yugioh']
 
 function today(): string {
   const now = new Date()
@@ -63,6 +65,7 @@ export function ProfileForm({
   const [sex, setSex] = useState<Sex | ''>(initial?.sex ?? '')
   const [playing, setPlaying] = useState<Playing | null>(initial?.playing_since ?? null)
   const [interests, setInterests] = useState<Interest[]>(initial?.interests ?? [])
+  const [games, setGames] = useState<GameChoice[]>(initial?.games ?? [])
   const [fav, setFav] = useState<ProfileCard | null>(initial?.fav_card ?? null)
   const [drawn, setDrawn] = useState<Avatar>(initial?.drawn ?? DEFAULT_DRAWN)
   const [photo, setPhoto] = useState<string | null>(initial?.photo ?? null)
@@ -99,7 +102,7 @@ export function ProfileForm({
     setSaving(true)
     try {
       let answer = await saveProfile(
-        { nickname, birth_date: birth, province, sex: sex || null, playing_since: playing, interests, fav_card_id: fav?.card_id ?? null, drawn },
+        { nickname, birth_date: birth, province, sex: sex || null, playing_since: playing, interests, games, fav_card_id: fav?.card_id ?? null, drawn },
         lang,
       )
       if (newPhoto) {
@@ -239,6 +242,23 @@ export function ProfileForm({
           </div>
         </div>
 
+        <div className="profile-field" role="group" aria-label={p.games}>
+          <span>{p.games}</span>
+          <div className="profile-chips">
+            {GAMES.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className="profile-chip"
+                aria-pressed={games.includes(value)}
+                onClick={() => setGames(games.includes(value) ? games.filter((g) => g !== value) : [...games, value])}
+              >
+                {p.gameNames[value]}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="profile-field">
           <span>{p.favorite}</span>
           <FavoritePicker value={fav} onChange={setFav} />
@@ -359,6 +379,9 @@ function ProfileHero({ profile, onEdit }: { profile: Profile; onEdit: () => void
           {profile.playing_since && <li>{p.playings[profile.playing_since]}</li>}
           {profile.interests.map((interest) => (
             <li key={interest}>{p.interestNames[interest]}</li>
+          ))}
+          {(profile.games ?? []).map((game) => (
+            <li key={game}>{p.gameNames[game]}</li>
           ))}
         </ul>
         <button type="button" className="button secondary small" onClick={onEdit}>
