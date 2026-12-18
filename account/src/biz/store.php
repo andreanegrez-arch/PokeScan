@@ -426,6 +426,10 @@ function bx_valid_partita_iva(string $value): bool
  */
 function bx_product_for(string $shopId, array $line): array
 {
+    // A catalogue card is of its own game, whatever the line says (a mixed session).
+    if (($line['card_id'] ?? null) !== null) {
+        $line['game'] = row('SELECT game FROM cards WHERE card_id = ?', [$line['card_id']])['game'] ?? ($line['game'] ?? 'pokemon');
+    }
     $line += ['game' => 'pokemon', 'lang' => 'it', 'card_condition' => 'near_mint', 'variant' => 'normal',
         'set_code' => null, 'number' => null, 'card_id' => null, 'price_cents' => null, 'grader' => null, 'grade' => null, 'cert' => null];
     $line['category'] ??= $line['grader'] !== null ? 'graded' : ($line['card_id'] !== null ? 'carta' : 'altro');

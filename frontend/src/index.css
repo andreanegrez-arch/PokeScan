@@ -5559,3 +5559,10 @@ nav a[aria-current='page'] {
   font-size: 15px;
   color: var(--muted);
 }
+
+/* --- Shop: every game, or one ------------------------------------------- */
+
+.biz-games {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}

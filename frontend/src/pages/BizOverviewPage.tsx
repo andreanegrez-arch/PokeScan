@@ -3,7 +3,8 @@
 // progress (to be paid, to ship, late, travelling, in trouble), the ones
 // closed this month, the month by channel and the orders to look at first.
 import { useEffect, useState } from 'react'
-import { CHANNEL_LABEL, STATUS_LABEL, ops, day, eur, type Overview } from '../businessOps'
+import { CHANNEL_LABEL, GAME_LABEL, STATUS_LABEL, ops, day, eur, type Overview } from '../businessOps'
+import { BizGameFilter } from '../components/BizGameFilter'
 import { BizShell, Kpi, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
 
@@ -34,16 +35,21 @@ export function BizOverviewPage() {
   useTitle('Riepilogo')
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [game, setGame] = useState('tutti')
 
   useEffect(() => {
-    ops.overview().then(setData).catch((e) => setError(errorText(e)))
-  }, [])
+    ops.overview(game === 'tutti' ? undefined : game).then(setData).catch((e) => setError(errorText(e)))
+  }, [game])
 
   const s = data?.stock
   const sh = data?.shipments
   return (
     <BizShell section="riepilogo" title="Riepilogo">
       {error && <p className="error">{error}</p>}
+      {data && <BizGameFilter games={data.games ?? {}} value={game} onChange={setGame} />}
+      {data && data.game && (
+        <p className="muted small">I numeri qui sotto sono solo di {GAME_LABEL[data.game] ?? data.game}: per gli ordini con carte di più giochi contano solo le sue righe.</p>
+      )}
       {data && s && sh && (
         <>
           <section className="bx-card">

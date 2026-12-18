@@ -119,9 +119,9 @@ function bx_answer(int $status, mixed $body, ?string $shopId = null): never
     json_answer($status, $body);
 }
 
-function bx_query_int(string $name, int $default, int $min, int $max): int
+function bx_query_int(string $name, int $default, int $min, int $max, ?array $get = null): int
 {
-    return max($min, min($max, (int) ($_GET[$name] ?? $default)));
+    return max($min, min($max, (int) (($get ?? $_GET)[$name] ?? $default)));
 }
 
 // ---------------------------------------------------------------------------
@@ -209,56 +209,11 @@ function route_business_ops(string $method, string $path): bool
     }
     if ($is('GET', '/overview')) {
         [, $shop] = business_member();
-        json_answer(200, bx_overview($shop));
+        json_answer(200, bx_overview($shop, null, bx_query_game($_GET)));
     }
     if ($is('GET', '/products')) {
         [, $shop] = business_member();
-        $where = ['shop_id = ?'];
-        $params = [$shop['id']];
-        if (($q = trim((string) ($_GET['q'] ?? ''))) !== '') {
-            $where[] = "(name ILIKE ? OR sku ILIKE ? OR set_code ILIKE ? OR number ILIKE ? OR cert ILIKE ? OR (set_code || ' ' || number) ILIKE ?)";
-            array_push($params, "%$q%", "%$q%", "%$q%", "$q%", "%$q%", "%$q%");
-        }
-        if (isset($_GET['category']) && isset(BX_CATEGORIES[(string) $_GET['category']])) {
-            $where[] = 'category = ?';
-            $params[] = (string) $_GET['category'];
-        }
-        if (($graders = array_values(array_filter(explode(',', (string) ($_GET['grader'] ?? ''))))) !== []) {
-            $where[] = 'grader IN (' . implode(',', array_fill(0, count($graders), '?')) . ')';
-            array_push($params, ...array_map(fn ($g) => mb_strtoupper(mb_substr($g, 0, 20)), array_slice($graders, 0, 30)));
-        }
-        if (isset($_GET['min']) && is_numeric($_GET['min'])) {  // value band, on the sale price
-            $where[] = 'price_cents >= ?';
-            $params[] = (int) round((float) $_GET['min'] * 100);
-        }
-        if (isset($_GET['max']) && is_numeric($_GET['max'])) {
-            $where[] = 'price_cents < ?';
-            $params[] = (int) round((float) $_GET['max'] * 100);
-        }
-        if (($_GET['stock'] ?? '') === '1') {
-            $where[] = 'qty_on_hand > 0';
-        }
-        if (isset($_GET['aging'])) {
-            $where[] = 'qty_on_hand > 0 AND first_in_at < ?';
-            $params[] = time() - bx_query_int('aging', 60, 1, 3650) * 86400;
-        }
-        $limit = bx_query_int('limit', 100, 1, 500);
-        $offset = bx_query_int('offset', 0, 0, 1_000_000);
-        $sql = 'FROM biz_products WHERE ' . implode(' AND ', $where);
-        $total = (int) row("SELECT COUNT(*) AS n $sql", $params)['n'];
-        $list = rows("SELECT * $sql ORDER BY updated_at DESC LIMIT $limit OFFSET $offset", $params);
-        $value = row('SELECT (SELECT COALESCE(SUM(qty_left * COALESCE(unit_cost_cents, 0)), 0) FROM biz_lots WHERE shop_id = ?) AS c,
-                             COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
-                      FROM biz_products WHERE shop_id = ?', [$shop['id'], $shop['id']]);
-        $categories = [];
-        foreach (rows('SELECT category, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS n FROM biz_products WHERE shop_id = ? GROUP BY category', [$shop['id']]) as $c) {
-            $categories[$c['category']] = (int) $c['n'];
-        }
-        json_answer(200, ['total' => $total, 'products' => bx_products_with_costs($list),
-            'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])],
-            'categories' => $categories,
-            'graders' => array_column(rows("SELECT grader, COUNT(*) AS n FROM biz_products WHERE shop_id = ? AND grader IS NOT NULL AND qty_on_hand > 0
-                                            GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id']]), 'n', 'grader')]);
+        json_answer(200, bx_products_list($shop, $_GET));
     }
     if ($is('PATCH', "/products/$id")) {
         [$user, $shop] = business_member();
@@ -631,4 +586,83 @@ function route_business_ops(string $method, string $path): bool
         bx_answer(200, bx_dispute_action($shop, $user, $m[1], $body), $shop['id']);
     }
     return false;
+}
+
+/**
+ * The shop's products, filtered as the inventory asks: text, category,
+ * grader, value band, in stock, aging, game, days in (from, to) and order;
+ * with the totals of the game chosen (or of every game).
+ */
+function bx_products_list(array $shop, array $get): array
+{
+    $where = ['shop_id = ?'];
+    $params = [$shop['id']];
+    if (($q = trim((string) ($get['q'] ?? ''))) !== '') {
+        $where[] = "(name ILIKE ? OR sku ILIKE ? OR set_code ILIKE ? OR number ILIKE ? OR cert ILIKE ? OR (set_code || ' ' || number) ILIKE ?)";
+        array_push($params, "%$q%", "%$q%", "%$q%", "$q%", "%$q%", "%$q%");
+    }
+    if (isset($get['category']) && isset(BX_CATEGORIES[(string) $get['category']])) {
+        $where[] = 'category = ?';
+        $params[] = (string) $get['category'];
+    }
+    if (($graders = array_values(array_filter(explode(',', (string) ($get['grader'] ?? ''))))) !== []) {
+        $where[] = 'grader IN (' . implode(',', array_fill(0, count($graders), '?')) . ')';
+        array_push($params, ...array_map(fn ($g) => mb_strtoupper(mb_substr($g, 0, 20)), array_slice($graders, 0, 30)));
+    }
+    if (isset($get['min']) && is_numeric($get['min'])) {  // value band, on the sale price
+        $where[] = 'price_cents >= ?';
+        $params[] = (int) round((float) $get['min'] * 100);
+    }
+    if (isset($get['max']) && is_numeric($get['max'])) {
+        $where[] = 'price_cents < ?';
+        $params[] = (int) round((float) $get['max'] * 100);
+    }
+    if (($get['stock'] ?? '') === '1') {
+        $where[] = 'qty_on_hand > 0';
+    }
+    // The game, and the days the copies came in (Italian dates, both ends included).
+    $game = bx_query_game($get);
+    if ($game !== null) {
+        $where[] = 'game = ?';
+        $params[] = $game;
+    }
+    foreach (['from' => '>=', 'to' => '<'] as $key => $op) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($get[$key] ?? '')) === 1) {
+            $day = new DateTimeImmutable($get[$key], new DateTimeZone('Europe/Rome'));
+            $where[] = "COALESCE(first_in_at, created_at) $op ?";
+            $params[] = ($key === 'to' ? $day->modify('+1 day') : $day)->getTimestamp();
+        }
+    }
+    if (isset($get['aging'])) {
+        $where[] = 'qty_on_hand > 0 AND first_in_at < ?';
+        $params[] = time() - bx_query_int('aging', 60, 1, 3650, $get) * 86400;
+    }
+    $limit = bx_query_int('limit', 100, 1, 500, $get);
+    $offset = bx_query_int('offset', 0, 0, 1_000_000, $get);
+    $sql = 'FROM biz_products WHERE ' . implode(' AND ', $where);
+    $total = (int) row("SELECT COUNT(*) AS n $sql", $params)['n'];
+    $order = match ($get['sort'] ?? '') {
+        'name' => 'name, set_code, number',
+        'newest' => 'COALESCE(first_in_at, created_at) DESC',
+        'oldest' => 'COALESCE(first_in_at, created_at)',
+        default => 'updated_at DESC',
+    };
+    $list = rows("SELECT * $sql ORDER BY $order, id LIMIT $limit OFFSET $offset", $params);
+    // The totals above the list: of the game chosen, or of every game.
+    $gameOnly = $game === null ? '' : ' AND game = ?';
+    $gameParam = $game === null ? [] : [$game];
+    $value = row("SELECT (SELECT COALESCE(SUM(l.qty_left * COALESCE(l.unit_cost_cents, 0)), 0) FROM biz_lots l JOIN biz_products lp ON lp.id = l.product_id
+                          WHERE l.shop_id = ?" . str_replace('game', 'lp.game', $gameOnly) . ") AS c,
+                         COALESCE(SUM(qty_on_hand * COALESCE(price_cents, 0)), 0) AS p, COALESCE(SUM(qty_on_hand), 0) AS n
+                  FROM biz_products WHERE shop_id = ?$gameOnly", [$shop['id'], ...$gameParam, $shop['id'], ...$gameParam]);
+    $categories = [];
+    foreach (rows("SELECT category, COUNT(*) FILTER (WHERE qty_on_hand > 0) AS n FROM biz_products WHERE shop_id = ?$gameOnly GROUP BY category", [$shop['id'], ...$gameParam]) as $c) {
+        $categories[$c['category']] = (int) $c['n'];
+    }
+    return ['total' => $total, 'products' => bx_products_with_costs($list),
+        'stock' => ['cards' => (int) $value['n'], 'value_at_cost' => bx_eur($value['c']), 'value_at_price' => bx_eur($value['p'])],
+        'categories' => $categories,
+        'games' => bx_stock_games($shop['id']),
+        'graders' => array_column(rows("SELECT grader, COUNT(*) AS n FROM biz_products WHERE shop_id = ?$gameOnly AND grader IS NOT NULL AND qty_on_hand > 0
+                                        GROUP BY grader ORDER BY COUNT(*) DESC", [$shop['id'], ...$gameParam]), 'n', 'grader')];
 }

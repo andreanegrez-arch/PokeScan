@@ -250,7 +250,20 @@ const q = (params: Record<string, string | number | undefined>) => {
   return text ? `?${text}` : ''
 }
 
+/** The games' names in the shop's pages. */
+export const GAME_LABEL: Record<string, string> = {
+  pokemon: 'Pokémon',
+  magic: 'Magic',
+  yugioh: 'Yu-Gi-Oh!',
+  onepiece: 'One Piece',
+  dragonball: 'Dragon Ball',
+}
+
 export type Overview = {
+  /** The game the numbers are of; null: every game. */
+  game: string | null
+  /** The games in stock, with how many products of each have copies. */
+  games: Record<string, number>
   stock: {
     products: number
     cards: number
@@ -337,7 +350,7 @@ export type ImportListItem = {
 }
 
 export const ops = {
-  overview: () => request<Overview>('GET', `${B}/overview`),
+  overview: (game?: string) => request<Overview>('GET', `${B}/overview${q({ game })}`),
 
   imports: () => request<{ imports: ImportListItem[] }>('GET', `${B}/imports`),
   importCreate: (body: { file_name: string; content?: string; text?: string }) => request<ImportPreview>('POST', `${B}/imports`, body),
@@ -351,8 +364,12 @@ export const ops = {
   company: () => request<Company>('GET', `${B}/company`),
   saveCompany: (c: Partial<Company>) => request<Company>('PUT', `${B}/company`, c),
 
-  products: (params: { q?: string; stock?: 1; aging?: number; limit?: number; offset?: number; category?: Category; grader?: string; min?: number; max?: number } = {}) =>
-    request<{ total: number; products: Product[]; stock: Report['stock']; categories: Partial<Record<Category, number>>; graders: Record<string, number> }>('GET', `${B}/products${q(params)}`),
+  products: (params: {
+    q?: string; stock?: 1; aging?: number; limit?: number; offset?: number; category?: Category; grader?: string; min?: number; max?: number
+    /** One game only; from / to: the days the copies came in (YYYY-MM-DD, both included). */
+    game?: string; from?: string; to?: string; sort?: 'recent' | 'name' | 'newest' | 'oldest'
+  } = {}) =>
+    request<{ total: number; products: Product[]; stock: Report['stock']; categories: Partial<Record<Category, number>>; games: Record<string, number>; graders: Record<string, number> }>('GET', `${B}/products${q(params)}`),
   setProduct: (id: string, body: { price?: number; location?: string; category?: Category; grader?: string; grade?: string; cert?: string }) =>
     request<Product>('PATCH', `${B}/products/${id}`, body),
   setLotCost: (id: string, cost: string) => request<{ lots: Lot[] }>('PATCH', `${B}/lots/${id}`, { cost }),

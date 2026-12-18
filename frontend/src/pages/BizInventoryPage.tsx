@@ -3,7 +3,8 @@
 // loaded into stock as purchases.
 import { useEffect, useState, type FormEvent } from 'react'
 import { listSessions, useBusiness, type BizSession } from '../business'
-import { CATEGORY_LABEL, CONDITION_SHORT, ops, day, eur, type Category, type Lot, type Move, type Product } from '../businessOps'
+import { CATEGORY_LABEL, CONDITION_SHORT, GAME_LABEL, ops, day, eur, type Category, type Lot, type Move, type Product } from '../businessOps'
+import { BizGameFilter } from '../components/BizGameFilter'
 import { BizShell, Kpi, Notice, errorText } from '../components/BizShell'
 import { paths, useTitle } from '../router'
 
@@ -35,6 +36,10 @@ export function BizInventoryPage() {
   const [category, setCategory] = useState<Category | 'tutte'>('tutte')
   const [graders, setGraders] = useState<string[]>([])
   const [band, setBand] = useState(0)
+  const [game, setGame] = useState('tutti')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [sort, setSort] = useState<'recent' | 'name' | 'newest' | 'oldest'>('recent')
   const [data, setData] = useState<Awaited<ReturnType<typeof ops.products>> | null>(null)
   const [open, setOpen] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
@@ -44,12 +49,13 @@ export function BizInventoryPage() {
       category: category === 'tutte' ? undefined : category,
       grader: category === 'graded' && graders.length ? graders.join(',') : undefined,
       min: category === 'graded' ? BANDS[band].min : undefined, max: category === 'graded' ? BANDS[band].max : undefined,
+      game: game === 'tutti' ? undefined : game, from: from || undefined, to: to || undefined, sort: sort === 'recent' ? undefined : sort,
     })
       .then(setData).catch((e) => setNotice({ text: errorText(e), tone: 'error' }))
   useEffect(() => {
     const t = setTimeout(load, 250)
     return () => clearTimeout(t)
-  }, [q, filter, category, graders, band])
+  }, [q, filter, category, graders, band, game, from, to, sort])
 
   return (
     <BizShell
@@ -61,6 +67,7 @@ export function BizInventoryPage() {
       </>}
     >
       {notice && <Notice text={notice.text} tone={notice.tone} onClose={() => setNotice(null)} />}
+      {data && <BizGameFilter games={data.games ?? {}} value={game} onChange={setGame} />}
       {data && (
         <div className="bx-kpis">
           <Kpi label="Carte in magazzino" value={String(data.stock.cards)} />
@@ -97,6 +104,16 @@ export function BizInventoryPage() {
         )}
         <div className="bx-row spread">
           <label className="biz-field grow"><span>Cerca</span><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={category === 'graded' ? 'Nome, codice (OBF 125) o numero di certificato' : 'Nome, codice (OBF 125), set o SKU'} /></label>
+          <label className="biz-field"><span>Entrate dal</span><input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
+          <label className="biz-field"><span>al</span><input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
+          <label className="biz-field"><span>Ordina per</span>
+            <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+              <option value="recent">Ultime modifiche</option>
+              <option value="name">Nome</option>
+              <option value="newest">Entrate più recenti</option>
+              <option value="oldest">Entrate più vecchie</option>
+            </select>
+          </label>
           <div className="bx-tabs" role="tablist" aria-label="Filtro">
             {(['stock', 'aging', 'all'] as const).map((f) => (
               <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)}>
@@ -116,6 +133,7 @@ export function BizInventoryPage() {
                   <th>
                     <button type="button" className="text-button" aria-expanded={open === p.id} onClick={() => setOpen(open === p.id ? null : p.id)}>{p.name}</button>
                     <span className="muted small"> {p.set_code} {p.number}</span>
+                    {game === 'tutti' && p.game !== 'pokemon' && <span className="inv-cat">{GAME_LABEL[p.game] ?? p.game}</span>}
                     {p.grader && <span className="inv-slab">{p.grader === '?' ? 'Gradata' : p.grader} {p.grade}</span>}
                     {p.category !== 'carta' && p.category !== 'graded' && <span className="inv-cat">{CATEGORY_LABEL[p.category]}</span>}
                   </th>

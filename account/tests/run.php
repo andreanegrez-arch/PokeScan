@@ -939,6 +939,50 @@ test('overview: stock, shipments in progress and closed, channels, what to watch
     ok($o['to_watch'][0]['trouble'] && $o['to_watch'][1]['late'], 'problems first, then late');
 });
 
+test('inventory and overview by game: all together, or one game only (stock, orders, amounts)', function () {
+    db()->exec("DELETE FROM cards WHERE card_id = 'magic:tov-1'");
+    db()->exec("DELETE FROM sets WHERE set_id = 'magic:tov'");
+    db()->exec("INSERT INTO sets (set_id, abbreviation, game) VALUES ('magic:tov', 'TOV', 'magic')");
+    db()->exec("INSERT INTO cards (card_id, set_id, local_number, rarity, game) VALUES ('magic:tov-1', 'magic:tov', '1', 'mythic', 'magic')");
+    [$shop] = make_shop('bygame');
+    $now = time();
+    $poke = bx_product_for($shop['id'], ['card_id' => 'tst-125', 'set_code' => 'OBF', 'number' => '125', 'name' => 'Charizard ex', 'price_cents' => 5000]);
+    bx_move($shop['id'], $poke['id'], 'carico_acquisto', 2, ['unit_cost_cents' => 2000]);
+    // A Magic card from a session marked Pokémon: the product is Magic all the same.
+    $mtg = bx_product_for($shop['id'], ['card_id' => 'magic:tov-1', 'game' => 'pokemon', 'set_code' => 'TOV', 'number' => '1', 'name' => 'Sheoldred', 'price_cents' => 8000]);
+    eq('magic', $mtg['game'], 'a catalogue card keeps its game');
+    bx_move($shop['id'], $mtg['id'], 'carico_acquisto', 1, ['unit_cost_cents' => 6000]);
+    run('UPDATE biz_products SET first_in_at = ? WHERE id = ?', [strtotime('2026-11-02 10:00 Europe/Rome'), $mtg['id']]);
+    run('UPDATE biz_products SET first_in_at = ? WHERE id = ?', [strtotime('2026-12-05 10:00 Europe/Rome'), $poke['id']]);
+    // One order with a card of each game: 50 + 80 euros.
+    $orderId = bx_id();
+    run('INSERT INTO biz_orders (id, shop_id, channel, number, status, goods_cents, placed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [$orderId, $shop['id'], 'ebay', 'O-MIX', 'pagato', 13000, $now - 3600, $now, $now]);
+    foreach ([[$poke, 5000], [$mtg, 8000]] as [$p, $cents]) {
+        run('INSERT INTO biz_order_lines (id, order_id, product_id, sku, title, qty, unit_price_cents) VALUES (?, ?, ?, ?, ?, 1, ?)',
+            [bx_id(), $orderId, $p['id'], $p['sku'], $p['name'], $cents]);
+    }
+
+    $all = bx_products_list($shop, []);
+    eq([2, 3, 100.0, 180.0], [$all['total'], $all['stock']['cards'], $all['stock']['value_at_cost'], $all['stock']['value_at_price']], 'every game together');
+    eq(['magic' => 1, 'pokemon' => 1], $all['games'], 'games in stock');
+    $m = bx_products_list($shop, ['game' => 'magic']);
+    eq([1, 'Sheoldred', 1, 60.0, 80.0], [$m['total'], $m['products'][0]['name'], $m['stock']['cards'], $m['stock']['value_at_cost'], $m['stock']['value_at_price']], 'Magic only, totals too');
+    eq(['Charizard ex'], array_column(bx_products_list($shop, ['from' => '2026-12-01', 'to' => '2026-12-31'])['products'], 'name'), 'came in in December');
+    eq(['Sheoldred'], array_column(bx_products_list($shop, ['to' => '2026-11-02'])['products'], 'name'), 'the last day is included');
+    eq(['Charizard ex', 'Sheoldred'], array_column(bx_products_list($shop, ['sort' => 'name'])['products'], 'name'), 'by name');
+    eq(['Sheoldred', 'Charizard ex'], array_column(bx_products_list($shop, ['sort' => 'oldest'])['products'], 'name'), 'oldest first');
+    fails(422, fn () => bx_products_list($shop, ['game' => 'scacchi']), 'unknown game');
+
+    $o = bx_overview($shop, $now);
+    eq([2, 3, 130.0], [$o['stock']['products'], $o['stock']['cards'], $o['to_watch'][0]['total']], 'overview: every game');
+    $om = bx_overview($shop, $now, 'magic');
+    eq(['magic', 1, 1, 60.0, 80.0], [$om['game'], $om['stock']['products'], $om['stock']['cards'], $om['stock']['value_at_cost'], $om['stock']['value_at_price']], 'overview: Magic stock');
+    eq([1, 80.0], [$om['shipments']['da_spedire'], $om['to_watch'][0]['total']], 'the mixed order counts, with its Magic lines only');
+    $oy = bx_overview($shop, $now, 'yugioh');
+    eq([0, 0], [$oy['stock']['products'], $oy['shipments']['open']], 'a game with nothing: zeros');
+});
+
 // ---------------------------------------------------------------- inventory import (biz/import.php)
 require __DIR__ . '/xlsx.php';
 
