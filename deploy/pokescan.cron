@@ -17,5 +17,11 @@ COMPOSE="docker compose -f /opt/pokescan/docker-compose.prod.yml"
 20 4 * * * root $COMPOSE run --rm -T api python -m jobs.snapshot_cardtrader >> /var/log/pokescan/cardtrader.log 2>&1
 30 10 * * 1 root $COMPOSE run --rm -T api python -m jobs.import_cardtrader >> /var/log/pokescan/cardtrader.log 2>&1
 
+# Magic: The Gathering (Cardoscope Business). Cardmarket prices four times a
+# day like Pokémon (a day already saved is skipped); Scryfall's catalogue on
+# Tuesday at 07:15 (Scryfall asks for its bulk files at most once a day).
+10 6,12,18,23 * * * root $COMPOSE run --rm -T api python -m jobs.snapshot_game_prices --game magic >> /var/log/pokescan/game_prices.log 2>&1
+15 7 * * 2 root $COMPOSE run --rm -T api python -m jobs.import_game_catalog --game magic >> /var/log/pokescan/game_catalog.log 2>&1
+
 # Database backup: every night at 03:30.
 30 3 * * * root /opt/pokescan/deploy/backup-db.sh >> /var/log/pokescan/backup.log 2>&1

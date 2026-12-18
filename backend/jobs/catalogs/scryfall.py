@@ -34,7 +34,8 @@ def image(card: dict[str, Any]) -> str | None:
 def build(cards: Iterable[dict[str, Any]]) -> Catalog:
     catalog = Catalog(game=GAME)
     for card in cards:
-        if card.get("layout") in SKIPPED_LAYOUTS or not card.get("set") or not card.get("collector_number"):
+        # Digital-only printings (Arena, MTGO) are not cards one can scan.
+        if card.get("digital") or card.get("layout") in SKIPPED_LAYOUTS or not card.get("set") or not card.get("collector_number"):
             catalog.skipped += 1
             continue
         sid = set_id(card["set"])

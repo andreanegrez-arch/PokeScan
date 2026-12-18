@@ -11,6 +11,7 @@ SCRYFALL = [
      "name": "Llanowar Elves", "printed_name": "Elfi di Llanowar", "layout": "normal",
      "image_uris": {"normal": "https://cards.scryfall.io/normal/front/y.jpg"}},
     {"set": "tdmu", "collector_number": "1", "layout": "token", "name": "Soldier"},
+    {"set": "ydmu", "collector_number": "7", "layout": "normal", "name": "Alchemy only", "digital": True},
 ]
 
 YGO = [
@@ -26,7 +27,7 @@ YGO = [
 
 def test_scryfall_build():
     catalog = scryfall.build(SCRYFALL)
-    assert catalog.skipped == 1
+    assert catalog.skipped == 2  # the token and the digital-only card
     assert list(catalog.sets) == ["magic:dmu"]
     card = catalog.cards["magic:dmu-123"]
     assert card[5] == 662001 and card[7] == "magic"
