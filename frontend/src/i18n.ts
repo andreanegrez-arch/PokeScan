@@ -9,10 +9,13 @@ const it = {
   navScan: 'Scansiona',
   navSearch: 'Cerca',
   language: 'Lingua',
-  credits: 'Dati delle carte: TCGdex · Prezzi: listino Cardmarket, controllato più volte al giorno',
+  credits:
+    'Dati delle carte: TCGdex (Pokémon), Scryfall (Magic) · Prezzi: listino Cardmarket, ' +
+    'controllato più volte al giorno',
   disclaimer:
-    'Progetto indipendente, non affiliato a Nintendo, The Pokémon Company, Creatures o ' +
-    'GAME FREAK. Pokémon e i nomi dei personaggi sono marchi dei rispettivi proprietari.',
+    'Progetto indipendente, non affiliato né approvato da Nintendo, The Pokémon Company, ' +
+    'Creatures, GAME FREAK, Wizards of the Coast o Scryfall. Pokémon, Magic: The Gathering ' +
+    'e i nomi delle carte e dei personaggi sono marchi dei rispettivi proprietari.',
   loading: 'Caricamento…',
   error: (message: string) => `Errore: ${message}`,
   serverDown: 'Il server non risponde. Il backend è avviato?',
@@ -143,7 +146,7 @@ const it = {
   noResults: 'Nessuna carta trovata.',
   noPrice: 'Prezzo n.d.',
   noImage: 'Immagine non disponibile',
-  noImageNote: 'TCGdex, da cui arriva il catalogo, non ha ancora l’immagine di questa carta.',
+  noImageNote: 'Il catalogo da cui arriva questa carta (TCGdex o Scryfall) non ne ha ancora l’immagine.',
 
   number: 'n.',
   rarity: 'Rarità',
@@ -419,10 +422,13 @@ const en: Strings = {
   navScan: 'Scan',
   navSearch: 'Search',
   language: 'Language',
-  credits: 'Card data: TCGdex · Prices: Cardmarket price guide, checked several times a day',
+  credits:
+    'Card data: TCGdex (Pokémon), Scryfall (Magic) · Prices: Cardmarket price guide, ' +
+    'checked several times a day',
   disclaimer:
-    'An independent project, not affiliated with Nintendo, The Pokémon Company, Creatures ' +
-    'or GAME FREAK. Pokémon and character names are trademarks of their owners.',
+    'An independent project, neither affiliated with nor endorsed by Nintendo, The Pokémon ' +
+    'Company, Creatures, GAME FREAK, Wizards of the Coast or Scryfall. Pokémon, Magic: The ' +
+    'Gathering and card and character names are trademarks of their owners.',
   loading: 'Loading…',
   error: (message: string) => `Error: ${message}`,
   serverDown: 'The server is not answering. Is the backend running?',
@@ -548,7 +554,7 @@ const en: Strings = {
   noResults: 'No cards found.',
   noPrice: 'No price',
   noImage: 'No image yet',
-  noImageNote: 'TCGdex, where the catalog comes from, has no image of this card yet.',
+  noImageNote: 'The catalog this card comes from (TCGdex or Scryfall) has no image of it yet.',
 
   number: 'no.',
   rarity: 'Rarity',

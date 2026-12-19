@@ -4,7 +4,7 @@
 import type { Lang } from './api/client'
 
 export const CONTACT_EMAIL = 'info@cardoscope.app'
-const UPDATED = { it: '17 dicembre 2026', en: '17 December 2026' }
+const UPDATED = { it: '19 dicembre 2026', en: '19 December 2026' }
 
 /** The version of the Cardoscope Business terms: the same as BUSINESS_TERMS_VERSION in account/src/business.php. */
 export const BUSINESS_TERMS_VERSION = '2026-12-16'
@@ -239,9 +239,10 @@ const privacyIt: LegalDoc = {
           'Cardmarket, CardTrader, Instagram, Facebook, Discord, Twitch, YouTube e il gestionale ' +
           'del negozio) ricevono i dati necessari a vendere, spedire o pubblicare e li trattano ' +
           'come titolari autonomi, con le loro informative.',
-        'Le immagini delle carte vengono caricate dal tuo browser direttamente da TCGdex ' +
-          '(https://tcgdex.dev), un catalogo indipendente: come ogni sito, TCGdex riceve il ' +
-          'tuo indirizzo IP e i dati tecnici del browser. I pulsanti “Apri su Cardmarket” ' +
+        'Le immagini delle carte vengono caricate dal tuo browser direttamente dai cataloghi ' +
+          'indipendenti da cui provengono: TCGdex (https://tcgdex.dev) per Pokémon e Scryfall ' +
+          '(https://scryfall.com) per Magic: The Gathering. Come ogni sito, ricevono il tuo ' +
+          'indirizzo IP e i dati tecnici del browser. I pulsanti “Apri su Cardmarket” ' +
           'portano al sito di Cardmarket, che ha una sua informativa.',
         'Il server e il database sono nell’Unione europea. Cloudflare è un’azienda ' +
           'statunitense: i dati che tratta possono passare negli Stati Uniti, con le garanzie ' +
@@ -543,8 +544,9 @@ const privacyEn: LegalDoc = {
           'CardTrader, Instagram, Facebook, Discord, Twitch, YouTube and the shop’s management ' +
           'software) receive the data needed to sell, ship or publish and process it as ' +
           'independent controllers, under their own policies.',
-        'Card pictures are loaded by your browser directly from TCGdex (https://tcgdex.dev), an ' +
-          'independent catalog: like any website, TCGdex receives your IP address and your ' +
+        'Card pictures are loaded by your browser directly from the independent catalogs they ' +
+          'come from: TCGdex (https://tcgdex.dev) for Pokémon and Scryfall (https://scryfall.com) ' +
+          'for Magic: The Gathering. Like any website, they receive your IP address and your ' +
           'browser’s technical data. The “Open on Cardmarket” buttons take you to Cardmarket’s ' +
           'website, which has its own privacy policy.',
         'The server and the database are in the European Union. Cloudflare is a US company: ' +
@@ -844,9 +846,13 @@ const termsIt: LegalDoc = {
       title: 'Marchi e contenuti',
       body: [
         'Pokémon e i nomi dei personaggi sono marchi di Nintendo, The Pokémon Company, ' +
-          'Creatures e GAME FREAK. Cardoscope è un progetto indipendente, non affiliato né ' +
-          'approvato da loro. I dati e le immagini delle carte provengono da TCGdex ' +
-          '(https://tcgdex.dev); “Cardmarket” è un marchio dei rispettivi proprietari.',
+          'Creatures e GAME FREAK. Magic: The Gathering, i nomi delle carte, i simboli di mana ' +
+          'e le illustrazioni sono proprietà di Wizards of the Coast LLC. Cardoscope è un ' +
+          'progetto indipendente, non affiliato né approvato da Nintendo, The Pokémon Company, ' +
+          'Creatures, GAME FREAK, Wizards of the Coast o Scryfall. I dati e le immagini delle ' +
+          'carte provengono da TCGdex (https://tcgdex.dev) per Pokémon e da Scryfall ' +
+          '(https://scryfall.com) per Magic, senza modifiche alle immagini; “Cardmarket” è un ' +
+          'marchio dei rispettivi proprietari.',
       ],
     },
     {
@@ -1088,9 +1094,12 @@ const termsEn: LegalDoc = {
       title: 'Trademarks and content',
       body: [
         'Pokémon and character names are trademarks of Nintendo, The Pokémon Company, ' +
-          'Creatures and GAME FREAK. Cardoscope is an independent project, neither affiliated ' +
-          'with nor endorsed by them. Card data and pictures come from TCGdex ' +
-          '(https://tcgdex.dev); “Cardmarket” is a trademark of its owners.',
+          'Creatures and GAME FREAK. Magic: The Gathering, card names, mana symbols and card ' +
+          'art are property of Wizards of the Coast LLC. Cardoscope is an independent project, ' +
+          'neither affiliated with nor endorsed by Nintendo, The Pokémon Company, Creatures, ' +
+          'GAME FREAK, Wizards of the Coast or Scryfall. Card data and pictures come from ' +
+          'TCGdex (https://tcgdex.dev) for Pokémon and Scryfall (https://scryfall.com) for ' +
+          'Magic, with pictures unaltered; “Cardmarket” is a trademark of its owners.',
       ],
     },
     {
