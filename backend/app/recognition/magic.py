@@ -32,6 +32,7 @@ Pokémon's yellow and silver borders. Each turn of the card is read too, as
 for Pokémon (upside down).
 """
 
+import logging
 import re
 from collections.abc import Iterator
 
@@ -42,6 +43,8 @@ from app import catalog
 from app.games.magic import LANGS
 from app.recognition import detect, text
 from app.schemas import CardSummary, CollectorCode, Lang, ScanResult
+
+log = logging.getLogger(__name__)
 
 GAME = "magic"
 MAX_CANDIDATES = 20
@@ -125,8 +128,12 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
             if found and found not in numbers:
                 numbers.append(found)
             sizes.add(total)
-        if NOT_CODE.search(line):
-            continue  # the copyright line: its number/size only, never its years
+        # The copyright and the artist: their number/size only (above), never
+        # their years or names. OCR may read them on the code's own line
+        # ('STA • IT  ANATO FINNSTARK  ™ & © 2021 WIZARDS'): what comes before is kept.
+        marker = NOT_CODE.search(line)
+        if marker:
+            line = line[: marker.start()]
         line = NUMBER_AND_TOTAL.sub(" ", line)  # power and toughness ('3/3') too
         for token in TOKEN.findall(line):
             if token in sizes:
@@ -215,6 +222,15 @@ def _printings_like(conn: psycopg.Connection, line: str) -> dict[str, list[str]]
     return found
 
 
+def released_in(conn: psycopg.Connection, ids: list[str], year: int) -> list[str]:
+    """Of these cards, those of sets released in the copyright year or the next, in order."""
+    found = set(_ids(conn, "SELECT c.card_id FROM cards c JOIN sets s ON s.set_id = c.set_id"
+                           " WHERE c.card_id = ANY(%s)"
+                           " AND extract(year FROM s.release_date) BETWEEN %s AND %s",
+                     (ids, year, year + 1)))
+    return [i for i in ids if i in found]
+
+
 def by_name(conn: psycopg.Connection, ids: list[str], lines: list[str]) -> list[str]:
     """Of these cards, those whose name is read at the top; none read: all of them."""
     if len(ids) < 2 or not lines:
@@ -263,6 +279,9 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
         sizes, year = read_print_details(corner_lines)
         name_lines = text.read_lines(name_strip(view)) if is_card else corner_lines
         raw = " ".join(corner_lines).strip()
+        # WARNING so it reaches the container log (no logging set up for INFO); while tuning
+        log.warning("magic scan view %s: strip=%r name=%r numbers=%s codes=%s sizes=%s year=%s",
+                 "card" if is_card else "photo", corner_lines, name_lines[:3], numbers, codes, sizes, year)
 
         # 1. Set code and number: the printing.
         exact = [i for code in codes for number in numbers for i in cards_with_code(conn, code, number)]
@@ -277,7 +296,7 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
                 return _result("ambiguous", code, candidates=cards)
 
         # 1b. Older frames: number and set size, no set code; the copyright year helps.
-        if not exact and not codes:
+        if not exact:
             for number in numbers[:2]:
                 if number not in sizes:
                     continue
@@ -299,7 +318,9 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
             read = {i for c in codes[:1] for i in cards_with_code(conn, c, None)}
             read |= {i for n in numbers[:2] for i in cards_with_code(conn, None, n)}
             within = [i for i in named if i in read]
-            ids = within or named
+            # No number read: the copyright year still narrows the printings.
+            dated = released_in(conn, named, year) if year is not None and not within else []
+            ids = within or dated or named
             cards = catalog.summaries_of(conn, ids[:MAX_CANDIDATES], lang)
             if cards:
                 code = _code(cards[0].set_code, cards[0].local_number, raw) if within else None

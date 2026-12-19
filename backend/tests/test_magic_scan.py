@@ -17,7 +17,7 @@ from app.recognition import detect, magic
 from jobs.evaluate_scan import make_photo
 
 WOOD_TABLE = (70, 110, 150)
-SET_CODES = {"DMU", "ONE", "M21", "SLD", "LEA"}
+SET_CODES = {"DMU", "ONE", "M21", "SLD", "LEA", "STA"}
 
 
 def drawn_magic_card(name: str, code_lines: tuple[str, ...]) -> np.ndarray:
@@ -55,6 +55,7 @@ def photo(name: str, *code_lines: str, turn: int = 0) -> np.ndarray:
     (["™ & © 2022 Wizards of the Coast"], [], []),
     (["3/3", "0107/281 M", "DMU EN"], ["107"], ["DMU"]),  # power and toughness are no code
     (["Illus. Matt Cavotta", "TM & © 1993-2002 Wizards of the Coast, Inc. 107/143"], ["107"], []),  # older frames
+    (["044/063 U", "STA • IT ANATO FINNSTARK ™ & © 2021 Wizards of the Coast"], ["44"], ["STA"]),  # one OCR line
 ])
 def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
     assert magic.read_magic_code(lines, SET_CODES) == (numbers, codes)
@@ -133,6 +134,13 @@ def test_the_name_and_the_set_code_read_pick_one_printing(catalog):
 def test_an_older_frame_is_found_by_number_set_size_and_copyright_year(catalog):
     result = magic.identify(catalog, photo("Plains", "Illus. Rob Alexander",
                                            "TM & (c) 1993-2001 Wizards 334/350"), "it")
+
+    assert result.status == "matched"
+    assert result.match.card_id == "magic:ody-334"
+
+
+def test_without_a_number_the_copyright_year_narrows_the_printings(catalog):
+    result = magic.identify(catalog, photo("Plains", "TM & (c) 1993-2001 Wizards"), "it")
 
     assert result.status == "matched"
     assert result.match.card_id == "magic:ody-334"
