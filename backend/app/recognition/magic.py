@@ -53,7 +53,11 @@ LANG_WORDS = set(LANGS.split("|"))
 LOOKALIKE_DIGITS = str.maketrans("OIL", "011")
 # 0123/280: the number, then the set size printed on older frames.
 NUMBER_AND_TOTAL = re.compile(r"(?<![A-Z0-9])([0-9OIL]{1,4}[A-Z]?)\s*/\s*([0-9OIL]{1,4})(?![0-9])")
-TOKEN = re.compile(r"[A-Z0-9★]+")
+# The star between set and language ('TMT ★ EN') marks a foil: a separator here.
+TOKEN = re.compile(r"[A-Z0-9]+")
+# The rarity letter printed next to the number ('L 0257', 'R 0107', '0107 R'):
+# common, uncommon, rare, mythic, land, special, token, promo.
+RARITY = "CURMLSTP"
 # Lines of the strip that are not the code: the copyright and the artist. Old
 # frames print the number and the set size at the end of the copyright line:
 # only those are read there.
@@ -103,6 +107,11 @@ def _number(token: str) -> str | None:
     """A collector number as read ('0123', '12a', 'O12' with an O for 0)."""
     if not 1 <= len(token) <= 5 or not any(ch.isdigit() for ch in token):
         return None
+    # A rarity letter read together with a four-digit number ('L0257', '0107R').
+    if len(token) == 5 and token[0] in RARITY and token[1:].isdigit():
+        token = token[1:]
+    elif len(token) == 5 and token[-1] in RARITY and token[:-1].isdigit():
+        token = token[:-1]
     digits, letter = (token[:-1], token[-1]) if token[-1].isalpha() and len(token) > 1 else (token, "")
     if letter in "OIL":  # a lookalike digit, not a letter after the number
         digits, letter = token, ""

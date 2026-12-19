@@ -17,7 +17,7 @@ from app.recognition import detect, magic
 from jobs.evaluate_scan import make_photo
 
 WOOD_TABLE = (70, 110, 150)
-SET_CODES = {"DMU", "ONE", "M21", "SLD", "LEA", "STA"}
+SET_CODES = {"DMU", "ONE", "M21", "SLD", "LEA", "STA", "TMT"}
 
 
 def drawn_magic_card(name: str, code_lines: tuple[str, ...]) -> np.ndarray:
@@ -56,6 +56,9 @@ def photo(name: str, *code_lines: str, turn: int = 0) -> np.ndarray:
     (["3/3", "0107/281 M", "DMU EN"], ["107"], ["DMU"]),  # power and toughness are no code
     (["Illus. Matt Cavotta", "TM & © 1993-2002 Wizards of the Coast, Inc. 107/143"], ["107"], []),  # older frames
     (["044/063 U", "STA • IT ANATO FINNSTARK ™ & © 2021 Wizards of the Coast"], ["44"], ["STA"]),  # one OCR line
+    (["L 0257", "TMT ★ EN"], ["257"], ["TMT"]),  # rarity before the number; the foil star
+    (["L0257", "TMT★EN"], ["257"], ["TMT"]),  # the same, read without spaces
+    (["0107R", "DMU EN"], ["107"], ["DMU"]),
 ])
 def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
     assert magic.read_magic_code(lines, SET_CODES) == (numbers, codes)
