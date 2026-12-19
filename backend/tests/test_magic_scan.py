@@ -174,6 +174,20 @@ def test_the_border_tells_a_white_bordered_reprint_apart():
     assert (magic.border_of(black), magic.border_of(white)) == ("black", "white")
 
 
+def test_a_misread_digit_is_fixed_when_the_name_agrees(catalog):
+    # As the server's log showed it on 19/12/2026: 354 for 334, 'Cas' for Coast.
+    result = magic.identify(catalog, photo("Plains", "Illus. Rob Alexander", "d od dhe Cas, Inc. 354 350"), "it")
+
+    # No year read: the black-bordered 334 of a 350-card set, Odyssey or Onslaught;
+    # Seventh Edition's is white-bordered, and every other Plains is left out.
+    assert result.status == "ambiguous"
+    assert {c.card_id for c in result.candidates} == {"magic:ody-334", "magic:ons-334"}
+
+
+def test_lookalike_numbers():
+    assert "334" in magic.lookalikes("354") and "107" in magic.lookalikes("101")
+
+
 def test_a_code_no_card_has_is_not_found(catalog):
     result = magic.identify(catalog, photo("Nobody Known", "0999 R", "DMU EN"), "it")
 

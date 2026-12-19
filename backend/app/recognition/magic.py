@@ -63,7 +63,7 @@ RARITY = "CURMLSTP"
 # frames print the number and the set size at the end of the copyright line:
 # only those are read there. OCR misreads them ('Woards', 'Ine.', no ©), so
 # the copyright is also known by its years ('1993-2001') or by 'Coast'.
-NOT_CODE = re.compile(r"©|W\w{0,2}ARDS|COAST|ILLUS|™|\bTM\b|\(C\)")
+NOT_CODE = re.compile(r"©|W\w{0,2}ARDS|COAST|ILLUS|™|\bTM\b|\(C\)|\bIN[CE]\b")
 YEAR = re.compile(r"(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)")
 # '1993-2001', also misread ('1093-2001', '1903-2001', '1993 2001').
 YEAR_RANGE = re.compile(r"(?<!\d)1\d{3}\s*[-–—]?\s*(?:19[89]\d|20[0-4]\d)(?!\d)")
@@ -284,6 +284,30 @@ def _printings_like(conn: psycopg.Connection, line: str) -> dict[str, list[str]]
     return found
 
 
+# Digits OCR mistakes for one another in small print.
+CONFUSED = {"3": "58", "5": "36", "8": "36", "6": "58", "1": "7", "7": "1", "0": "8"}
+
+
+def lookalikes(number: str) -> list[str]:
+    """The number with one digit swapped for one OCR confuses it with ('354' -> '334', …)."""
+    found = []
+    for i, ch in enumerate(number):
+        for other in CONFUSED.get(ch, ""):
+            candidate = (number[:i] + other + number[i + 1:]).lstrip("0") or "0"
+            if candidate not in found and candidate != number:
+                found.append(candidate)
+    return found
+
+
+def named_in(conn: psycopg.Connection, ids: list[str], lines: list[str]) -> list[str]:
+    """Of these cards, those whose name is read in the lines."""
+    if not ids or not lines:
+        return []
+    names = catalog.names_of(conn, ids)
+    found_text = " ".join(lines)
+    return [i for i in ids if any(text.name_in_text(n, found_text) for n in names.get(i, []))]
+
+
 def released_in(conn: psycopg.Connection, ids: list[str], year: int) -> list[str]:
     """Of these cards, those of sets released in the copyright year (else the
     year after: sets out early in the year), in order."""
@@ -364,13 +388,18 @@ def with_border(conn: psycopg.Connection, ids: list[str], border: str | None) ->
 def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanResult:
     """Identify the Magic card in a photo (see detect.decode).
 
-    Each view is tried in turn. A result from a code (set code and number, or
-    number and set size) is returned at once; one from the name only is kept
-    while the other views are tried, since another view may read the code.
+    Each view is tried in turn. One card found is returned at once; several
+    are kept (the shortest list) while the other views are tried, since
+    another view may read the code, or the year, that picks one.
     """
     set_codes = magic_set_codes(conn)
     first_code: CollectorCode | None = None
-    by_name_only: ScanResult | None = None
+    best: ScanResult | None = None  # an ambiguous result, while other views are tried
+
+    def keep(found: ScanResult) -> None:
+        nonlocal best
+        if best is None or len(found.candidates) < len(best.candidates):
+            best = found
     views = list(_views(image))
     # The border, from the first straightened view that shows it: the tight
     # outline may follow the coloured frame inside a black border.
@@ -403,8 +432,10 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
         if exact:
             found = result(by_name(conn, exact, name_lines),
                            lambda card: _code(card.set_code, card.local_number, raw))
-            if found:
+            if found and found.status == "matched":
                 return found
+            if found:
+                keep(found)
 
         # 1b. Older frames: number and set size, no set code; the copyright year helps.
         if not exact:
@@ -418,11 +449,21 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
                     hits = cards_with_code(conn, None, number, sizes[number], when)
                     if hits:
                         break
+                if not hits:
+                    # A misread digit ('354' for 334): the lookalike numbers of a set of
+                    # that size, kept only when the name read at the top is theirs.
+                    near = [i for other in lookalikes(number)
+                            for i in cards_with_code(conn, None, other, sizes[number])]
+                    named_near = named_in(conn, near, name_lines)
+                    dated_near = released_in(conn, named_near, year) if year is not None else []
+                    hits = dated_near or named_near
                 if hits and len(hits) <= MAX_CANDIDATES:
                     found = result(by_name(conn, hits, name_lines),
                                    lambda card: _code(None, card.local_number, raw))
-                    if found:
+                    if found and found.status == "matched":
                         return found
+                    if found:
+                        keep(found)
 
         # 2. The name, among the cards of the set codes or numbers read, else everywhere.
         named = cards_named(conn, name_lines) if is_card else []
@@ -436,13 +477,13 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
                            lambda card: _code(card.set_code, card.local_number, raw) if within else None)
             if found and found.status == "matched":
                 return found
-            if found and (by_name_only is None or len(found.candidates) < len(by_name_only.candidates)):
-                by_name_only = found  # another view may still read the code
+            if found:
+                keep(found)  # another view may still read the code
 
         if first_code is None and (codes or numbers):
             first_code = _code(codes[0] if codes else None, numbers[0] if numbers else None, raw)
-    if by_name_only is not None:
-        return by_name_only
+    if best is not None:
+        return best
     if first_code is not None:
         return _result("not_found", first_code)
     return _result("unreadable")
