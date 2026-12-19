@@ -182,9 +182,9 @@ def cards_with_code(conn: psycopg.Connection, set_code: str | None, number: str 
     if set_size is not None:
         where.append("s.official_count = %s")
         params.append(set_size)
-    if year is not None:  # a set's cards carry the copyright of its year, or of the year before
-        where.append("extract(year FROM s.release_date) BETWEEN %s AND %s")
-        params.extend([year, year + 1])
+    if year is not None:  # the set's release year (callers try the year after too)
+        where.append("extract(year FROM s.release_date) = %s")
+        params.append(year)
     if set_code is not None:
         where.append("upper(s.abbreviation) = %s")
         params.append(set_code)
@@ -232,12 +232,15 @@ def _printings_like(conn: psycopg.Connection, line: str) -> dict[str, list[str]]
 
 
 def released_in(conn: psycopg.Connection, ids: list[str], year: int) -> list[str]:
-    """Of these cards, those of sets released in the copyright year or the next, in order."""
-    found = set(_ids(conn, "SELECT c.card_id FROM cards c JOIN sets s ON s.set_id = c.set_id"
-                           " WHERE c.card_id = ANY(%s)"
-                           " AND extract(year FROM s.release_date) BETWEEN %s AND %s",
-                     (ids, year, year + 1)))
-    return [i for i in ids if i in found]
+    """Of these cards, those of sets released in the copyright year (else the
+    year after: sets out early in the year), in order."""
+    for when in (year, year + 1):
+        found = set(_ids(conn, "SELECT c.card_id FROM cards c JOIN sets s ON s.set_id = c.set_id"
+                               " WHERE c.card_id = ANY(%s) AND extract(year FROM s.release_date) = %s",
+                         (ids, when)))
+        if found:
+            return [i for i in ids if i in found]
+    return []
 
 
 def by_name(conn: psycopg.Connection, ids: list[str], lines: list[str]) -> list[str]:
@@ -309,9 +312,13 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
             for number in numbers[:2]:
                 if number not in sizes:
                     continue
-                found = cards_with_code(conn, None, number, sizes[number], year)
-                if not found and year is not None:
-                    found = cards_with_code(conn, None, number, sizes[number])
+                # A set's cards carry the copyright of its release year, or of the
+                # year before for sets out early in the year: that year first.
+                found = []
+                for when in ([year, year + 1] if year is not None else []) + [None]:
+                    found = cards_with_code(conn, None, number, sizes[number], when)
+                    if found:
+                        break
                 if found and len(found) <= MAX_CANDIDATES:
                     ids = by_name(conn, found, name_lines)
                     cards = catalog.summaries_of(conn, ids, lang)
