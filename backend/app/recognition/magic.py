@@ -217,9 +217,15 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
 FOIL_STAR = re.compile(r"[★☆✩✭✮*]")
 
 
+# Some older premium printings put the star by the number in the copyright line ('★334/350').
+STAR_BY_NUMBER = re.compile(r"[★☆✩✭✮]\s*\d{1,4}\s*/\s*\d{2,4}|\d{1,4}\s*/\s*\d{2,4}\s*[★☆✩✭✮]")
+
+
 def reads_foil(lines: list[str]) -> bool:
-    """The foil star read in the code ('TMT ★ EN', 'DMU*EN'), before any copyright."""
-    return any(FOIL_STAR.search(split_copyright(line.upper())[0]) for line in lines)
+    """The foil star read in the code ('TMT ★ EN', 'DMU*EN'), before any
+    copyright, or by the number of an older premium card ('★334/350')."""
+    return any(FOIL_STAR.search(split_copyright(line.upper())[0]) or STAR_BY_NUMBER.search(line)
+               for line in lines)
 
 
 def magic_set_codes(conn: psycopg.Connection) -> set[str]:

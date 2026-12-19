@@ -189,6 +189,7 @@ def test_a_misread_digit_is_fixed_when_the_name_agrees(catalog):
     (["0257 L", "DMU*EN"], True),
     (["0107 R", "DMU • EN"], False),
     (["Illus. Rob Alexander", "TM & (c) 1993-2001 Wizards 334/350"], False),  # older foils: no star
+    (["TM & (c) 1993-2001 Wizards ★334/350"], True),  # some older premium printings
 ])
 def test_the_foil_star(lines, foil):
     assert magic.reads_foil(lines) is foil
