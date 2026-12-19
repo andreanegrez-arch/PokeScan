@@ -21,6 +21,7 @@ import {
   getQuickScan,
   guideBox,
   look,
+  setItemFoil,
   setItemQuantity,
   lowOf,
   trendOf,
@@ -77,12 +78,13 @@ export function QuickScanPage() {
 
   const matched = items.filter((item) => item.status === 'matched' && item.card)
   const copies = matched.reduce((sum, item) => sum + item.quantity, 0)
-  const total = matched.reduce((sum, item) => sum + (trendOf(item.card!) ?? 0) * item.quantity, 0)
+  const total = matched.reduce((sum, item) => sum + (trendOf(item.card!, item.foil) ?? 0) * item.quantity, 0)
   const full = taken >= MAX_PHOTOS
 
   function addAll() {
     for (const item of matched) {
-      addToCollection(item.card!, { variant: 'normal', condition: null, quantity: item.quantity, purchasePrice: null })
+      // Magic's foil is the second version of the card, stored as 'reverse' (labelled Foil).
+      addToCollection(item.card!, { variant: item.foil ? 'reverse' : 'normal', condition: null, quantity: item.quantity, purchasePrice: null })
       setItemQuantity(item.id, 0)
     }
     setAdded(copies)
@@ -95,7 +97,10 @@ export function QuickScanPage() {
     try {
       for (let start = 0; start < lines.length; start += 200) {
         const batch = lines.slice(start, start + 200)
-        await addItems(sessionId, batch.map((item) => ({ card_id: item.card!.card_id, quantity: item.quantity })))
+        await addItems(
+          sessionId,
+          batch.map((item) => ({ card_id: item.card!.card_id, quantity: item.quantity, variant: item.foil ? 'foil' : 'normal' })),
+        )
         for (const item of batch) setItemQuantity(item.id, 0)
       }
       setSessionAdded(lines.length)
@@ -430,6 +435,17 @@ function QuickRow({ item }: { item: QuickItem }) {
             <span className="small">
               {card.set_name} · {cardNumber(card)}
             </span>
+            {card.game === 'magic' && (
+              <button
+                type="button"
+                className="quick-foil"
+                aria-pressed={item.foil}
+                title={t.quickFoilHint}
+                onClick={() => setItemFoil(item.id, !item.foil)}
+              >
+                {item.foil ? `★ ${t.foil}` : t.foil}
+              </button>
+            )}
           </>
         )}
         {item.status === 'ambiguous' && (
@@ -462,10 +478,10 @@ function QuickRow({ item }: { item: QuickItem }) {
       <div className="quick-side">
         {item.status === 'matched' && card && (
           <>
-            <b title={t.trend}>{trendOf(card) != null ? formatEuro(t, trendOf(card)!) : '—'}</b>
-            {lowOf(card) != null && (
+            <b title={t.trend}>{trendOf(card, item.foil) != null ? formatEuro(t, trendOf(card, item.foil)!) : '—'}</b>
+            {lowOf(card, item.foil) != null && (
               <span className="small">
-                {t.low} {formatEuro(t, lowOf(card)!)}
+                {t.low} {formatEuro(t, lowOf(card, item.foil)!)}
               </span>
             )}
             <div className="quick-quantity">

@@ -150,7 +150,12 @@ class ScanResult(BaseModel):
 # ---------------------------------------------------------------------------
 # Card details and prices
 # ---------------------------------------------------------------------------
-
+    foil: bool | None = Field(
+        None,
+        description="True when the code reads as a foil's (Magic since 2015 prints a "
+                    "star between set and language: 'TMT ★ EN'); null when unknown: older "
+                    "foils have no star, and the star may not be read",
+    )
 
 class VariantPrices(BaseModel):
     """Cardmarket prices for one variant, in EUR."""

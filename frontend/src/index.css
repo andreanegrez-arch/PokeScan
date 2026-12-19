@@ -5603,3 +5603,22 @@ nav a[aria-current='page'] {
 .scan-games {
   margin-bottom: 8px;
 }
+
+/* Quick scan: foil or not (Magic). */
+.quick-foil {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.quick-foil[aria-pressed='true'] {
+  border-color: #d9b44a;
+  color: #f2d27a;
+  background: rgba(217, 180, 74, 0.12);
+}

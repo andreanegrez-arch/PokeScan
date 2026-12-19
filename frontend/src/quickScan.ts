@@ -24,6 +24,8 @@ export type QuickItem = {
   card: CardDetail | null
   candidates: CardSummary[]
   quantity: number
+  /** Foil: the star read in the code (Magic), or set by hand (older foils have none). */
+  foil: boolean
   error: string | null
 }
 
@@ -70,7 +72,10 @@ function newId() {
 
 /** A card found: one more copy of a card already in the list, or a new line. */
 function found(id: string, card: CardDetail) {
-  const same = state.items.find((item) => item.id !== id && item.status === 'matched' && item.card?.card_id === card.card_id)
+  const foil = state.items.find((item) => item.id === id)?.foil ?? false
+  const same = state.items.find(
+    (item) => item.id !== id && item.status === 'matched' && item.card?.card_id === card.card_id && item.foil === foil,
+  )
   if (same) {
     set({
       items: state.items
@@ -90,6 +95,7 @@ async function work() {
     try {
       const result = await scanCard(photo, null, lang, undefined, game)
       const code = formatCode(result.code)
+      if (result.foil) update(id, { foil: true })
       // Each card counts as one scan for the ads (a photo without a card doesn't).
       if (result.status !== 'unreadable') countScans()
       if (result.status === 'matched' && result.match) {
@@ -117,7 +123,7 @@ export function addPhoto(photo: File, thumb: string, lang: Lang, t: Strings, gam
   const id = newId()
   set({
     items: [
-      { id, thumb, status: 'pending', code: '', card: null, candidates: [], quantity: 1, error: null },
+      { id, thumb, status: 'pending', code: '', card: null, candidates: [], quantity: 1, foil: false, error: null },
       ...state.items,
     ],
     taken: state.taken + 1,
@@ -138,6 +144,11 @@ export async function choose(id: string, cardId: string, lang: Lang, t: Strings)
   }
 }
 
+/** Foil or not, by hand: older foils carry no star. */
+export function setItemFoil(id: string, foil: boolean) {
+  update(id, { foil })
+}
+
 export function setItemQuantity(id: string, quantity: number) {
   if (quantity <= 0) set({ items: state.items.filter((item) => item.id !== id) })
   else update(id, { quantity })
@@ -149,13 +160,16 @@ export function clearQuickScan() {
   set({ items: [], taken: 0, waiting: 0, missedAt: null })
 }
 
-/** Cardmarket trend of the normal version (reverse if only that has one). */
-export function trendOf(card: CardDetail): number | null {
+/** Cardmarket trend of the normal version (reverse if only that has one); of
+ * the foil (Magic's second price line) when `foil`, if it has one. */
+export function trendOf(card: CardDetail, foil = false): number | null {
+  if (foil && card.prices?.reverse?.trend != null) return card.prices.reverse.trend
   return card.prices?.normal?.trend ?? card.prices?.reverse?.trend ?? null
 }
 
 /** Cardmarket low (cheapest offer) of the same version trendOf reads. */
-export function lowOf(card: CardDetail): number | null {
+export function lowOf(card: CardDetail, foil = false): number | null {
+  if (foil && card.prices?.reverse?.trend != null) return card.prices.reverse.low ?? null
   return card.prices?.normal?.trend != null ? card.prices.normal.low ?? null : card.prices?.reverse?.low ?? null
 }
 

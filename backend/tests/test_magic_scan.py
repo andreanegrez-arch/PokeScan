@@ -184,6 +184,16 @@ def test_a_misread_digit_is_fixed_when_the_name_agrees(catalog):
     assert {c.card_id for c in result.candidates} == {"magic:ody-334", "magic:ons-334"}
 
 
+@pytest.mark.parametrize(("lines", "foil"), [
+    (["L 0257", "TMT ★ EN"], True),
+    (["0257 L", "DMU*EN"], True),
+    (["0107 R", "DMU • EN"], False),
+    (["Illus. Rob Alexander", "TM & (c) 1993-2001 Wizards 334/350"], False),  # older foils: no star
+])
+def test_the_foil_star(lines, foil):
+    assert magic.reads_foil(lines) is foil
+
+
 def test_lookalike_numbers():
     assert "334" in magic.lookalikes("354") and "107" in magic.lookalikes("101")
 

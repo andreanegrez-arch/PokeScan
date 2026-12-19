@@ -214,6 +214,14 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
     return numbers, codes
 
 
+FOIL_STAR = re.compile(r"[★☆✩✭✮*]")
+
+
+def reads_foil(lines: list[str]) -> bool:
+    """The foil star read in the code ('TMT ★ EN', 'DMU*EN'), before any copyright."""
+    return any(FOIL_STAR.search(split_copyright(line.upper())[0]) for line in lines)
+
+
 def magic_set_codes(conn: psycopg.Connection) -> set[str]:
     return {row[0] for row in conn.execute(
         "SELECT DISTINCT upper(abbreviation) FROM sets WHERE game = %s AND abbreviation IS NOT NULL",
@@ -406,25 +414,29 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
     border = next((b for v, is_card, turned in views if is_card and not turned
                    for b in [border_of(v)] if b), None)
 
+    star = False  # the foil star, read in any view
+
     def result(ids: list[str], code_of) -> ScanResult | None:
         cards = catalog.summaries_of(conn, with_border(conn, ids, border)[:MAX_CANDIDATES], lang)
         if not cards:
             return None
         code = code_of(cards[0])
-        if len(cards) == 1:
-            return _result("matched", code, match=cards[0])
-        return _result("ambiguous", code, candidates=cards)
+        found = (_result("matched", code, match=cards[0]) if len(cards) == 1
+                 else _result("ambiguous", code, candidates=cards))
+        found.foil = True if star else None
+        return found
 
     for view, is_card, _turned in views:
         corner_lines = text.read_lines(code_strip(view) if is_card else view)
         numbers, codes = read_magic_code(corner_lines, set_codes)
         sizes, year = read_print_details(corner_lines)
+        star = star or reads_foil(corner_lines)
         name_lines = text.read_lines(name_strip(view)) if is_card else corner_lines
         raw = " ".join(corner_lines).strip()
         # WARNING so it reaches the container log (no logging set up for INFO); while tuning
-        log.warning("magic scan view %s: strip=%r name=%r numbers=%s codes=%s sizes=%s year=%s border=%s",
+        log.warning("magic scan view %s: strip=%r name=%r numbers=%s codes=%s sizes=%s year=%s border=%s foil=%s",
                     "card" if is_card else "photo", corner_lines, name_lines[:3], numbers, codes, sizes,
-                    year, border)
+                    year, border, star)
 
         # 1. Set code and number: the printing.
         exact = [i for code in codes for number in numbers for i in cards_with_code(conn, code, number)]
@@ -483,6 +495,7 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
         if first_code is None and (codes or numbers):
             first_code = _code(codes[0] if codes else None, numbers[0] if numbers else None, raw)
     if best is not None:
+        best.foil = True if star else None
         return best
     if first_code is not None:
         return _result("not_found", first_code)

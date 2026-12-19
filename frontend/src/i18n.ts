@@ -133,6 +133,7 @@ const it = {
     magic: 'Per nome (in inglese), oppure con la sigla del set e il numero stampati in basso a sinistra.',
   } as Record<string, string>,
   foil: 'Foil',
+  quickFoilHint: 'Foil: riconosciuto dalla stellina ★ nel codice (carte dal 2015). Le foil più vecchie non ce l’hanno: toccalo per segnarla.',
   sourceCredit: {
     magic: 'Dati e immagine della carta: Scryfall. Immagine non modificata, come chiede Scryfall.',
   } as Record<string, string>,
@@ -536,6 +537,7 @@ const en: Strings = {
     magic: 'By name (in English), or with the set code and number printed at the bottom left.',
   },
   foil: 'Foil',
+  quickFoilHint: 'Foil: recognized from the ★ star in the code (cards from 2015). Older foils have none: tap to mark it.',
   sourceCredit: {
     magic: 'Card data and image: Scryfall. Image unaltered, as Scryfall asks.',
   },

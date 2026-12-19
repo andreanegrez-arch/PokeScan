@@ -418,6 +418,8 @@ export interface components {
              * @enum {string}
              */
             status: "matched" | "ambiguous" | "unreadable" | "not_found";
+            /** @description True when the code reads as a foil's (Magic: 'TMT ★ EN'); null when unknown */
+            foil?: boolean | null;
             /** @description Null when status is unreadable */
             code: components["schemas"]["CollectorCode"] | null;
             /** @description Set only when status is matched */
