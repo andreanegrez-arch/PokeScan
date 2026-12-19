@@ -7,7 +7,7 @@ import { CardTile } from '../components/CardTile'
 import { ConditionPanel } from '../components/ConditionPanel'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { ScanProgress } from '../components/ScanProgress'
-import { ScanGameChips } from '../components/ScanGameChips'
+import { ScanGameChips, lastScanGame } from '../components/ScanGameChips'
 import { errorMessage, formatCode } from '../format'
 import { useLang } from '../i18n'
 import { currentRoute, navigate, paths, useTitle } from '../router'
@@ -30,7 +30,7 @@ export function ScanPage({
   const [phase, setPhase] = useState<'idle' | 'scanning' | 'caught'>('idle')
   const [error, setError] = useState<string | null>(null)
   const busy = phase !== 'idle'
-  const game = scan.game ?? 'pokemon'
+  const game = scan.game ?? lastScanGame()
   useTitle(t.scanTitle, t.siteDescription)
 
   async function handleScan(event: FormEvent) {

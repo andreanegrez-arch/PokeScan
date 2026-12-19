@@ -6,8 +6,12 @@ border (card frames from 2015 on), on two lines:
     0123/280 R        collector number, set size (older frames), rarity letter
     DMU • EN          set code, language
 
-Recent sets print the number alone ('0123 R'). Cards before 2015 print no
-number: they are found by their name, printed at the top left.
+Recent sets print the number alone ('0123 R'). Cards from about 1998 to
+2014 print the number and the set size at the end of the copyright line
+('™ & © 1993-2002 Wizards of the Coast, Inc. 107/143'), with no set code:
+the number, the set size and the copyright year find the set. Older cards
+print no number: they are found by their name, printed at the top left
+(in English, or in Italian when the catalogue has the Italian printings).
 
 1. Find the card in the photo and straighten it (detect.py, as for Pokémon);
    no outline: the photo may be cropped to the card, or the whole photo is read.
@@ -47,14 +51,43 @@ LOOKALIKE_DIGITS = str.maketrans("OIL", "011")
 # 0123/280: the number, then the set size printed on older frames.
 NUMBER_AND_TOTAL = re.compile(r"(?<![A-Z0-9])([0-9OIL]{1,4}[A-Z]?)\s*/\s*([0-9OIL]{1,4})(?![0-9])")
 TOKEN = re.compile(r"[A-Z0-9★]+")
-# Lines of the corner that are not the code: the copyright and the artist.
-NOT_CODE = re.compile(r"©|WIZARDS|ILLUS|™|\bTM\b")
+# Lines of the strip that are not the code: the copyright and the artist. Old
+# frames print the number and the set size at the end of the copyright line:
+# only those are read there.
+NOT_CODE = re.compile(r"©|WIZARDS|ILLUS|™|\bTM\b|\(C\)")
+YEAR = re.compile(r"(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)")
+# A number over a set size smaller than this is a creature's power and
+# toughness ('3/3'), not a code.
+MIN_SET_SIZE = 20
 
 
-def code_corner(card: np.ndarray) -> np.ndarray:
-    """Bottom left of the card, where the collector code is printed."""
-    height, width = card.shape[:2]
-    return card[int(height * 0.90):, : int(width * 0.62)]
+def code_strip(card: np.ndarray) -> np.ndarray:
+    """Bottom of the card: the code at the left (recent frames) or at the end
+    of the copyright line (older frames)."""
+    height = card.shape[0]
+    return card[int(height * 0.89):, :]
+
+
+def _pairs(line: str) -> list[tuple[str, str]]:
+    """'number/size' pairs of a line, power and toughness left out."""
+    return [(n, t) for n, t in NUMBER_AND_TOTAL.findall(line)
+            if int(t.translate(LOOKALIKE_DIGITS)) >= MIN_SET_SIZE]
+
+
+def read_print_details(lines: list[str]) -> tuple[dict[str, int], int | None]:
+    """Set sizes printed after the numbers ('107/143' -> {'107': 143}) and the
+    last copyright year, both None-free; for the older frames' code."""
+    sizes: dict[str, int] = {}
+    years: list[int] = []
+    for line in lines:
+        line = line.upper()
+        for number, total in _pairs(line):
+            found = _number(number)
+            if found:
+                sizes.setdefault(found, int(total.translate(LOOKALIKE_DIGITS)))
+        if NOT_CODE.search(line):
+            years.extend(int(y) for y in YEAR.findall(line))
+    return sizes, max(years) if years else None
 
 
 def name_strip(card: np.ndarray) -> np.ndarray:
@@ -86,14 +119,15 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
     codes: list[str] = []
     for line in lines:
         line = line.upper()
-        if NOT_CODE.search(line):
-            continue
         sizes = set()
-        for number, total in NUMBER_AND_TOTAL.findall(line):
+        for number, total in _pairs(line):
             found = _number(number)
             if found and found not in numbers:
                 numbers.append(found)
             sizes.add(total)
+        if NOT_CODE.search(line):
+            continue  # the copyright line: its number/size only, never its years
+        line = NUMBER_AND_TOTAL.sub(" ", line)  # power and toughness ('3/3') too
         for token in TOKEN.findall(line):
             if token in sizes:
                 continue
@@ -124,9 +158,17 @@ def _ids(conn: psycopg.Connection, sql: str, params: tuple) -> list[str]:
 NEWEST_FIRST = " ORDER BY s.release_date DESC NULLS LAST, c.card_id LIMIT 200"
 
 
-def cards_with_code(conn: psycopg.Connection, set_code: str | None, number: str | None) -> list[str]:
-    """Magic cards with this set code and/or number."""
+def cards_with_code(conn: psycopg.Connection, set_code: str | None, number: str | None,
+                    set_size: int | None = None, year: int | None = None) -> list[str]:
+    """Magic cards with this set code and/or number; `set_size` and `year`
+    (copyright) narrow the sets when the code has no set code (older frames)."""
     where, params = ["c.game = %s"], [GAME]
+    if set_size is not None:
+        where.append("s.official_count = %s")
+        params.append(set_size)
+    if year is not None:  # a set's cards carry the copyright of its year, or of the year before
+        where.append("extract(year FROM s.release_date) BETWEEN %s AND %s")
+        params.extend([year, year + 1])
     if set_code is not None:
         where.append("upper(s.abbreviation) = %s")
         params.append(set_code)
@@ -216,8 +258,9 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
     set_codes = magic_set_codes(conn)
     first_code: CollectorCode | None = None
     for view, is_card, _turned in _views(image):
-        corner_lines = text.read_lines(code_corner(view) if is_card else view)
+        corner_lines = text.read_lines(code_strip(view) if is_card else view)
         numbers, codes = read_magic_code(corner_lines, set_codes)
+        sizes, year = read_print_details(corner_lines)
         name_lines = text.read_lines(name_strip(view)) if is_card else corner_lines
         raw = " ".join(corner_lines).strip()
 
@@ -232,6 +275,23 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
                 if len(cards) == 1:
                     return _result("matched", code, match=cards[0])
                 return _result("ambiguous", code, candidates=cards)
+
+        # 1b. Older frames: number and set size, no set code; the copyright year helps.
+        if not exact and not codes:
+            for number in numbers[:2]:
+                if number not in sizes:
+                    continue
+                found = cards_with_code(conn, None, number, sizes[number], year)
+                if not found and year is not None:
+                    found = cards_with_code(conn, None, number, sizes[number])
+                if found and len(found) <= MAX_CANDIDATES:
+                    ids = by_name(conn, found, name_lines)
+                    cards = catalog.summaries_of(conn, ids, lang)
+                    if cards:
+                        code = _code(None, cards[0].local_number, raw)
+                        if len(cards) == 1:
+                            return _result("matched", code, match=cards[0])
+                        return _result("ambiguous", code, candidates=cards)
 
         # 2. The name, among the cards of the set codes or numbers read, else everywhere.
         named = cards_named(conn, name_lines) if is_card else []

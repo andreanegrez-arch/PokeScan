@@ -56,6 +56,14 @@ def build(cards: Iterable[dict[str, Any]]) -> Catalog:
                 catalog.source_ids[cid] = str(card["id"])
         name = card.get("printed_name") if lang != "en" else None
         catalog.card_translations.append((cid, "it" if lang == "it" else "en", name or card["name"], image(card)))
+    # The set's size as printed on older cards ('107/143'): its numbered cards.
+    numbered: dict[str, int] = {}
+    for row in catalog.cards.values():
+        if str(row[2]).isdigit():
+            numbered[row[1]] = numbered.get(row[1], 0) + 1
+    for sid, row in catalog.sets.items():
+        if numbered.get(sid):
+            catalog.sets[sid] = row[:4] + (numbered[sid],) + row[5:]
     # One name per card and language: the last read wins.
     catalog.card_translations = list({(row[0], row[1]): row for row in catalog.card_translations}.values())
     return catalog

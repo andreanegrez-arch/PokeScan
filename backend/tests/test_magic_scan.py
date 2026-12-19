@@ -27,7 +27,7 @@ def drawn_magic_card(name: str, code_lines: tuple[str, ...]) -> np.ndarray:
     cv2.rectangle(card, (70, 140), (width - 70, 560), (90, 120, 70), -1)  # the art
     cv2.putText(card, name, (70, 105), cv2.FONT_HERSHEY_DUPLEX, 1.3, (20, 20, 20), 2, cv2.LINE_AA)
     for i, line in enumerate(code_lines):
-        cv2.putText(card, line, (48, height - 60 + 32 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.85,
+        cv2.putText(card, line, (48, height - 28 - 32 * (len(code_lines) - 1 - i)), cv2.FONT_HERSHEY_SIMPLEX, 0.85,
                     (235, 235, 235), 2, cv2.LINE_AA)
     return card
 
@@ -53,9 +53,16 @@ def photo(name: str, *code_lines: str, turn: int = 0) -> np.ndarray:
     (["0045 C", "M21 EN"], ["45"], ["M21"]),  # a set code with digits
     (["0107/281 M", "XYZ EN"], ["107"], []),  # not a Magic set of the catalog
     (["™ & © 2022 Wizards of the Coast"], [], []),
+    (["3/3", "0107/281 M", "DMU EN"], ["107"], ["DMU"]),  # power and toughness are no code
+    (["Illus. Matt Cavotta", "TM & © 1993-2002 Wizards of the Coast, Inc. 107/143"], ["107"], []),  # older frames
 ])
 def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
     assert magic.read_magic_code(lines, SET_CODES) == (numbers, codes)
+
+
+def test_older_frames_give_the_set_size_and_the_copyright_year():
+    lines = ["Illus. Rob Alexander", "TM & (c) 1993-2001 Wizards of the Coast, Inc. 334/350", "3/3"]
+    assert magic.read_print_details(lines) == ({"334": 350}, 2001)
 
 
 # ---------------------------------------------------------------------------
@@ -64,16 +71,20 @@ def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
 
 @pytest.fixture
 def catalog(db):
-    sets = [("magic:dmu", "DMU", "2022-09-09"), ("magic:one", "ONE", "2023-02-10"),
-            ("magic:lea", "LEA", "1993-08-05")]
-    for set_id, code, released in sets:
-        db.execute("INSERT INTO sets (set_id, abbreviation, release_date, game) VALUES (%s, %s, %s, 'magic')",
-                   (set_id, code, released))
+    sets = [("magic:dmu", "DMU", "2022-09-09", 281), ("magic:one", "ONE", "2023-02-10", 271),
+            ("magic:lea", "LEA", "1993-08-05", None), ("magic:ody", "ODY", "2001-10-01", 350),
+            ("magic:8ed", "8ED", "2003-07-28", 350)]
+    for set_id, code, released, size in sets:
+        db.execute("INSERT INTO sets (set_id, abbreviation, release_date, official_count, game)"
+                   " VALUES (%s, %s, %s, %s, 'magic')", (set_id, code, released, size))
         db.execute("INSERT INTO set_translations (set_id, lang, name) VALUES (%s, 'en', %s)", (set_id, code))
     cards = [("magic:dmu-107", "magic:dmu", "107", "Sheoldred, the Apocalypse"),
              ("magic:dmu-168", "magic:dmu", "168", "Llanowar Elves"),
              ("magic:one-107", "magic:one", "107", "Elesh Norn, Mother of Machines"),
-             ("magic:lea-210", "magic:lea", "210", "Llanowar Elves")]
+             ("magic:lea-210", "magic:lea", "210", "Llanowar Elves"),
+             ("magic:ody-334", "magic:ody", "334", "Plains"),
+             ("magic:8ed-334", "magic:8ed", "334", "Forest"),
+             ("magic:8ed-331", "magic:8ed", "331", "Plains")]  # the name alone: two printings
     for card_id, set_id, number, name in cards:
         db.execute("INSERT INTO cards (card_id, set_id, local_number, game) VALUES (%s, %s, %s, 'magic')",
                    (card_id, set_id, number))
@@ -117,6 +128,14 @@ def test_the_name_and_the_set_code_read_pick_one_printing(catalog):
 
     assert result.status == "matched"
     assert result.match.card_id == "magic:dmu-168"
+
+
+def test_an_older_frame_is_found_by_number_set_size_and_copyright_year(catalog):
+    result = magic.identify(catalog, photo("Plains", "Illus. Rob Alexander",
+                                           "TM & (c) 1993-2001 Wizards 334/350"), "it")
+
+    assert result.status == "matched"
+    assert result.match.card_id == "magic:ody-334"
 
 
 def test_a_code_no_card_has_is_not_found(catalog):

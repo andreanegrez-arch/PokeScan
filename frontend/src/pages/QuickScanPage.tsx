@@ -10,7 +10,7 @@ import { cardNumber, formatEuro } from '../format'
 import { useLang } from '../i18n'
 import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
-import { ScanGameChips } from '../components/ScanGameChips'
+import { ScanGameChips, lastScanGame } from '../components/ScanGameChips'
 import {
   MAX_PHOTOS,
   addPhoto,
@@ -64,7 +64,7 @@ export function QuickScanPage() {
   const [sessionAdded, setSessionAdded] = useState<number | null>(null)
   const [sessionError, setSessionError] = useState<string | null>(null)
   // The game of the cards to scan; a shop's session fixes it.
-  const [game, setGame] = useState<ScanGame>('pokemon')
+  const [game, setGame] = useState<ScanGame>(() => (sessionId ? 'pokemon' : lastScanGame()))
   useEffect(() => {
     if (!sessionId) return
     getSession(sessionId)
