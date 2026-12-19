@@ -33,9 +33,20 @@ def test_scryfall_build():
     assert card[5] == 662001 and card[7] == "magic"
     assert catalog.source_ids == {"magic:dmu-123": "sf-en-123"}  # the English printing's, as CardTrader gives
     assert catalog.borders == {"magic:dmu-123": "black"}
+    assert catalog.tags == {"magic:dmu-123": ""}
     names = {(r[0], r[1]): r[2] for r in catalog.card_translations}
     assert names[("magic:dmu-123", "en")] == "Llanowar Elves"
     assert names[("magic:dmu-123", "it")] == "Elfi di Llanowar"
+
+
+def test_scryfall_print_tags():
+    from jobs.catalogs.scryfall import print_tags
+    assert print_tags({"border_color": "borderless", "frame_effects": ["showcase"], "full_art": True}) == [
+        "borderless", "showcase"]
+    assert print_tags({"frame": "1997", "released_at": "2023-11-17", "finishes": ["etched"]}) == ["retro", "etched"]
+    assert print_tags({"frame": "1997", "released_at": "2001-10-01"}) == []  # an old card, not a retro reprint
+    assert print_tags({"promo_types": ["prerelease", "datestamped", "planeswalkerstamped"]}) == [
+        "prerelease", "stamped"]
 
 
 def test_scryfall_bulk_url():

@@ -6,7 +6,7 @@ import { cameraError } from '../components/CameraDialog'
 import { addItems, getSession } from '../business'
 import { useBusinessStrings } from '../businessStrings'
 import { addToCollection } from '../collection'
-import { cardNumber, formatEuro } from '../format'
+import { cardNumber, formatEuro, printTagsText } from '../format'
 import { useLang } from '../i18n'
 import { AdSlot } from '../components/AdSlot'
 import { ScanModes } from '../components/ScanModes'
@@ -434,6 +434,7 @@ function QuickRow({ item }: { item: QuickItem }) {
             </a>
             <span className="small">
               {card.set_name} · {cardNumber(card)}
+              {card.print_tags && card.print_tags.length > 0 && ` · ${printTagsText(card.print_tags, t.printTags)}`}
             </span>
             {card.game === 'magic' && (
               <button
@@ -459,7 +460,10 @@ function QuickRow({ item }: { item: QuickItem }) {
                   className="button secondary small"
                   onClick={() => choose(item.id, candidate.card_id, lang, t)}
                 >
-                  {candidate.set_name}
+                  {candidate.set_name} · {cardNumber(candidate)}
+                  {candidate.print_tags && candidate.print_tags.length > 0 && (
+                    <span className="quick-choice-tags"> · {printTagsText(candidate.print_tags, t.printTags)}</span>
+                  )}
                 </button>
               ))}
             </div>

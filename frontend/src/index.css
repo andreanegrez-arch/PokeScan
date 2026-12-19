@@ -5622,3 +5622,14 @@ nav a[aria-current='page'] {
   color: #f2d27a;
   background: rgba(217, 180, 74, 0.12);
 }
+
+/* A printing's marks (Showcase, Prerelease…) under the set. */
+.tile-tags {
+  font-size: 0.75rem;
+  color: #f2d27a;
+}
+
+.quick-choice-tags {
+  color: #f2d27a;
+  font-weight: 600;
+}

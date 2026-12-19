@@ -9,6 +9,11 @@ export function formatCode(code: CollectorCode | null) {
   return code.set_code ? `${code.set_code} ${number}` : number
 }
 
+/** The printing's marks (Showcase, Senza bordo, Prerelease…), joined; '' for none. */
+export function printTagsText(tags: string[] | undefined, labels: Record<string, string>) {
+  return (tags ?? []).map((tag) => labels[tag] ?? tag).join(' · ')
+}
+
 /** "25/102" as printed on the card; promos have no total. */
 export function cardNumber(card: Pick<CardSummary, 'local_number' | 'set_total'>) {
   return card.set_total ? `${card.local_number}/${card.set_total}` : card.local_number

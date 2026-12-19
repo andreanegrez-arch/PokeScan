@@ -31,6 +31,43 @@ def image(card: dict[str, Any]) -> str | None:
     return uris.get("normal") or uris.get("large")
 
 
+# Scryfall's frame effects and promo types worth telling a printing apart by,
+# with the tag we keep (shown by the scan's choices).
+FRAME_EFFECTS = {"showcase": "showcase", "extendedart": "extendedart", "etched": "etched",
+                 "inverted": "inverted", "shatteredglass": "showcase"}
+PROMO_TYPES = {"prerelease": "prerelease", "datestamped": "prerelease", "planeswalkerstamped": "stamped",
+               "stamped": "stamped", "promopack": "promopack", "serialized": "serialized",
+               "textured": "textured", "galaxyfoil": "galaxyfoil", "surgefoil": "surgefoil",
+               "doublerainbow": "doublerainbow", "buyabox": "buyabox", "bundle": "bundle",
+               "boxtopper": "boxtopper", "gilded": "gilded", "halofoil": "halofoil"}
+
+
+def print_tags(card: dict[str, Any]) -> list[str]:
+    """What sets this printing apart from the same card's others, in a stable order."""
+    tags: list[str] = []
+
+    def add(tag: str) -> None:
+        if tag not in tags:
+            tags.append(tag)
+
+    if card.get("border_color") == "borderless":
+        add("borderless")
+    for effect in card.get("frame_effects") or []:
+        if effect in FRAME_EFFECTS:
+            add(FRAME_EFFECTS[effect])
+    if card.get("full_art") and "borderless" not in tags:
+        add("fullart")
+    # An old frame on a recent card: a retro reprint.
+    if card.get("frame") in ("1993", "1997") and str(card.get("released_at") or "") >= "2019":
+        add("retro")
+    if "etched" in (card.get("finishes") or []) and "etched" not in tags:
+        add("etched")
+    for promo in card.get("promo_types") or []:
+        if promo in PROMO_TYPES:
+            add(PROMO_TYPES[promo])
+    return tags
+
+
 def build(cards: Iterable[dict[str, Any]]) -> Catalog:
     catalog = Catalog(game=GAME)
     for card in cards:
@@ -56,6 +93,7 @@ def build(cards: Iterable[dict[str, Any]]) -> Catalog:
                 catalog.source_ids[cid] = str(card["id"])
             if card.get("border_color"):
                 catalog.borders[cid] = card["border_color"]
+            catalog.tags[cid] = ",".join(print_tags(card))
         name = card.get("printed_name") if lang != "en" else None
         catalog.card_translations.append((cid, "it" if lang == "it" else "en", name or card["name"], image(card)))
     # The set's size as printed on older cards ('107/143'): its numbered cards.

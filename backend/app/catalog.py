@@ -78,7 +78,11 @@ LEFT JOIN LATERAL (
 
 CARD_DISPLAY_COLUMNS = """
     c.card_id, c.game, card_name.name, set_name.name AS set_name, s.abbreviation AS set_code,
-    c.local_number, s.official_count AS set_total, image.image_url,
+    c.local_number,
+    -- Magic's stored size counts every numbered card (for the older frames' code):
+    -- not what recent cards print, so it is not shown.
+    CASE WHEN c.game = 'pokemon' THEN s.official_count END AS set_total, image.image_url,
+    c.print_tags,
     fallback.image_url AS image_fallback_url
 """
 

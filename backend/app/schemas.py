@@ -7,7 +7,7 @@ The frontend's TypeScript types are generated from these models
 import datetime as dt
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Lang = Literal["it", "en"]
 
@@ -43,6 +43,23 @@ class CardBase(BaseModel):
         description="The English image, when image_url is another language's: TCGdex "
         "lists a few images it doesn't have, so show this one if image_url fails to load",
     )
+    print_tags: list[str] = Field(
+        default_factory=list,
+        description="What sets this printing apart from the same card's others (Magic, "
+                    "from Scryfall): showcase, extendedart, borderless, fullart, retro, "
+                    "etched, prerelease, stamped, promopack, serialized, textured, "
+                    "galaxyfoil, surgefoil, doublerainbow…",
+        examples=[["showcase"]],
+    )
+
+    @field_validator("print_tags", mode="before")
+    @classmethod
+    def _tags(cls, value):
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [tag for tag in value.split(",") if tag]
+        return value
 
 
 class CardSummary(CardBase):

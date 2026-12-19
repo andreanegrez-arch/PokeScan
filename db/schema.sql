@@ -142,6 +142,10 @@ ALTER TABLE cards ADD COLUMN IF NOT EXISTS source_id TEXT;
 -- The printing's border colour (Magic, from Scryfall: black, white, borderless…):
 -- the scan tells reprints apart with it (white-bordered core sets).
 ALTER TABLE cards ADD COLUMN IF NOT EXISTS border_color TEXT;
+-- What sets a printing apart from the same card's others (Magic, from Scryfall),
+-- comma separated: showcase, extendedart, borderless, fullart, retro, etched,
+-- prerelease, stamped, promopack, serialized, textured… Shown by the choices.
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS print_tags TEXT;
 CREATE INDEX IF NOT EXISTS cards_game_set_idx ON cards (game, set_id);
 CREATE INDEX IF NOT EXISTS cards_printed_code_idx ON cards (upper(printed_code));
 

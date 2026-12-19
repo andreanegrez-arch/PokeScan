@@ -133,6 +133,7 @@ const it = {
     magic: 'Per nome (in inglese), oppure con la sigla del set e il numero stampati in basso a sinistra.',
   } as Record<string, string>,
   foil: 'Foil',
+  printTags: { showcase: 'Showcase', extendedart: 'Extended art', borderless: 'Senza bordo', fullart: 'Full art', retro: 'Cornice retrò', etched: 'Etched foil', inverted: 'Inverted', prerelease: 'Prerelease', stamped: 'Timbro promo', promopack: 'Promo pack', serialized: 'Numerata', textured: 'Textured foil', galaxyfoil: 'Galaxy foil', surgefoil: 'Surge foil', doublerainbow: 'Double rainbow', buyabox: 'Buy-a-box', bundle: 'Bundle', boxtopper: 'Box topper', gilded: 'Gilded foil', halofoil: 'Halo foil' } as Record<string, string>,
   quickFoilHint: 'Foil: riconosciuto dalla stellina ★ nel codice (carte dal 2015). Le foil più vecchie non ce l’hanno: toccalo per segnarla.',
   sourceCredit: {
     magic: 'Dati e immagine della carta: Scryfall. Immagine non modificata, come chiede Scryfall.',
@@ -537,6 +538,7 @@ const en: Strings = {
     magic: 'By name (in English), or with the set code and number printed at the bottom left.',
   },
   foil: 'Foil',
+  printTags: { showcase: 'Showcase', extendedart: 'Extended art', borderless: 'Borderless', fullart: 'Full art', retro: 'Retro frame', etched: 'Etched foil', inverted: 'Inverted', prerelease: 'Prerelease', stamped: 'Promo stamp', promopack: 'Promo pack', serialized: 'Serialized', textured: 'Textured foil', galaxyfoil: 'Galaxy foil', surgefoil: 'Surge foil', doublerainbow: 'Double rainbow', buyabox: 'Buy-a-box', bundle: 'Bundle', boxtopper: 'Box topper', gilded: 'Gilded foil', halofoil: 'Halo foil' } as Record<string, string>,
   quickFoilHint: 'Foil: recognized from the ★ star in the code (cards from 2015). Older foils have none: tap to mark it.',
   sourceCredit: {
     magic: 'Card data and image: Scryfall. Image unaltered, as Scryfall asks.',

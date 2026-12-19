@@ -49,6 +49,7 @@ def test_search_by_set_code_and_number_returns_the_card_in_italian(client):
             "set_total": 189,
             "image_url": f"{IMAGES}/it/swsh3-136/low.webp",
             "image_fallback_url": f"{IMAGES}/en/swsh3-136/low.webp",
+            "print_tags": [],
             "price_eur": 0.12,
         }
     ]

@@ -187,6 +187,8 @@ export interface components {
              * @description The English image, when image_url is another language's: TCGdex lists a few images it doesn't have, so show this one if image_url fails to load
              */
             image_fallback_url?: string | null;
+            /** @description What sets this printing apart (Magic): showcase, borderless, prerelease… */
+            print_tags?: string[];
             /**
              * Rarity
              * @example Uncommon
@@ -297,6 +299,8 @@ export interface components {
              * @description The English image, when image_url is another language's: TCGdex lists a few images it doesn't have, so show this one if image_url fails to load
              */
             image_fallback_url?: string | null;
+            /** @description What sets this printing apart (Magic): showcase, borderless, prerelease… */
+            print_tags?: string[];
             /**
              * Price Eur
              * @description Cardmarket trend price of the normal variant, in EUR

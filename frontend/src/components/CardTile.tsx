@@ -1,5 +1,5 @@
 import type { CardSummary } from '../api/client'
-import { cardNumber, formatEuro } from '../format'
+import { cardNumber, printTagsText, formatEuro } from '../format'
 import { useLang } from '../i18n'
 import { paths } from '../router'
 import { useImageFallback } from '../useImageFallback'
@@ -22,6 +22,9 @@ export function CardTile({ card }: { card: CardSummary }) {
       <span className="tile-set">
         {card.set_name} · {cardNumber(card)}
       </span>
+      {card.print_tags && card.print_tags.length > 0 && (
+        <span className="tile-tags">{printTagsText(card.print_tags, t.printTags)}</span>
+      )}
       <span className={`tile-price${card.price_eur == null ? ' none' : ''}`}>
         {card.price_eur != null ? formatEuro(t, card.price_eur) : t.noPrice}
       </span>
