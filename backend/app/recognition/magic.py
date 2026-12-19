@@ -60,12 +60,19 @@ TOKEN = re.compile(r"[A-Z0-9]+")
 RARITY = "CURMLSTP"
 # Lines of the strip that are not the code: the copyright and the artist. Old
 # frames print the number and the set size at the end of the copyright line:
-# only those are read there.
-NOT_CODE = re.compile(r"©|WIZARDS|ILLUS|™|\bTM\b|\(C\)")
+# only those are read there. OCR misreads them ('Woards', 'Ine.', no ©), so
+# the copyright is also known by its years ('1993-2001') or by 'Coast'.
+NOT_CODE = re.compile(r"©|W\w{0,2}ARDS|COAST|ILLUS|™|\bTM\b|\(C\)")
 YEAR = re.compile(r"(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)")
+YEAR_RANGE = re.compile(r"(?<!\d)(?:19[89]\d|10[89]\d)\s*[-–—]?\s*(?:19[89]\d|20[0-4]\d)(?!\d)")
+# The number and the set size at the end of the copyright line, as OCR gives
+# them: '334/350', '334 350', or glued '334350'.
+TRAILING_PAIR = re.compile(r"(?<![0-9])([0-9OIL]{1,4})\s*[/ ]\s*([0-9OIL]{2,4})\s*\W*$")
+TRAILING_GLUED = re.compile(r"(?<![0-9])([0-9]{4,7})\s*\W*$")
 # A number over a set size smaller than this is a creature's power and
 # toughness ('3/3'), not a code.
 MIN_SET_SIZE = 20
+MAX_SET_SIZE = 1000
 
 
 def code_strip(card: np.ndarray) -> np.ndarray:
@@ -81,19 +88,56 @@ def _pairs(line: str) -> list[tuple[str, str]]:
             if int(t.translate(LOOKALIKE_DIGITS)) >= MIN_SET_SIZE]
 
 
+def split_copyright(line: str) -> tuple[str, str]:
+    """(what comes before the copyright or the artist, the rest); no copyright: (line, '')."""
+    starts = [m.start() for m in (NOT_CODE.search(line), YEAR_RANGE.search(line)) if m]
+    if not starts:
+        return line, ""
+    return line[: min(starts)], line[min(starts):]
+
+
+def copyright_pair(tail: str) -> tuple[str, int] | None:
+    """The number and the set size at the end of the copyright line, however
+    OCR wrote them ('… Inc. 334/350', '… 334 350', '… 334350')."""
+    tail = YEAR_RANGE.sub(" ", tail)
+    pairs = _pairs(tail)
+    if pairs:
+        number, total = pairs[-1]
+    elif m := TRAILING_PAIR.search(tail):
+        number, total = m.groups()
+    elif m := TRAILING_GLUED.search(tail):
+        digits = m.group(1)  # glued: the split with a plausible number and set size
+        splits = [(digits[:i], digits[i:]) for i in range(1, len(digits))]
+        splits = [(n, t) for n, t in splits if not t.startswith("0")
+                  and MIN_SET_SIZE <= int(t) <= MAX_SET_SIZE and int(n) <= int(t)]
+        if len(splits) != 1:
+            return None
+        number, total = splits[0]
+    else:
+        return None
+    found = _number(number)
+    size = int(total.translate(LOOKALIKE_DIGITS))
+    if not found or not MIN_SET_SIZE <= size <= MAX_SET_SIZE:
+        return None
+    return found, size
+
+
 def read_print_details(lines: list[str]) -> tuple[dict[str, int], int | None]:
     """Set sizes printed after the numbers ('107/143' -> {'107': 143}) and the
-    last copyright year, both None-free; for the older frames' code."""
+    last copyright year; for the older frames' code."""
     sizes: dict[str, int] = {}
     years: list[int] = []
     for line in lines:
-        line = line.upper()
-        for number, total in _pairs(line):
+        head, tail = split_copyright(line.upper())
+        for number, total in _pairs(head):
             found = _number(number)
             if found:
                 sizes.setdefault(found, int(total.translate(LOOKALIKE_DIGITS)))
-        if NOT_CODE.search(line):
-            years.extend(int(y) for y in YEAR.findall(line))
+        if tail:
+            pair = copyright_pair(tail)
+            if pair:
+                sizes.setdefault(*pair)
+            years.extend(int(y) for y in YEAR.findall(tail))
     return sizes, max(years) if years else None
 
 
@@ -130,19 +174,21 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
     numbers: list[str] = []
     codes: list[str] = []
     for line in lines:
-        line = line.upper()
+        # The copyright and the artist: their number/size only, never their
+        # years or names. OCR may read them on the code's own line
+        # ('STA • IT  ANATO FINNSTARK  ™ & © 2021 WIZARDS'): what comes before is kept.
+        line, tail = split_copyright(line.upper())
         sizes = set()
         for number, total in _pairs(line):
             found = _number(number)
             if found and found not in numbers:
                 numbers.append(found)
             sizes.add(total)
-        # The copyright and the artist: their number/size only (above), never
-        # their years or names. OCR may read them on the code's own line
-        # ('STA • IT  ANATO FINNSTARK  ™ & © 2021 WIZARDS'): what comes before is kept.
-        marker = NOT_CODE.search(line)
-        if marker:
-            line = line[: marker.start()]
+        pair = copyright_pair(tail) if tail else None
+        if pair and pair[0] not in numbers:
+            numbers.append(pair[0])
+        if tail:  # a year just before the copyright words ('2021 Wizards') is no number
+            line = YEAR.sub(" ", line)
         line = NUMBER_AND_TOTAL.sub(" ", line)  # power and toughness ('3/3') too
         for token in TOKEN.findall(line):
             if token in sizes:

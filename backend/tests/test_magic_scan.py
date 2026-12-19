@@ -64,6 +64,18 @@ def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
     assert magic.read_magic_code(lines, SET_CODES) == (numbers, codes)
 
 
+@pytest.mark.parametrize("line", [  # as the server's log showed them on 19/12/2026
+    "&  1993-2001 Wizards of the Coast, Ine. 334/350",
+    "&  1993 2001 Woards of the Coast, Ine. 334350",
+    "& c 1993- 2001 Wizards of the Coast, Ioc. 334 350",
+    " &  1093-2001 Wizards of the Coast, Ine. 334/350",
+])
+def test_the_copyright_line_however_ocr_reads_it(line):
+    lines = ["Illus. Rob Alexander", line]
+    assert magic.read_magic_code(lines, SET_CODES) == (["334"], [])
+    assert magic.read_print_details(lines) == ({"334": 350}, 2001)
+
+
 def test_older_frames_give_the_set_size_and_the_copyright_year():
     lines = ["Illus. Rob Alexander", "TM & (c) 1993-2001 Wizards of the Coast, Inc. 334/350", "3/3"]
     assert magic.read_print_details(lines) == ({"334": 350}, 2001)
