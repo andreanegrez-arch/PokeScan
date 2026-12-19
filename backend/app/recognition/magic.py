@@ -64,7 +64,12 @@ RARITY = "CURMLSTP"
 # the copyright is also known by its years ('1993-2001') or by 'Coast'.
 NOT_CODE = re.compile(r"©|W\w{0,2}ARDS|COAST|ILLUS|™|\bTM\b|\(C\)")
 YEAR = re.compile(r"(?<!\d)(19[89]\d|20[0-4]\d)(?!\d)")
-YEAR_RANGE = re.compile(r"(?<!\d)(?:19[89]\d|10[89]\d)\s*[-–—]?\s*(?:19[89]\d|20[0-4]\d)(?!\d)")
+# '1993-2001', also misread ('1093-2001', '1903-2001', '1993 2001').
+YEAR_RANGE = re.compile(r"(?<!\d)1\d{3}\s*[-–—]?\s*(?:19[89]\d|20[0-4]\d)(?!\d)")
+# On a copyright line, a 4-digit number from 1000 on before the copyright
+# words is a year, read well or not ('1903', '2001'); collector numbers there
+# are zero-padded ('0107').
+YEARLIKE = re.compile(r"(?<![0-9A-Z])[12][0-9]{3}(?![0-9])")
 # The number and the set size at the end of the copyright line, as OCR gives
 # them: '334/350', '334 350', or glued '334350'.
 TRAILING_PAIR = re.compile(r"(?<![0-9])([0-9OIL]{1,4})\s*[/ ]\s*([0-9OIL]{2,4})\s*\W*$")
@@ -137,7 +142,8 @@ def read_print_details(lines: list[str]) -> tuple[dict[str, int], int | None]:
             pair = copyright_pair(tail)
             if pair:
                 sizes.setdefault(*pair)
-            years.extend(int(y) for y in YEAR.findall(tail))
+            for span in YEAR_RANGE.findall(line.upper()) or [tail]:  # '1903-2001': its last year
+                years.extend(int(y) for y in YEAR.findall(span))
     return sizes, max(years) if years else None
 
 
@@ -187,8 +193,8 @@ def read_magic_code(lines: list[str], set_codes: set[str]) -> tuple[list[str], l
         pair = copyright_pair(tail) if tail else None
         if pair and pair[0] not in numbers:
             numbers.append(pair[0])
-        if tail:  # a year just before the copyright words ('2021 Wizards') is no number
-            line = YEAR.sub(" ", line)
+        if tail:  # a year just before the copyright words ('1903-2001 Wiards') is no number
+            line = YEARLIKE.sub(" ", line)
         line = NUMBER_AND_TOTAL.sub(" ", line)  # power and toughness ('3/3') too
         for token in TOKEN.findall(line):
             if token in sizes:

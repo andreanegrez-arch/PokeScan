@@ -69,6 +69,7 @@ def test_the_corner_gives_numbers_and_set_codes(lines, numbers, codes):
     "&  1993 2001 Woards of the Coast, Ine. 334350",
     "& c 1993- 2001 Wizards of the Coast, Ioc. 334 350",
     " &  1093-2001 Wizards of the Coast, Ine. 334/350",
+    "& 1903-2001 Wiards of the Coast, Ine. 334 350",
 ])
 def test_the_copyright_line_however_ocr_reads_it(line):
     lines = ["Illus. Rob Alexander", line]
