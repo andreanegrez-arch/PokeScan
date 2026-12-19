@@ -54,6 +54,8 @@ def build(cards: Iterable[dict[str, Any]]) -> Catalog:
             )
             if card.get("id"):  # the English printing's Scryfall id, as CardTrader gives it
                 catalog.source_ids[cid] = str(card["id"])
+            if card.get("border_color"):
+                catalog.borders[cid] = card["border_color"]
         name = card.get("printed_name") if lang != "en" else None
         catalog.card_translations.append((cid, "it" if lang == "it" else "en", name or card["name"], image(card)))
     # The set's size as printed on older cards ('107/143'): its numbered cards.

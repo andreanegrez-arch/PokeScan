@@ -90,7 +90,8 @@ def test_older_frames_give_the_set_size_and_the_copyright_year():
 def catalog(db):
     sets = [("magic:dmu", "DMU", "2022-09-09", 281), ("magic:one", "ONE", "2023-02-10", 271),
             ("magic:lea", "LEA", "1993-08-05", None), ("magic:ody", "ODY", "2001-10-01", 350),
-            ("magic:8ed", "8ED", "2003-07-28", 350), ("magic:ons", "ONS", "2002-10-07", 350)]
+            ("magic:8ed", "8ED", "2003-07-28", 350), ("magic:ons", "ONS", "2002-10-07", 350),
+            ("magic:7ed", "7ED", "2001-04-11", 350)]  # same year and size as Odyssey: white-bordered
     for set_id, code, released, size in sets:
         db.execute("INSERT INTO sets (set_id, abbreviation, release_date, official_count, game)"
                    " VALUES (%s, %s, %s, %s, 'magic')", (set_id, code, released, size))
@@ -102,10 +103,12 @@ def catalog(db):
              ("magic:ody-334", "magic:ody", "334", "Plains"),
              ("magic:8ed-334", "magic:8ed", "334", "Forest"),
              ("magic:8ed-331", "magic:8ed", "331", "Plains"),
-             ("magic:ons-334", "magic:ons", "334", "Plains")]  # same number and set size, a year later  # the name alone: two printings
+             ("magic:ons-334", "magic:ons", "334", "Plains"),  # same number and set size, a year later
+             ("magic:7ed-334", "magic:7ed", "334", "Plains")]  # the name alone: two printings
     for card_id, set_id, number, name in cards:
-        db.execute("INSERT INTO cards (card_id, set_id, local_number, game) VALUES (%s, %s, %s, 'magic')",
-                   (card_id, set_id, number))
+        border = "white" if set_id == "magic:7ed" else "black"
+        db.execute("INSERT INTO cards (card_id, set_id, local_number, game, border_color)"
+                   " VALUES (%s, %s, %s, 'magic', %s)", (card_id, set_id, number, border))
         db.execute("INSERT INTO card_translations (card_id, lang, name) VALUES (%s, 'en', %s)",
                    (card_id, name))
     db.commit()
@@ -161,6 +164,14 @@ def test_without_a_number_the_copyright_year_narrows_the_printings(catalog):
 
     assert result.status == "matched"
     assert result.match.card_id == "magic:ody-334"
+
+
+def test_the_border_tells_a_white_bordered_reprint_apart():
+    black = drawn_magic_card("Plains", ())
+    white = black.copy()
+    white[:22, :] = white[-22:, :] = 235
+    white[:, :22] = white[:, -22:] = 235
+    assert (magic.border_of(black), magic.border_of(white)) == ("black", "white")
 
 
 def test_a_code_no_card_has_is_not_found(catalog):

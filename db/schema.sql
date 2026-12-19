@@ -139,6 +139,9 @@ ALTER TABLE cards ADD COLUMN IF NOT EXISTS printed_code TEXT;
 -- The card's id at its catalogue's source (Scryfall's id for Magic): links
 -- CardTrader's Magic blueprints to the exact printing.
 ALTER TABLE cards ADD COLUMN IF NOT EXISTS source_id TEXT;
+-- The printing's border colour (Magic, from Scryfall: black, white, borderless…):
+-- the scan tells reprints apart with it (white-bordered core sets).
+ALTER TABLE cards ADD COLUMN IF NOT EXISTS border_color TEXT;
 CREATE INDEX IF NOT EXISTS cards_game_set_idx ON cards (game, set_id);
 CREATE INDEX IF NOT EXISTS cards_printed_code_idx ON cards (upper(printed_code));
 

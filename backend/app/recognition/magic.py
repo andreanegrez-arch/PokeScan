@@ -36,6 +36,7 @@ import logging
 import re
 from collections.abc import Iterator
 
+import cv2
 import numpy as np
 import psycopg
 
@@ -333,31 +334,77 @@ def _code(set_code: str | None, number: str | None, raw: str) -> CollectorCode |
     return CollectorCode(raw=raw, set_code=set_code, number=number or "", total=None)
 
 
+def border_of(card: np.ndarray) -> str | None:
+    """'black' or 'white' for a straightened card's outer border (old core
+    sets are white-bordered, expansions black); None when unclear."""
+    height, width = card.shape[:2]
+    gray = cv2.cvtColor(card, cv2.COLOR_BGR2GRAY) if card.ndim == 3 else card
+    dx, dy = max(2, int(width * 0.025)), max(2, int(height * 0.02))
+    bands = [gray[int(height * 0.2):int(height * 0.8), int(width * 0.006):dx],
+             gray[int(height * 0.2):int(height * 0.8), width - dx:width - int(width * 0.006)],
+             gray[int(height * 0.004):dy, int(width * 0.2):int(width * 0.8)],
+             gray[height - dy:height - int(height * 0.004), int(width * 0.2):int(width * 0.8)]]
+    values = [float(np.median(band)) for band in bands if band.size]
+    if not values:
+        return None
+    level = float(np.median(values))
+    return "black" if level < 85 else "white" if level > 170 else None
+
+
+def with_border(conn: psycopg.Connection, ids: list[str], border: str | None) -> list[str]:
+    """Of these cards, those printed with this border, in order; none or no border known: all."""
+    if border is None or len(ids) < 2:
+        return ids
+    found = set(_ids(conn, "SELECT card_id FROM cards WHERE card_id = ANY(%s) AND border_color = %s",
+                     (ids, border)))
+    kept = [i for i in ids if i in found]
+    return kept or ids
+
+
 def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanResult:
-    """Identify the Magic card in a photo (see detect.decode)."""
+    """Identify the Magic card in a photo (see detect.decode).
+
+    Each view is tried in turn. A result from a code (set code and number, or
+    number and set size) is returned at once; one from the name only is kept
+    while the other views are tried, since another view may read the code.
+    """
     set_codes = magic_set_codes(conn)
     first_code: CollectorCode | None = None
-    for view, is_card, _turned in _views(image):
+    by_name_only: ScanResult | None = None
+    views = list(_views(image))
+    # The border, from the first straightened view that shows it: the tight
+    # outline may follow the coloured frame inside a black border.
+    border = next((b for v, is_card, turned in views if is_card and not turned
+                   for b in [border_of(v)] if b), None)
+
+    def result(ids: list[str], code_of) -> ScanResult | None:
+        cards = catalog.summaries_of(conn, with_border(conn, ids, border)[:MAX_CANDIDATES], lang)
+        if not cards:
+            return None
+        code = code_of(cards[0])
+        if len(cards) == 1:
+            return _result("matched", code, match=cards[0])
+        return _result("ambiguous", code, candidates=cards)
+
+    for view, is_card, _turned in views:
         corner_lines = text.read_lines(code_strip(view) if is_card else view)
         numbers, codes = read_magic_code(corner_lines, set_codes)
         sizes, year = read_print_details(corner_lines)
         name_lines = text.read_lines(name_strip(view)) if is_card else corner_lines
         raw = " ".join(corner_lines).strip()
         # WARNING so it reaches the container log (no logging set up for INFO); while tuning
-        log.warning("magic scan view %s: strip=%r name=%r numbers=%s codes=%s sizes=%s year=%s",
-                 "card" if is_card else "photo", corner_lines, name_lines[:3], numbers, codes, sizes, year)
+        log.warning("magic scan view %s: strip=%r name=%r numbers=%s codes=%s sizes=%s year=%s border=%s",
+                    "card" if is_card else "photo", corner_lines, name_lines[:3], numbers, codes, sizes,
+                    year, border)
 
         # 1. Set code and number: the printing.
         exact = [i for code in codes for number in numbers for i in cards_with_code(conn, code, number)]
         exact = list(dict.fromkeys(exact))
         if exact:
-            ids = by_name(conn, exact, name_lines)
-            cards = catalog.summaries_of(conn, ids[:MAX_CANDIDATES], lang)
-            if cards:
-                code = _code(cards[0].set_code, cards[0].local_number, raw)
-                if len(cards) == 1:
-                    return _result("matched", code, match=cards[0])
-                return _result("ambiguous", code, candidates=cards)
+            found = result(by_name(conn, exact, name_lines),
+                           lambda card: _code(card.set_code, card.local_number, raw))
+            if found:
+                return found
 
         # 1b. Older frames: number and set size, no set code; the copyright year helps.
         if not exact:
@@ -366,19 +413,16 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
                     continue
                 # A set's cards carry the copyright of its release year, or of the
                 # year before for sets out early in the year: that year first.
-                found = []
+                hits: list[str] = []
                 for when in ([year, year + 1] if year is not None else []) + [None]:
-                    found = cards_with_code(conn, None, number, sizes[number], when)
-                    if found:
+                    hits = cards_with_code(conn, None, number, sizes[number], when)
+                    if hits:
                         break
-                if found and len(found) <= MAX_CANDIDATES:
-                    ids = by_name(conn, found, name_lines)
-                    cards = catalog.summaries_of(conn, ids, lang)
-                    if cards:
-                        code = _code(None, cards[0].local_number, raw)
-                        if len(cards) == 1:
-                            return _result("matched", code, match=cards[0])
-                        return _result("ambiguous", code, candidates=cards)
+                if hits and len(hits) <= MAX_CANDIDATES:
+                    found = result(by_name(conn, hits, name_lines),
+                                   lambda card: _code(None, card.local_number, raw))
+                    if found:
+                        return found
 
         # 2. The name, among the cards of the set codes or numbers read, else everywhere.
         named = cards_named(conn, name_lines) if is_card else []
@@ -388,16 +432,17 @@ def identify(conn: psycopg.Connection, image: np.ndarray, lang: Lang) -> ScanRes
             within = [i for i in named if i in read]
             # No number read: the copyright year still narrows the printings.
             dated = released_in(conn, named, year) if year is not None and not within else []
-            ids = within or dated or named
-            cards = catalog.summaries_of(conn, ids[:MAX_CANDIDATES], lang)
-            if cards:
-                code = _code(cards[0].set_code, cards[0].local_number, raw) if within else None
-                if len(cards) == 1:
-                    return _result("matched", code, match=cards[0])
-                return _result("ambiguous", code, candidates=cards)
+            found = result(within or dated or named,
+                           lambda card: _code(card.set_code, card.local_number, raw) if within else None)
+            if found and found.status == "matched":
+                return found
+            if found and (by_name_only is None or len(found.candidates) < len(by_name_only.candidates)):
+                by_name_only = found  # another view may still read the code
 
         if first_code is None and (codes or numbers):
             first_code = _code(codes[0] if codes else None, numbers[0] if numbers else None, raw)
+    if by_name_only is not None:
+        return by_name_only
     if first_code is not None:
         return _result("not_found", first_code)
     return _result("unreadable")

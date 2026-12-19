@@ -19,6 +19,9 @@ class Catalog:
     # card_id -> the card's id at the catalogue's source (Scryfall's id for
     # Magic): what CardTrader's blueprints give besides the Cardmarket id
     source_ids: dict[str, str] = field(default_factory=dict)
+    # card_id -> the printing's border colour (Magic: black, white, borderless…):
+    # tells reprints apart, such as white-bordered core sets
+    borders: dict[str, str] = field(default_factory=dict)
     skipped: int = 0  # entries without what a card needs (set, number)
 
 
@@ -76,3 +79,5 @@ def save(conn: Any, catalog: Catalog) -> None:
         cur.executemany(UPSERT_CARD_TRANSLATION, catalog.card_translations)
         cur.executemany("UPDATE cards SET source_id = %s WHERE card_id = %s AND source_id IS DISTINCT FROM %s",
                         [(sid, cid, sid) for cid, sid in catalog.source_ids.items()])
+        cur.executemany("UPDATE cards SET border_color = %s WHERE card_id = %s AND border_color IS DISTINCT FROM %s",
+                        [(b, cid, b) for cid, b in catalog.borders.items()])
